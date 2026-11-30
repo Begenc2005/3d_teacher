@@ -1,0 +1,65 @@
+# Unity tarafından üretilen klasörler
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+
+# GameCI çıktıları
+/artifacts/
+/CodeCoverage/
+
+# Asset Store araçları
+/[Aa]ssets/AssetStoreTools*
+
+# Gradle / Android
+.gradle/
+/[Aa]ssets/[Pp]lugins/[Aa]ndroid/gradleOut*
+*.apk
+*.aab
+*.unitypackage
+*.app
+
+# IDE ve proje dosyaları
+.vs/
+.vscode/
+.idea/
+.consulo/
+*.csproj
+*.unityproj
+*.sln
+*.slnx
+*.suo
+*.tmp
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+*.pidb.meta
+*.pdb.meta
+*.mdb.meta
+
+# Çökme raporları
+sysinfo.txt
+crashlytics-build.properties
+
+# Yerel lisans dosyaları asla commit edilmez
+*.ulf
+*.alf
+
+# İşletim sistemi
+.DS_Store
+Thumbs.db
+
+# Blender yedekleri
+*.blend1
+*.blend2
