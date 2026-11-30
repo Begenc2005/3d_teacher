@@ -70,8 +70,10 @@ bir kez uyarı loglar ve o parçayı atlar. Model geldiğinde sahnede seçip
 
 - Her push'ta **EditMode testleri** (`game-ci/unity-test-runner@v4`), sonuçlar check run ve artefakt olarak.
 - `main` dalına push'ta ayrıca **Android APK** (`game-ci/unity-builder@v4`,
-  `UmmanMekdep.Teacher.Editor.AndroidBuild.Build`). Başka dalda elle çalıştırmak için
-  Actions > Unity CI > Run workflow > `build_android`.
+  `UmmanMekdep.Teacher.Editor.AndroidBuild.Build`). Başka dalda derlemek için commit mesajına
+  `[android]` yazın ya da Actions > Unity CI > Run workflow > `build_android` (iş akışı main'e girdikten sonra).
+- Artefakt yükleme adımları `continue-on-error`: hesabın Actions depolama kotası dolarsa iş düşmez,
+  test sonuçları yine check run olarak görünür.
 - Gerekli secret'lar: `UNITY_LICENSE`, `UNITY_EMAIL`, `UNITY_PASSWORD` (Unity Personal).
 
 ## Durum

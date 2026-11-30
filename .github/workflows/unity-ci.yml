@@ -1,6 +1,7 @@
 name: Unity CI
 
-# Her push'ta EditMode testleri; main dalında (veya elle tetiklenince) Android derlemesi.
+# Her push'ta EditMode testleri; main dalında Android derlemesi.
+# Başka dalda Android derlemesi: commit mesajına [android] yazın veya elle tetikleyin.
 on:
   push:
   workflow_dispatch:
@@ -67,18 +68,24 @@ jobs:
           checkName: EditMode test sonuçları
           artifactsPath: artifacts
 
+      # Sonuçlar zaten check run olarak görünür; artefakt kotası dolarsa iş düşmesin.
       - name: Test sonuçlarını yükle
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: editmode-test-results
           path: ${{ steps.tests.outputs.artifactsPath }}
           if-no-files-found: ignore
+          retention-days: 7
 
   android-build:
     name: Android derlemesi
     needs: editmode-tests
-    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.build_android)
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'push' && contains(github.event.head_commit.message, '[android]')) ||
+      (github.event_name == 'workflow_dispatch' && inputs.build_android)
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
@@ -124,9 +131,14 @@ jobs:
           buildName: UmmanMekdep
           androidExportType: androidPackage
 
+      - name: APK var mı?
+        run: ls -la build/Android && test -n "$(find build/Android -name '*.apk' -print -quit)"
+
       - name: APK'yı yükle
+        continue-on-error: true # artefakt kotası dolarsa derleme yine başarılı sayılsın
         uses: actions/upload-artifact@v4
         with:
           name: UmmanMekdep-Android
           path: build/Android
           if-no-files-found: error
+          retention-days: 14
