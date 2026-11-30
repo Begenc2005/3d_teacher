@@ -27,6 +27,18 @@ jobs:
       contents: read
       checks: write
     steps:
+      # Unity imajları büyük; standart runner'da disk yetmiyor, gereksiz araçları sil.
+      - name: Disk alanı aç
+        uses: jlumbroso/free-disk-space@v1.3.1
+        with:
+          tool-cache: false
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: false
+          docker-images: true
+          swap-storage: false
+
       - name: Checkout
         uses: actions/checkout@v4
         with:
