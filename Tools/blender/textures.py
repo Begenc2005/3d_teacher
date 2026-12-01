@@ -1,0 +1,493 @@
+"""Aşama C2 — doku atlaslarını üretir (sistem Python'u: numpy + Pillow; Blender gerekmez).
+
+python3 textures.py <male|female> <tri.npz>
+
+Her materyal için URP Lit uyumlu üç PNG yazar (Assets/Characters/<Ad>/Textures/):
+  <Ad>_<LOD>_<Mat>_BaseColor.png         sRGB renk (kartlarda alfa = opaklık)
+  <Ad>_<LOD>_<Mat>_Normal.png            teğet uzayı normal (OpenGL, +Y)
+  <Ad>_<LOD>_<Mat>_MetallicSmoothness.png R = metalik, A = pürüzsüzlük (1 - pürüzlülük)
+
+Prosedürel desenler (bu depoda üretildi, CC0): Türkmen göl motifli kravat, bordo kadife elbisenin
+yaka/göğüs/manşet nakışları, başörtüsü deseni ve kenar şeridi. Motifler dokuda, geometride değil.
+"""
+import json
+import math
+import os
+import sys
+
+import numpy as np
+from PIL import Image, ImageFilter
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import teacher_spec as S  # noqa: E402
+
+# ------------------------------------------------------------------ renkler (sRGB 0..1)
+
+
+def hexc(h):
+    h = h.lstrip("#")
+    return np.array([int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4)])
+
+
+BORDO = hexc("#5c1223")
+BORDO_L = hexc("#7a1c2e")
+GOLD = hexc("#c9a040")
+IVORY = hexc("#ece2c6")
+NAVY = hexc("#1d2747")
+GREEN = hexc("#24503a")
+RED = hexc("#a51f2d")
+CREAM = hexc("#efe7d6")
+
+rng = np.random.default_rng(20261201)
+
+
+# ------------------------------------------------------------------ yardımcılar
+def load_rgba(path, size=None):
+    im = Image.open(path).convert("RGBA")
+    if size and im.size != size:
+        im = im.resize(size, Image.LANCZOS)
+    return np.asarray(im).astype(np.float32) / 255.0
+
+
+def to_img(a, mode):
+    a = np.clip(a * 255.0 + 0.5, 0, 255).astype(np.uint8)
+    return Image.fromarray(a, mode)
+
+
+def value_noise(h, w, cell, seed):
+    r = np.random.default_rng(seed)
+    gh, gw = h // cell + 2, w // cell + 2
+    g = r.random((gh, gw)).astype(np.float32)
+    im = Image.fromarray((g * 255).astype(np.uint8)).resize((gw * cell, gh * cell), Image.BICUBIC)
+    return np.asarray(im).astype(np.float32)[:h, :w] / 255.0
+
+
+def fbm(h, w, base_cell, octaves, seed):
+    out = np.zeros((h, w), np.float32)
+    amp, tot = 1.0, 0.0
+    cell = base_cell
+    for o in range(octaves):
+        out += amp * value_noise(h, w, max(1, cell), seed + o)
+        tot += amp
+        amp *= 0.5
+        cell = max(1, cell // 2)
+    return out / tot
+
+
+def normal_from_height(hgt, strength):
+    gy, gx = np.gradient(hgt)
+    nx, ny = -gx * strength, gy * strength  # OpenGL: +Y yukarı (görüntüde satır aşağı)
+    nz = np.ones_like(nx)
+    l = np.sqrt(nx * nx + ny * ny + nz * nz)
+    return np.stack([nx / l * 0.5 + 0.5, ny / l * 0.5 + 0.5, nz / l * 0.5 + 0.5], -1)
+
+
+def flat_normal(h, w):
+    n = np.zeros((h, w, 3), np.float32)
+    n[..., 0] = n[..., 1] = 0.5
+    n[..., 2] = 1.0
+    return n
+
+
+def ms_map(h, w, metallic, smooth):
+    m = np.zeros((h, w, 4), np.float32)
+    m[..., 0] = metallic
+    m[..., 3] = smooth
+    return m
+
+
+def rasterize(uv_px, attrs, h, w):
+    """uv_px: (n,3,2) piksel (x, y-yukarı); attrs: (n,3,k) -> (h,w,k), maske."""
+    k = attrs.shape[2]
+    out = np.zeros((h, w, k), np.float32)
+    mask = np.zeros((h, w), bool)
+    for tri, at in zip(uv_px, attrs):
+        x, y = tri[:, 0], (h - tri[:, 1])
+        x0, x1 = int(max(0, math.floor(x.min()))), int(min(w - 1, math.ceil(x.max())))
+        y0, y1 = int(max(0, math.floor(y.min()))), int(min(h - 1, math.ceil(y.max())))
+        if x1 < x0 or y1 < y0:
+            continue
+        gx, gy = np.meshgrid(np.arange(x0, x1 + 1) + 0.5, np.arange(y0, y1 + 1) + 0.5)
+        d = (y[1] - y[2]) * (x[0] - x[2]) + (x[2] - x[1]) * (y[0] - y[2])
+        if abs(d) < 1e-12:
+            continue
+        l0 = ((y[1] - y[2]) * (gx - x[2]) + (x[2] - x[1]) * (gy - y[2])) / d
+        l1 = ((y[2] - y[0]) * (gx - x[2]) + (x[0] - x[2]) * (gy - y[2])) / d
+        l2 = 1 - l0 - l1
+        ins = (l0 >= -1e-3) & (l1 >= -1e-3) & (l2 >= -1e-3)
+        if not ins.any():
+            continue
+        val = l0[..., None] * at[0] + l1[..., None] * at[1] + l2[..., None] * at[2]
+        sub = out[y0:y1 + 1, x0:x1 + 1]
+        sub[ins] = val[ins]
+        mask[y0:y1 + 1, x0:x1 + 1] |= ins
+    return out, mask
+
+
+def dilate(img, mask, iters=12):
+    img = img.copy()
+    m = mask.copy()
+    for _ in range(iters):
+        acc = np.zeros_like(img)
+        cnt = np.zeros(m.shape, np.float32)
+        for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            mm = np.roll(m, (dy, dx), (0, 1))
+            acc += np.roll(img, (dy, dx), (0, 1)) * mm[..., None]
+            cnt += mm
+        new = (~m) & (cnt > 0)
+        img[new] = acc[new] / cnt[new][:, None]
+        m |= new
+    return img, m
+
+
+# ------------------------------------------------------------------ Türkmen motifleri (analitik)
+def octa(x, y, rx, ry):
+    """Sekizgen mesafe ölçüsü (<1 içeride)."""
+    ax, ay = np.abs(x) / rx, np.abs(y) / ry
+    return np.maximum(np.maximum(ax, ay), (ax + ay) / 1.35)
+
+
+def gol(x, y, field, c_out, c_q1, c_q2, c_in, c_center, c_line, hooks=True):
+    """Tekke tarzı göl: x,y yaklaşık [-0.5, 0.5] karo koordinatı. RGB döndürür."""
+    col = np.broadcast_to(field, x.shape + (3,)).copy()
+    d = octa(x, y, 0.46, 0.32)
+    inside = d < 1.0
+    # dörde bölünmüş, çaprazlama renkli göl
+    q = (x * y) > 0
+    col[inside & q] = c_q1
+    col[inside & ~q] = c_q2
+    # dış çerçeve
+    col[np.abs(d - 1.0) < 0.07] = c_line
+    # iç sekizgen ve merkez elmas
+    d2 = octa(x, y, 0.22, 0.15)
+    col[d2 < 1.0] = c_in
+    col[np.abs(d2 - 1.0) < 0.10] = c_line
+    col[(np.abs(x) / 0.07 + np.abs(y) / 0.07) < 1.0] = c_center
+    # çeyreklerdeki küçük "koçak" (koç boynuzu) işaretleri: üç küçük elmas
+    for sx in ((-1, 1) if hooks else ()):
+        for sy in (-1, 1):
+            cx, cy = sx * 0.27, sy * 0.17
+            for ox, oy in ((0, 0), (sx * 0.045, 0), (0, sy * 0.045)):
+                m = (np.abs(x - cx - ox) + np.abs(y - cy - oy)) < 0.028
+                col[m & inside] = c_out
+    # karolar arası küçük elmas (gurbağa)
+    dd = (np.abs(np.abs(x) - 0.5) + np.abs(np.abs(y) - 0.5))
+    col[dd < 0.09] = c_center
+    col[np.abs(dd - 0.09) < 0.02] = c_line
+    return col
+
+
+def tile_coords(s, t, ps, pt, offset_rows=True):
+    """Tekrarlayan karo içi koordinat [-0.5,0.5] ve satır indeksi."""
+    row = np.floor(t / pt)
+    ss = s / ps + (0.5 * (row % 2) if offset_rows else 0)
+    return ss - np.floor(ss) - 0.5, (t / pt) - row - 0.5, row
+
+
+def band(s, t, period, c_bg, c_a, c_b, c_line):
+    """Nakış şeridi: t ∈ [0,1] şerit genişliği, s şerit boyunca (m). Zikzak + elmas zinciri."""
+    col = np.broadcast_to(c_bg, s.shape + (3,)).copy()
+    edge = (t < 0.09) | (t > 0.91)
+    col[edge] = c_line
+    ph = (s / period) % 1.0
+    tri = np.abs(ph - 0.5) * 2  # 0..1 üçgen dalga
+    # üst ve alt zikzak (koçak dişleri)
+    col[(t > 0.12) & (t < 0.12 + 0.22 * tri)] = c_a
+    col[(t < 0.88) & (t > 0.88 - 0.22 * tri)] = c_a
+    # ortada elmas zinciri, içinde küçük elmas
+    dm = np.abs(ph - 0.5) * 2 * 0.5 + np.abs(t - 0.5)
+    col[dm < 0.30] = c_b
+    col[np.abs(dm - 0.30) < 0.035] = c_line
+    col[dm < 0.10] = c_a
+    return col, (edge | (dm < 0.33) | ((t > 0.12) & (t < 0.12 + 0.22 * tri)) | ((t < 0.88) & (t > 0.88 - 0.22 * tri)))
+
+
+# ------------------------------------------------------------------ parça dokuları
+class Part:
+    """Bir parçanın kendi UV uzayındaki dokusu (renk RGBA, normal RGB, metalik-pürüzsüzlük RGBA)."""
+
+    def __init__(self, color, normal, ms):
+        self.color, self.normal, self.ms = color, normal, ms
+
+
+def part_from_source(paths, size, smooth, metallic=0.0, recolor=None, normal_path=None, bump=0.0):
+    col = load_rgba(paths, (size, size))
+    if recolor is not None:
+        col = recolor(col)
+    if normal_path:
+        n = load_rgba(normal_path, (size, size))[..., :3]
+    elif bump > 0:
+        lum = col[..., :3].mean(-1)
+        hgt = lum - np.asarray(Image.fromarray((lum * 255).astype(np.uint8)).filter(
+            ImageFilter.GaussianBlur(6))).astype(np.float32) / 255.0
+        n = normal_from_height(hgt, bump)
+    else:
+        n = flat_normal(size, size)
+    return Part(col, n, ms_map(size, size, metallic, smooth))
+
+
+def dark_hair(col):
+    lum = col[..., :3].mean(-1, keepdims=True)
+    dark, light = hexc("#0b0807"), hexc("#3b2c22")
+    out = col.copy()
+    out[..., :3] = dark + (light - dark) * np.clip(lum * 1.3, 0, 1)
+    return out
+
+
+def dark_brows(col):
+    out = col.copy()
+    out[..., :3] = hexc("#1a120e") + (hexc("#3a2a20") - hexc("#1a120e")) * col[..., :3].mean(-1, keepdims=True)
+    return out
+
+
+def suit_part(src_dir, size):
+    """Takım: lacivert korunur, açık mavi gömlek beyaza çekilir, kırmızı kravat bordo + göl motifi."""
+    col = load_rgba(os.path.join(src_dir, "NewSuit3.png"), (size, size))
+    nrm = load_rgba(os.path.join(src_dir, "NewSuit3-norm.png"), (size, size))[..., :3]
+    spec = load_rgba(os.path.join(src_dir, "NewSuit3-spec.png"), (size, size))[..., :3].mean(-1)
+    r, g, b = col[..., 0], col[..., 1], col[..., 2]
+    # gömlek (açık mavi) -> beyaz, dokusu korunarak
+    shirt = (r > 0.55) & (g > 0.65) & (b > 0.7) & (b - r < 0.35)
+    shirt_m = np.asarray(Image.fromarray((shirt * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(5))) > 0
+    lum = col[..., :3].mean(-1, keepdims=True)
+    white = np.clip(0.80 + 0.22 * (lum - lum[shirt].mean()) / max(lum[shirt].std(), 1e-3) * 0.15, 0.7, 0.98)
+    col[..., :3] = np.where(shirt_m[..., None], white * hexc("#f4f3ef"), col[..., :3])
+    # kravat (kırmızı) maskesi
+    tie = (r > 0.45) & (r - g > 0.25) & (r - b > 0.25)
+    tie0 = np.asarray(Image.fromarray((tie * 255).astype(np.uint8)).filter(ImageFilter.MinFilter(3))
+                      .filter(ImageFilter.MaxFilter(3))) > 0
+    # satır satır doldur: kravat her satırda dışbükeydir; içteki beyaz noktalar da maskeye girer
+    h, w = tie0.shape
+    tie_m = np.zeros_like(tie0)
+    ys, xs = np.nonzero(tie0)
+    rows_c = np.zeros(h, np.float32)
+    rows_w = np.zeros(h, np.float32)
+    for y in range(ys.min(), ys.max() + 1):
+        xr = xs[ys == y]
+        if len(xr):
+            tie_m[y, xr.min():xr.max() + 1] = True
+            rows_c[y] = (xr.min() + xr.max()) / 2
+            rows_w[y] = xr.max() - xr.min()
+    tie_m = np.asarray(Image.fromarray((tie_m * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(5))) > 0
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    width = np.percentile(rows_w[rows_w > 0], 85)
+    cx = rows_c[np.clip(yy.astype(int), ys.min(), ys.max())]
+    s = (xx - cx) / width            # kravat genişliği boyunca
+    t = (yy - ys.min()) / width      # boyunca (genişlik birimi)
+    gx, gy, row = tile_coords(s, t, 1.0, 0.85, offset_rows=False)
+    motif = gol(gx * 1.35, gy * 1.35, BORDO, BORDO, NAVY, BORDO_L, IVORY, GOLD, IVORY, hooks=False)
+    weave = 0.04 * (fbm(h, w, 4, 2, 11) - 0.5)
+    col[..., :3] = np.where(tie_m[..., None], np.clip(motif + weave[..., None], 0, 1), col[..., :3])
+    smooth = np.where(tie_m, 0.55, 0.12 + 0.25 * spec)
+    ms = np.zeros((h, w, 4), np.float32)
+    ms[..., 3] = smooth
+    # kravatta ince dokuma kabartısı
+    hgt = np.where(tie_m, 0.5 * np.sin(xx * 1.6) * np.sin(yy * 1.6), 0.0)
+    tn = normal_from_height(hgt, 0.15)
+    nrm = np.where(tie_m[..., None], tn, nrm)
+    col[..., 3] = 1.0
+    return Part(col, nrm, ms)
+
+
+def dress_part(tri, region_px, bones):
+    """Bordo kadife elbise + yaka, göğüs ve manşet nakışları. Atlas bölgesinde doğrudan üretilir."""
+    (x0, y0, x1, y1) = region_px
+    W, H = x1 - x0, y1 - y0
+    uv = tri["dress__uv"].astype(np.float64)
+    co = tri["dress__co"].astype(np.float64)
+    nr = tri["dress__n"].astype(np.float64)
+    uv_px = np.stack([uv[..., 0] * W, uv[..., 1] * H], -1)
+    att, mask = rasterize(uv_px, np.concatenate([co, nr], -1), H, W)
+    att, mask2 = dilate(att, mask, 16)
+    P = att[..., :3]
+    yy, xx = np.mgrid[0:H, 0:W]
+    # kadife: düşük frekanslı ışıltı + ince hav
+    sheen = fbm(H, W, 64, 3, 5) - 0.5
+    pile = fbm(H, W, 2, 2, 9) - 0.5
+    col = BORDO[None, None, :] * (1.0 + 0.22 * sheen[..., None] + 0.08 * pile[..., None])
+    hgt = 0.25 * pile
+    smooth = np.full((H, W), 0.30, np.float32)
+    metal = np.zeros((H, W), np.float32)
+
+    def b(name):
+        v = bones["mixamorig:" + name]
+        return np.array(v[:3]), np.array(v[3:])
+
+    neck_h, _ = b("Neck")
+    zc = co[..., 2].reshape(-1)
+    xc = co[..., 0].reshape(-1)
+    # yaka üst kenarı: gövde (kol olmayan, |x|<0.13) üçgenlerinin en yüksek noktası
+    z_top = zc[np.abs(xc) < 0.13].max()
+    emb = np.zeros((H, W), bool)
+
+    def paint(region, s, t, period):
+        nonlocal col, hgt, smooth
+        c, m = band(s, t, period, BORDO, GOLD, GREEN, IVORY)
+        sel = region & mask2
+        col = np.where(sel[..., None], c, col)
+        raised = sel & m
+        hgt = np.where(raised, 1.0 + 0.3 * (np.sin(xx * 2.2) * np.sin(yy * 2.2)), hgt)
+        smooth[raised] = 0.55
+        emb[sel] = True
+
+    # 1) yaka: üst kenardan 3,2 cm'lik şerit (boyun çevresinde açı boyunca)
+    ang = np.arctan2(P[..., 0], -(P[..., 1] - neck_h[1]))
+    collar = (P[..., 2] > z_top - 0.032) & (np.abs(P[..., 0]) < 0.14)
+    t = np.clip((z_top - P[..., 2]) / 0.032, 0, 1)
+    paint(collar, ang * 0.09, 1 - t, 0.018)
+    # 2) göğüs: önde ortada dikey şerit (Türkmen köýneğinin yaka yarığı nakışı)
+    front = P[..., 1] < neck_h[1] - 0.02
+    chest = front & (np.abs(P[..., 0]) < 0.030) & (P[..., 2] < z_top - 0.03) & (P[..., 2] > z_top - 0.24)
+    paint(chest, P[..., 2], (P[..., 0] + 0.030) / 0.060, 0.022)
+    # 3) manşetler: bilekten 6 cm
+    for side in ("Left", "Right"):
+        hh, _ = b(side + "Hand")
+        fa_h, fa_t = b(side + "ForeArm")
+        axis = (fa_t - fa_h) / np.linalg.norm(fa_t - fa_h)
+        d = ((P - hh[None, None, :]) @ (-axis))
+        radial = np.linalg.norm((P - hh) - np.outer(((P - hh) @ axis).ravel(), axis).reshape(P.shape), axis=-1)
+        cuff = (d > 0.0) & (d < 0.06) & (radial < 0.08)
+        ref = np.cross(axis, [0, 0, 1.0])
+        ref /= np.linalg.norm(ref)
+        v = (P - hh)
+        a = np.arctan2(v @ np.cross(axis, ref), v @ ref)
+        paint(cuff, a * 0.035, d / 0.06, 0.016)
+    color = np.concatenate([np.clip(col, 0, 1), np.ones((H, W, 1), np.float32)], -1)
+    normal = normal_from_height(hgt, 1.2)
+    ms = np.zeros((H, W, 4), np.float32)
+    ms[..., 0] = metal
+    ms[..., 3] = smooth
+    print("nakış piksel oranı: %.3f" % emb.mean())
+    return Part(color, normal, ms)
+
+
+def scarf_part(region_px):
+    """Başörtüsü: krem zemin, bordo/yeşil küçük göller, yüz kenarında bordo şerit + altın zikzak.
+    UV: u = başın çevresi (0..1), v = kenardan (0) tepeye (0.9)."""
+    (x0, y0, x1, y1) = region_px
+    W, H = x1 - x0, y1 - y0
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    u = (xx + 0.5) / W
+    v = 1.0 - (yy + 0.5) / H
+    # karo: çevre boyunca 16 göl, yükseklikte ~3 sıra
+    s = u * 22.0
+    t = v * 5.6
+    gx, gy, row = tile_coords(s, t, 1.0, 1.0)
+    col = gol(gx * 1.45, gy * 1.45, CREAM, CREAM, BORDO_L, hexc("#3f6a55"), CREAM, GOLD, BORDO, hooks=False)
+    # zemin üzerinde ince dokuma
+    weave = 0.05 * (fbm(H, W, 3, 2, 21) - 0.5)
+    col = np.clip(col + weave[..., None], 0, 1)
+    # kenar şeridi
+    edge_t = v / 0.07
+    e = edge_t < 1.0
+    c, m = band(u * 0.62, np.clip(edge_t, 0, 1), 0.02, BORDO, GOLD, GREEN, GOLD)
+    col = np.where(e[..., None], c, col)
+    hgt = np.where(e & m, 0.6, 0.0) + 0.3 * (fbm(H, W, 2, 1, 33) - 0.5)
+    color = np.concatenate([col, np.ones((H, W, 1), np.float32)], -1)
+    ms = np.zeros((H, W, 4), np.float32)
+    ms[..., 3] = np.where(e & m, 0.5, 0.33)
+    return Part(color, normal_from_height(hgt, 0.8), ms)
+
+
+def silver_part(size):
+    col = np.zeros((size, size, 4), np.float32)
+    col[..., :3] = hexc("#cfd2d6")
+    col[..., 3] = 1
+    return Part(col, flat_normal(size, size), ms_map(size, size, 1.0, 0.82))
+
+
+# ------------------------------------------------------------------ atlas
+def compose(who, lod, mat, layout, parts_fn, size):
+    color = np.zeros((size, size, 4), np.float32)
+    color[..., 3] = 1.0
+    normal = flat_normal(size, size)
+    ms = ms_map(size, size, 0.0, 0.3)
+    for part, (u0, v0, u1, v1) in layout.items():
+        x0, x1 = int(round(u0 * size)), int(round(u1 * size))
+        y0, y1 = int(round((1 - v1) * size)), int(round((1 - v0) * size))
+        p = parts_fn(part, (x0, y0, x1, y1))
+        if p is None:
+            continue
+        w, h = x1 - x0, y1 - y0
+
+        def fit(a):
+            if a.shape[0] == h and a.shape[1] == w:
+                return a
+            ch = a.shape[2]
+            mode = {3: "RGB", 4: "RGBA"}[ch]
+            return np.asarray(to_img(a, mode).resize((w, h), Image.LANCZOS)).astype(np.float32) / 255.0
+
+        color[y0:y1, x0:x1] = fit(p.color)
+        normal[y0:y1, x0:x1] = fit(p.normal)
+        ms[y0:y1, x0:x1] = fit(p.ms)
+    # normal haritasını yeniden birim uzunluğa getir
+    n = normal * 2 - 1
+    n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-6)
+    normal = n * 0.5 + 0.5
+    out = S.texture_dir(who)
+    os.makedirs(out, exist_ok=True)
+    base = S.material_name(who, lod, mat)
+    alpha = mat in S.ALPHA_CLIP_MATERIALS
+    to_img(color if alpha else color[..., :3], "RGBA" if alpha else "RGB").save(
+        os.path.join(out, base + "_BaseColor.png"), optimize=True)
+    to_img(normal, "RGB").save(os.path.join(out, base + "_Normal.png"), optimize=True)
+    to_img(ms, "RGBA").save(os.path.join(out, base + "_MetallicSmoothness.png"), optimize=True)
+    print("yazıldı", base, size)
+
+
+def main():
+    who, tri_path = sys.argv[1], sys.argv[2]
+    tri = dict(np.load(tri_path))
+    meta = json.load(open(tri_path.replace(".npz", ".json")))
+    src = meta["sources"]
+    bones = meta["bones"]
+    data = S.mpfb_data()
+    have = {k.split("__")[0] for k in tri}
+
+    cache = {}
+
+    def source_part(part):
+        if part in cache:
+            return cache[part]
+        p = None
+        if part == "skin":
+            p = part_from_source(src["skin"]["DiffuseTexture"], 2048, 0.38, bump=1.5)
+        elif part == "suit":
+            p = suit_part(os.path.join(data, "clothes", "toigo_male_suit_3"), 2048)
+        elif part == "hair":
+            hp = src["hair"]["DiffuseTexture"]
+            p = part_from_source(hp, 2048, 0.22, recolor=dark_hair, normal_path=(hp.replace("_diffuse", "_normal")
+                                 if os.path.exists(hp.replace("_diffuse", "_normal")) else None))
+        elif part == "eyebrows":
+            p = part_from_source(src["eyebrows"]["DiffuseTexture"], 512, 0.2, recolor=dark_brows)
+        elif part == "eyelashes":
+            p = part_from_source(src["eyelashes"]["DiffuseTexture"], 512, 0.2)
+        elif part == "eyes":
+            p = part_from_source(src["eyes"]["DiffuseTexture"], 1024, 0.85)
+        elif part == "teeth":
+            p = part_from_source(src["teeth"]["DiffuseTexture"], 1024, 0.6)
+        elif part == "tongue":
+            p = part_from_source(src["tongue"]["DiffuseTexture"], 1024, 0.5, bump=1.0)
+        elif part == "silver":
+            p = silver_part(256)
+        cache[part] = p
+        return p
+
+    for lod, mats in S.ATLAS.items():
+        size = S.LODS[lod]["tex"]
+        for mat, layout in mats.items():
+            lay = {k: v for k, v in layout.items() if k in have}
+            if not lay:
+                continue
+
+            def parts_fn(part, region, lod=lod):
+                if part == "dress":
+                    return dress_part(tri, region, bones)
+                if part == "scarf":
+                    return scarf_part(region)
+                return source_part(part)
+            compose(who, lod, mat, lay, parts_fn, size)
+
+
+if __name__ == "__main__":
+    main()

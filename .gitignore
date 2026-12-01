@@ -63,3 +63,7 @@ Thumbs.db
 # Blender yedekleri
 *.blend1
 *.blend2
+
+# Python önbelleği (Tools/blender)
+__pycache__/
+*.pyc

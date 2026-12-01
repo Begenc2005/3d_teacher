@@ -1,0 +1,275 @@
+"""Aşama C3 — atlas UV'leri ve materyaller, LOD1, FBX dışa aktarımı, kaynak .blend.
+
+blender -b b_<who>.blend -P c3_finalize.py -- <male|female>
+
+Çıktılar:
+  Assets/Characters/<Ad>/<Ad>_LOD0.fbx, <Ad>_LOD1.fbx  (aynı nesne adları: Head, Body, Eyes, Outfit, ...)
+  Art/Characters/<Ad>/<Ad>.blend                       (iki LOD, iskelet, şekiller; dokular göreli yolla)
+  Art/Characters/<Ad>/<Ad>_report.json                 (üçgen/materyal/kemik/şekil sayıları)
+"""
+import json
+import os
+import sys
+
+import bpy
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import geo_utils as G  # noqa: E402
+import teacher_spec as S  # noqa: E402
+
+argv = sys.argv[sys.argv.index("--") + 1:]
+WHO = argv[0]
+NAME = S.CHARACTERS[WHO]["unity_name"]
+RIG = bpy.data.objects["Armature"]
+MESHES = [o for o in bpy.data.objects if o.type == 'MESH']
+TEXDIR = S.texture_dir(WHO)
+ART = os.path.join(S.repo_root(), "Art", "Characters", NAME)
+os.makedirs(ART, exist_ok=True)
+
+# LOD1 hedef üçgen sayıları (nesne başına); toplam ≤ 10.000
+LOD1_TARGET = {"Head": 4300, "Body": 800, "Eyes": 420, "Outfit": 2300, "Hair": 1300,
+               "Headscarf": 1500, "Earrings": 160}
+
+
+# ------------------------------------------------------------------ materyaller
+def make_material(lod, mat):
+    name = S.material_name(WHO, lod, mat)
+    m = bpy.data.materials.get(name) or bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    nt.links.new(bsdf.outputs[0], out.inputs[0])
+
+    def tex(suffix, colorspace):
+        p = os.path.join(TEXDIR, name + "_" + suffix + ".png")
+        img = bpy.data.images.load(p, check_existing=True)
+        img.colorspace_settings.name = colorspace
+        n = nt.nodes.new("ShaderNodeTexImage")
+        n.image = img
+        return n
+
+    base = tex("BaseColor", "sRGB")
+    nt.links.new(base.outputs["Color"], bsdf.inputs["Base Color"])
+    if mat in S.ALPHA_CLIP_MATERIALS:
+        nt.links.new(base.outputs["Alpha"], bsdf.inputs["Alpha"])
+        m.blend_method = 'CLIP'
+        m.alpha_threshold = 0.5
+        m.use_backface_culling = False
+    else:
+        m.use_backface_culling = True
+    ms = tex("MetallicSmoothness", "Non-Color")
+    sep = nt.nodes.new("ShaderNodeSeparateColor")
+    nt.links.new(ms.outputs["Color"], sep.inputs[0])
+    nt.links.new(sep.outputs[0], bsdf.inputs["Metallic"])
+    inv = nt.nodes.new("ShaderNodeMath")
+    inv.operation = 'SUBTRACT'
+    inv.inputs[0].default_value = 1.0
+    nt.links.new(ms.outputs["Alpha"], inv.inputs[1])
+    nt.links.new(inv.outputs[0], bsdf.inputs["Roughness"])
+    nrm = tex("Normal", "Non-Color")
+    nm = nt.nodes.new("ShaderNodeNormalMap")
+    nt.links.new(nrm.outputs["Color"], nm.inputs["Color"])
+    nt.links.new(nm.outputs[0], bsdf.inputs["Normal"])
+    if mat in ("Skin", "SkinMisc"):
+        bsdf.inputs["Subsurface Weight"].default_value = 0.15
+        bsdf.inputs["Subsurface Radius"].default_value = (1.0, 0.35, 0.2)
+        bsdf.inputs["Subsurface Scale"].default_value = 0.01
+    return m
+
+
+def apply_atlas(obj, lod, src_layer="UVsrc"):
+    """Her yüzün kaynak parçasına göre UV'yi atlas bölgesine taşır ve materyal yuvalarını kurar."""
+    me = obj.data
+    parts = PARTS[obj.name]  # yüz başına parça adı listesi
+    if "UVMap" not in me.uv_layers:
+        me.uv_layers.new(name="UVMap")
+    dst = me.uv_layers["UVMap"]
+    uv = np.empty(len(me.loops) * 2)
+    me.uv_layers[src_layer].data.foreach_get("uv", uv)
+    uv = uv.reshape(-1, 2)
+    out = uv.copy()
+    mats = []
+    idx = []
+    for p in me.polygons:
+        part = parts[p.index]
+        mat = S.material_for(lod, part)
+        u0, v0, u1, v1 = S.ATLAS[lod][mat][part]
+        ls = slice(p.loop_start, p.loop_start + p.loop_total)
+        out[ls, 0] = u0 + uv[ls, 0] * (u1 - u0)
+        out[ls, 1] = v0 + uv[ls, 1] * (v1 - v0)
+        if mat not in mats:
+            mats.append(mat)
+        idx.append(mats.index(mat))
+    dst.data.foreach_set("uv", out.ravel())
+    me.materials.clear()
+    for mat in mats:
+        me.materials.append(make_material(lod, mat))
+    me.polygons.foreach_set("material_index", idx)
+    me.uv_layers.active = dst
+    dst.active_render = True
+    return mats
+
+
+# yüz başına kaynak parçayı kaydet ve kaynak UV'yi sakla
+PARTS = {}
+for o in MESHES:
+    me = o.data
+    PARTS[o.name] = [S.part_of(me.materials[p.material_index].name if me.materials else "", o.name) for p in me.polygons]
+    me.uv_layers[0].name = "UVsrc"
+
+# ------------------------------------------------------------------ LOD1 kopyaları
+lod1 = {}
+for o in MESHES:
+    c = o.copy()
+    c.data = o.data.copy()
+    c.name = o.name + "_LOD1"
+    bpy.context.scene.collection.objects.link(c)
+    PARTS[c.name] = list(PARTS[o.name])
+    lod1[o.name] = c
+
+
+def decimate_lod1(src, dst, target):
+    """dst'yi hedef üçgen sayısına seyreltir. Kart (saç/kaş/kirpik) yüzleri korunur.
+    Şekil anahtarları LOD0'dan en yakın yüzey yöntemiyle yeniden aktarılır; parça etiketleri
+    en yakın LOD0 yüzünden alınır."""
+    tri = G.tri_count(dst)
+    if tri <= target:
+        return
+    names = [k.name for k in dst.data.shape_keys.key_blocks[1:]] if dst.data.shape_keys else []
+    G.set_active(dst)
+    if names:
+        dst.shape_key_clear()
+    for m in list(dst.modifiers):
+        dst.modifiers.remove(m)
+    parts = PARTS[dst.name]
+    keep = {"eyebrows", "eyelashes"}
+    card_tris = sum(len(p.vertices) - 2 for p in dst.data.polygons if parts[p.index] in keep)
+    vg = dst.vertex_groups.new(name="_dec")
+    vs = set()
+    for p in dst.data.polygons:
+        if parts[p.index] not in keep:
+            vs.update(p.vertices)
+    vg.add(list(vs), 1.0, 'REPLACE')
+    m = dst.modifiers.new("dec", 'DECIMATE')
+    m.ratio = max(0.05, (target - card_tris) / max(1, tri - card_tris))
+    m.vertex_group = "_dec"
+    m.use_collapse_triangulate = True
+    bpy.ops.object.modifier_apply(modifier=m.name)
+    dst.vertex_groups.remove(dst.vertex_groups["_dec"])
+    # parça etiketleri: en yakın kaynak yüzün etiketi
+    from mathutils.bvhtree import BVHTree
+    import bmesh
+    bm = bmesh.new()
+    bm.from_mesh(src.data)
+    bm.faces.ensure_lookup_table()
+    tree = BVHTree.FromBMesh(bm)
+    sp = PARTS[src.name]
+    newparts = []
+    for p in dst.data.polygons:
+        loc, nor, fi, d = tree.find_nearest(p.center)
+        newparts.append(sp[bm.faces[fi].index])
+    bm.free()
+    PARTS[dst.name] = newparts
+    if names:
+        G.transfer_shape_keys_nearest(src, dst, names)
+    dst.modifiers.new("Armature", 'ARMATURE').object = RIG
+
+
+for name, c in lod1.items():
+    decimate_lod1(bpy.data.objects[name], c, LOD1_TARGET.get(name, 1000))
+    G.clean_weights(c, {b.name for b in RIG.data.bones}, S.MAX_WEIGHTS)
+
+# ------------------------------------------------------------------ atlas UV + materyaller
+report = {"name": NAME, "bones": len(RIG.data.bones), "lods": {}}
+for lod, objs in (("LOD0", MESHES), ("LOD1", list(lod1.values()))):
+    mats = set()
+    tris = 0
+    per = {}
+    for o in objs:
+        mats.update(apply_atlas(o, lod))
+        t = G.tri_count(o)
+        tris += t
+        per[o.name.replace("_LOD1", "")] = {
+            "tris": t, "materials": [m.name for m in o.data.materials],
+            "shapes": [k.name for k in o.data.shape_keys.key_blocks[1:]] if o.data.shape_keys else [],
+            "max_influences": G.max_influences(o)}
+    report["lods"][lod] = {"tris": tris, "materials": sorted(S.material_name(WHO, lod, m) for m in mats),
+                           "meshes": per}
+    print("%s: üçgen %d, materyal %d %s" % (lod, tris, len(mats), sorted(mats)))
+    assert tris <= S.LODS[lod]["tris"], (lod, tris)
+    assert len(mats) <= S.LODS[lod]["materials"], (lod, mats)
+
+# kaynak UV katmanını kaldır
+for o in MESHES + list(lod1.values()):
+    o.data.uv_layers.remove(o.data.uv_layers["UVsrc"])
+
+# ------------------------------------------------------------------ koleksiyonlar ve kaydet
+def coll(name):
+    c = bpy.data.collections.get(name) or bpy.data.collections.new(name)
+    if c.name not in bpy.context.scene.collection.children:
+        bpy.context.scene.collection.children.link(c)
+    return c
+
+
+for lod, objs in (("LOD0", MESHES), ("LOD1", list(lod1.values()))):
+    c = coll(NAME + "_" + lod)
+    for o in objs:
+        for uc in list(o.users_collection):
+            uc.objects.unlink(o)
+        c.objects.link(o)
+        o.parent = RIG
+RIG.name = "Armature"
+
+# yardımcı/önizleme nesnelerini temizle
+for o in list(bpy.data.objects):
+    if o.name.startswith("PV_"):
+        bpy.data.objects.remove(o)
+bpy.ops.outliner.orphans_purge(do_recursive=True)
+blend_path = os.path.join(ART, NAME + ".blend")
+bpy.ops.file.make_paths_relative()
+bpy.ops.wm.save_as_mainfile(filepath=blend_path, compress=True, relative_remap=True)
+
+
+# ------------------------------------------------------------------ FBX
+def export(lod, objs):
+    # iki LOD dosyasında da aynı nesne adları
+    renamed = []
+    for o in objs:
+        if o.name.endswith("_LOD1"):
+            base = o.name[:-5]
+            other = bpy.data.objects.get(base)
+            if other:
+                other.name = base + "_tmp"
+                renamed.append((other, base))
+            o.name = base
+    bpy.ops.object.select_all(action='DESELECT')
+    RIG.select_set(True)
+    for o in objs:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = RIG
+    path = os.path.join(S.model_dir(WHO), "%s_%s.fbx" % (NAME, lod))
+    bpy.ops.export_scene.fbx(
+        filepath=path, use_selection=True, object_types={'ARMATURE', 'MESH'},
+        global_scale=1.0, apply_unit_scale=True, apply_scale_options='FBX_SCALE_ALL',
+        axis_forward='-Z', axis_up='Y', bake_space_transform=True,
+        use_mesh_modifiers=False, mesh_smooth_type='FACE', use_tspace=False,
+        add_leaf_bones=False, primary_bone_axis='Y', secondary_bone_axis='X',
+        use_armature_deform_only=False, armature_nodetype='NULL',
+        bake_anim=False, path_mode='STRIP', embed_textures=False)
+    for o in objs:
+        if not o.name.endswith("_LOD1") and lod == "LOD1":
+            o.name = o.name + "_LOD1"
+    for other, base in renamed:
+        other.name = base
+    print("FBX", path, os.path.getsize(path))
+
+
+export("LOD0", MESHES)
+export("LOD1", list(lod1.values()))
+
+with open(os.path.join(ART, NAME + "_report.json"), "w") as f:
+    json.dump(report, f, indent=1, ensure_ascii=False)
+print("RAPOR", json.dumps({k: v["tris"] for k, v in report["lods"].items()}))
