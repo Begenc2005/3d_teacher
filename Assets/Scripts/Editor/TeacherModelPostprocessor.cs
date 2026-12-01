@@ -239,7 +239,7 @@ namespace UmmanMekdep.Teacher.Editor
             }
 
             var embedded = AssetDatabase.LoadAllAssetsAtPath(modelPath).OfType<Material>().ToList();
-            Dictionary<SourceAssetIdentifier, Object> remaps = mi.GetExternalObjectMap();
+            Dictionary<AssetImporter.SourceAssetIdentifier, Object> remaps = mi.GetExternalObjectMap();
             bool changed = false;
             foreach (Material src in embedded)
             {
@@ -260,7 +260,7 @@ namespace UmmanMekdep.Teacher.Editor
                     EditorUtility.SetDirty(mat);
                 }
 
-                var id = new SourceAssetIdentifier(typeof(Material), name);
+                var id = new AssetImporter.SourceAssetIdentifier(typeof(Material), name);
                 if (!remaps.TryGetValue(id, out Object current) || current != mat)
                 {
                     mi.AddRemap(id, mat);
