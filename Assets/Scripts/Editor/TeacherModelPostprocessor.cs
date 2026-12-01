@@ -145,6 +145,47 @@ namespace UmmanMekdep.Teacher.Editor
 
         private static readonly HashSet<string> Configured = new HashSet<string>();
 
+        /// <summary>
+        /// Editör açıldıktan/derlemeden sonra (tüm varlıklar içe aktarılmışken) bir kez: her öğretmen
+        /// modelinin harici materyalleri, dokuları ve Humanoid eşlemesi tamam mı, değilse tamamla.
+        /// İlk içe aktarmada dokular henüz yüklenemiyorsa materyaller burada tamamlanır.
+        /// </summary>
+        [InitializeOnLoadMethod]
+        private static void ScheduleVerify()
+        {
+            EditorApplication.delayCall += VerifyAll;
+        }
+
+        /// <summary>Menüden de çağrılabilir: Umman Mekdep > Öğretmen Materyallerini Onar.</summary>
+        [MenuItem("Umman Mekdep/Öğretmen Materyallerini Onar")]
+        public static void VerifyAll()
+        {
+            if (!AssetDatabase.IsValidFolder(CharactersRoot.TrimEnd('/')))
+            {
+                return;
+            }
+            foreach (string guid in AssetDatabase.FindAssets("t:Model", new[] { CharactersRoot.TrimEnd('/') }))
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                if (!IsCharacterModel(path))
+                {
+                    continue;
+                }
+                var mi = AssetImporter.GetAtPath(path) as ModelImporter;
+                var model = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                if (mi == null || model == null)
+                {
+                    continue;
+                }
+                bool changed = EnsureHumanoidMapping(mi, model);
+                changed |= EnsureMaterials(mi, path);
+                if (changed)
+                {
+                    mi.SaveAndReimport();
+                }
+            }
+        }
+
         private static void OnPostprocessAllAssets(string[] imported, string[] deleted, string[] moved, string[] movedFrom)
         {
             foreach (string path in imported)
@@ -238,12 +279,19 @@ namespace UmmanMekdep.Teacher.Editor
                 return false;
             }
 
-            var embedded = AssetDatabase.LoadAllAssetsAtPath(modelPath).OfType<Material>().ToList();
             Dictionary<AssetImporter.SourceAssetIdentifier, Object> remaps = mi.GetExternalObjectMap();
-            bool changed = false;
-            foreach (Material src in embedded)
+            // Modeldeki materyal adları: gömülü olanlar + zaten eşlenmiş olanlar
+            var names = new HashSet<string>(AssetDatabase.LoadAllAssetsAtPath(modelPath).OfType<Material>().Select(m => m.name));
+            foreach (var kv in remaps)
             {
-                string name = src.name;
+                if (kv.Key.type == typeof(Material))
+                {
+                    names.Add(kv.Key.name);
+                }
+            }
+            bool changed = false;
+            foreach (string name in names)
+            {
                 string matPath = matDir + "/" + name + ".mat";
                 var mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
                 if (mat == null)
@@ -255,10 +303,12 @@ namespace UmmanMekdep.Teacher.Editor
                     mat = new Material(lit) { name = name };
                     AssetDatabase.CreateAsset(mat, matPath);
                 }
-                if (ConfigureMaterial(mat, lit, texDir, name))
+                if (!ConfigureMaterial(mat, lit, texDir, name))
                 {
-                    EditorUtility.SetDirty(mat);
+                    Debug.LogWarning("[TeacherModelPostprocessor] Doku bulunamadı (henüz içe aktarılmamış olabilir): "
+                                     + texDir + name + "_*.png");
                 }
+                EditorUtility.SetDirty(mat);
 
                 var id = new AssetImporter.SourceAssetIdentifier(typeof(Material), name);
                 if (!remaps.TryGetValue(id, out Object current) || current != mat)
