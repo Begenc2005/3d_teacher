@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using UnityEditor;
 using UnityEditor.AssetImporters;
 using UnityEngine;
@@ -10,11 +12,14 @@ namespace UmmanMekdep.Teacher.Editor
     /// Assets/Characters altındaki öğretmen modelleri ve dokuları için içe aktarma ayarları.
     ///
     /// Model (FBX, Blender boru hattı: Tools/blender):
-    ///  - 1 birim = 1 m, Humanoid avatar (Mixamo kemik adları), animasyon yok (klipler ayrı).
+    ///  - 1 birim = 1 m, Humanoid avatar, animasyon yok (klipler ayrı).
     ///  - Normaller FBX'ten (baş/gövde dikişinde kesintisiz), blendshape normalleri hesaplanır.
     ///  - Köşe başına en fazla 4 kemik ağırlığı.
-    ///  - Materyaller URP/Lit; dokular ada göre bağlanır: materyal "TeacherMale_LOD0_Skin" ->
-    ///    Textures/TeacherMale_LOD0_Skin_{BaseColor,Normal,MetallicSmoothness}.png.
+    /// İçe aktarma sonrası (OnPostprocessAllAssets), model bir kez yeniden içe aktarılarak:
+    ///  - Humanoid kemik eşlemesi Mixamo adlarıyla AÇIKÇA verilir (otomatik eşleme mixamorig:Root
+    ///    yüzünden bacakları bulamıyordu).
+    ///  - Materyaller harici URP/Lit .mat dosyalarına (Materials/&lt;ad&gt;.mat) eşlenir; dokular ada göre
+    ///    bağlanır: "TeacherMale_LOD0_Skin" -> Textures/TeacherMale_LOD0_Skin_{BaseColor,Normal,MetallicSmoothness}.png.
     ///    "_Cards" materyalleri (saç, kaş, kirpik) alfa kesimli ve çift yüzlüdür.
     /// Dokular: *_Normal -> normal haritası, *_MetallicSmoothness -> doğrusal (sRGB kapalı),
     /// LOD1 dokuları en fazla 1024, LOD0 en fazla 2048. ASTC ayarı programcıya bırakıldı.
@@ -22,14 +27,50 @@ namespace UmmanMekdep.Teacher.Editor
     public sealed class TeacherModelPostprocessor : AssetPostprocessor
     {
         public const string CharactersRoot = "Assets/Characters/";
+        private const string Prefix = "mixamorig:";
 
-        private const string UrpLit = "Universal Render Pipeline/Lit";
-
-        // URP'nin kendi FBX materyal ön işlemcisinden SONRA çalış (aksi hâlde ayarlarımızı ezer).
+        // URP'nin kendi FBX materyal ön işlemcisinden SONRA çalış.
         public override int GetPostprocessOrder() => 100;
 
         private static bool IsCharacterAsset(string path) =>
             path != null && path.Replace('\\', '/').StartsWith(CharactersRoot);
+
+        private static bool IsCharacterModel(string path) =>
+            IsCharacterAsset(path) && path.EndsWith(".fbx", System.StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>Unity Humanoid adı -> Mixamo kemik adı (önek hariç).</summary>
+        public static readonly Dictionary<string, string> HumanToMixamo = BuildHumanMap();
+
+        private static Dictionary<string, string> BuildHumanMap()
+        {
+            var m = new Dictionary<string, string>
+            {
+                { "Hips", "Hips" }, { "Spine", "Spine" }, { "Chest", "Spine1" }, { "UpperChest", "Spine2" },
+                { "Neck", "Neck" }, { "Head", "Head" }, { "Jaw", "Jaw" },
+                { "LeftEye", "LeftEye" }, { "RightEye", "RightEye" },
+            };
+            foreach (string side in new[] { "Left", "Right" })
+            {
+                m[side + "Shoulder"] = side + "Shoulder";
+                m[side + "UpperArm"] = side + "Arm";
+                m[side + "LowerArm"] = side + "ForeArm";
+                m[side + "Hand"] = side + "Hand";
+                m[side + "UpperLeg"] = side + "UpLeg";
+                m[side + "LowerLeg"] = side + "Leg";
+                m[side + "Foot"] = side + "Foot";
+                m[side + "Toes"] = side + "ToeBase";
+                var fingers = new[] { ("Thumb", "Thumb"), ("Index", "Index"), ("Middle", "Middle"), ("Ring", "Ring"), ("Little", "Pinky") };
+                var parts = new[] { "Proximal", "Intermediate", "Distal" };
+                foreach (var (human, mixamo) in fingers)
+                {
+                    for (int i = 0; i < 3; i++)
+                    {
+                        m[side + " " + human + " " + parts[i]] = side + "Hand" + mixamo + (i + 1);
+                    }
+                }
+            }
+            return m;
+        }
 
         private void OnPreprocessModel()
         {
@@ -87,6 +128,7 @@ namespace UmmanMekdep.Teacher.Editor
             ti.alphaIsTransparency = cards;
         }
 
+        /// <summary>Gömülü materyal yalnızca yedek: asıl materyaller harici .mat (bkz. EnsureMaterials).</summary>
         private void OnPreprocessMaterialDescription(MaterialDescription description, Material material,
             AnimationClip[] materialAnimation)
         {
@@ -94,36 +136,161 @@ namespace UmmanMekdep.Teacher.Editor
             {
                 return;
             }
-
-            Shader lit = Shader.Find(UrpLit);
-            if (lit == null)
+            Shader lit = Shader.Find("Universal Render Pipeline/Lit");
+            if (lit != null)
             {
-                Debug.LogWarning("[TeacherModelPostprocessor] URP/Lit bulunamadı: " + assetPath);
-                return;
+                material.shader = lit;
+            }
+        }
+
+        private static readonly HashSet<string> Configured = new HashSet<string>();
+
+        private static void OnPostprocessAllAssets(string[] imported, string[] deleted, string[] moved, string[] movedFrom)
+        {
+            foreach (string path in imported)
+            {
+                if (!IsCharacterModel(path) || Configured.Contains(path))
+                {
+                    continue;
+                }
+                var mi = AssetImporter.GetAtPath(path) as ModelImporter;
+                var model = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                if (mi == null || model == null)
+                {
+                    continue;
+                }
+
+                bool changed = EnsureHumanoidMapping(mi, model);
+                changed |= EnsureMaterials(mi, path);
+                Configured.Add(path);
+                if (changed)
+                {
+                    mi.SaveAndReimport();
+                }
+            }
+        }
+
+        /// <summary>Mixamo adlarıyla açık Humanoid eşlemesi ve dinlenme pozundan iskelet.</summary>
+        private static bool EnsureHumanoidMapping(ModelImporter mi, GameObject model)
+        {
+            HumanDescription hd = mi.humanDescription;
+            if (hd.human != null && hd.human.Any(h => h.humanName == "LeftUpperLeg" && h.boneName == Prefix + "LeftUpLeg"))
+            {
+                return false;
             }
 
-            material.shader = lit;
-            string name = description.materialName;
-            string dir = Path.GetDirectoryName(assetPath).Replace('\\', '/') + "/Textures/";
+            Transform[] all = model.GetComponentsInChildren<Transform>(true);
+            var names = new HashSet<string>(all.Select(t => t.name));
+            var human = new List<HumanBone>();
+            foreach (KeyValuePair<string, string> kv in HumanToMixamo)
+            {
+                string bone = Prefix + kv.Value;
+                if (!names.Contains(bone))
+                {
+                    continue;
+                }
+                human.Add(new HumanBone
+                {
+                    humanName = kv.Key,
+                    boneName = bone,
+                    limit = new HumanLimit { useDefaultValues = true },
+                });
+            }
 
+            var skeleton = new List<SkeletonBone>();
+            foreach (Transform t in all)
+            {
+                skeleton.Add(new SkeletonBone
+                {
+                    name = t.name,
+                    position = t.localPosition,
+                    rotation = t.localRotation,
+                    scale = t.localScale,
+                });
+            }
+
+            hd.human = human.ToArray();
+            hd.skeleton = skeleton.ToArray();
+            hd.upperArmTwist = 0.5f;
+            hd.lowerArmTwist = 0.5f;
+            hd.upperLegTwist = 0.5f;
+            hd.lowerLegTwist = 0.5f;
+            hd.armStretch = 0.05f;
+            hd.legStretch = 0.05f;
+            hd.feetSpacing = 0f;
+            hd.hasTranslationDoF = false;
+            mi.humanDescription = hd;
+            mi.animationType = ModelImporterAnimationType.Human;
+            mi.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+            return true;
+        }
+
+        /// <summary>Materials/&lt;ad&gt;.mat (URP/Lit + dokular) oluşturur ve FBX'teki materyallere eşler.</summary>
+        private static bool EnsureMaterials(ModelImporter mi, string modelPath)
+        {
+            string dir = Path.GetDirectoryName(modelPath).Replace('\\', '/');
+            string matDir = dir + "/Materials";
+            string texDir = dir + "/Textures/";
+            Shader lit = Shader.Find("Universal Render Pipeline/Lit");
+            if (lit == null)
+            {
+                Debug.LogWarning("[TeacherModelPostprocessor] URP/Lit bulunamadı: " + modelPath);
+                return false;
+            }
+
+            var embedded = AssetDatabase.LoadAllAssetsAtPath(modelPath).OfType<Material>().ToList();
+            Dictionary<SourceAssetIdentifier, Object> remaps = mi.GetExternalObjectMap();
+            bool changed = false;
+            foreach (Material src in embedded)
+            {
+                string name = src.name;
+                string matPath = matDir + "/" + name + ".mat";
+                var mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+                if (mat == null)
+                {
+                    if (!AssetDatabase.IsValidFolder(matDir))
+                    {
+                        AssetDatabase.CreateFolder(dir, "Materials");
+                    }
+                    mat = new Material(lit) { name = name };
+                    AssetDatabase.CreateAsset(mat, matPath);
+                }
+                if (ConfigureMaterial(mat, lit, texDir, name))
+                {
+                    EditorUtility.SetDirty(mat);
+                }
+
+                var id = new SourceAssetIdentifier(typeof(Material), name);
+                if (!remaps.TryGetValue(id, out Object current) || current != mat)
+                {
+                    mi.AddRemap(id, mat);
+                    changed = true;
+                }
+            }
+            AssetDatabase.SaveAssets();
+            return changed;
+        }
+
+        /// <summary>URP/Lit ayarları ve ada göre dokular. Dokulardan biri yoksa false.</summary>
+        public static bool ConfigureMaterial(Material material, Shader lit, string texDir, string name)
+        {
+            material.shader = lit;
             material.SetColor("_BaseColor", Color.white);
-            Texture2D baseMap = LoadTexture(dir + name + "_BaseColor.png");
-            Texture2D normal = LoadTexture(dir + name + "_Normal.png");
-            Texture2D ms = LoadTexture(dir + name + "_MetallicSmoothness.png");
+            var baseMap = AssetDatabase.LoadAssetAtPath<Texture2D>(texDir + name + "_BaseColor.png");
+            var normal = AssetDatabase.LoadAssetAtPath<Texture2D>(texDir + name + "_Normal.png");
+            var ms = AssetDatabase.LoadAssetAtPath<Texture2D>(texDir + name + "_MetallicSmoothness.png");
 
             if (baseMap != null)
             {
                 material.SetTexture("_BaseMap", baseMap);
                 material.SetTexture("_MainTex", baseMap);
             }
-
             if (normal != null)
             {
                 material.SetTexture("_BumpMap", normal);
                 material.SetFloat("_BumpScale", 1f);
                 material.EnableKeyword("_NORMALMAP");
             }
-
             if (ms != null)
             {
                 material.SetTexture("_MetallicGlossMap", ms);
@@ -153,18 +320,7 @@ namespace UmmanMekdep.Teacher.Editor
                 material.SetOverrideTag("RenderType", "Opaque");
                 material.renderQueue = (int)RenderQueue.Geometry;
             }
-        }
-
-        private Texture2D LoadTexture(string path)
-        {
-            if (!File.Exists(path))
-            {
-                return null;
-            }
-
-            // Doku, modelden önce içe aktarılsın ve değişince model yeniden içe aktarılsın.
-            context.DependsOnArtifact(path);
-            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            return baseMap != null && normal != null && ms != null;
         }
     }
 }
