@@ -20,7 +20,7 @@ import geo_utils as G
 import teacher_spec as S
 
 P = S.BONE_PREFIX
-OFFSET = 0.010          # deriden uzaklık (m)
+OFFSET = 0.012          # deriden uzaklık (m): yüzü sıkmayan, hacimli kumaş
 THICK = 0.0022          # kumaş kalınlığı
 NU, NT = 56, 14         # kukuleta ızgarası (çevre x kenardan tepeye)
 
@@ -51,8 +51,10 @@ def _smoothstep(a, b, x):
 def _edge_z(u_deg, eye_z):
     """Kenar yüksekliği: alında saç çizgisi, yanda kulağın üstü (meme ve küpe açıkta), arkada ense."""
     a = abs(u_deg)
-    pts = [(0, 0.050), (35, 0.044), (58, 0.016), (72, -0.014), (88, -0.030), (102, -0.044),
-           (125, -0.085), (150, -0.115), (180, -0.125)]
+    # Türkmen tarzı: alında saç çizgisinin biraz üstü, şakaktan kulak önüne yumuşak iniş, kulağı örter
+    # (meme ve küpe kenarın hemen altında), arkada ense ve boyun arkası tamamen örtülü.
+    pts = [(0, 0.056), (28, 0.052), (46, 0.030), (60, -0.006), (74, -0.040), (90, -0.058),
+           (106, -0.075), (130, -0.108), (155, -0.128), (180, -0.136)]
     for (a0, z0), (a1, z1) in zip(pts, pts[1:]):
         if a <= a1:
             t = _smoothstep(a0, a1, a)
@@ -70,7 +72,7 @@ class _Envelope:
         bvh = BVHTree.FromBMesh(bm)
         self.O = O
         self.U = np.linspace(-math.pi, math.pi, nu, endpoint=False)
-        self.V = np.linspace(-math.radians(65), math.radians(89.5), nv)
+        self.V = np.linspace(-math.radians(78), math.radians(89.5), nv)
         R = np.full((nv, nu), np.nan)
         for j, v in enumerate(self.V):
             for i, u in enumerate(self.U):
@@ -131,12 +133,17 @@ class _Envelope:
 
 
 def _extra(u, v, t):
-    """Topuz hacmi (arkada, ense üstü) ve hafif kumaş kıvrımları (m)."""
-    back = abs(abs(u) - math.pi)
-    bun = 0.022 * math.exp(-(back / 0.65) ** 2) * math.exp(-((v + 0.05) / 0.5) ** 2)
-    crown = 0.004 * _smoothstep(0.3, 1.0, t)
-    folds = 0.0018 * math.sin(9 * u + 1.3) * _smoothstep(0.0, 0.35, 1 - t) * _smoothstep(1.2, 2.2, abs(u))
-    return bun + folds + crown
+    """Hacim ve kumaş biçimi (m): tepe kabarıklığı, ensede topuz, önde kıvrık kenar, yan/arka kıvrımlar."""
+    au = abs(u)
+    back = abs(au - math.pi)
+    bun = 0.038 * math.exp(-(back / 0.7) ** 2) * math.exp(-((v + 0.1) / 0.55) ** 2)
+    crown = 0.016 * _smoothstep(0.25, 1.0, t)
+    # önde (yüz çerçevesi) kenar yüze yaklaşır ve içe kıvrılır: miğfer gibi açılmaz, yüzü sıkmaz
+    front = _smoothstep(2.0, 1.3, au)
+    rim = -0.009 * math.exp(-(t / 0.10) ** 2) * front
+    # yanlarda ve arkada aşağı doğru artan yumuşak dikey kıvrımlar
+    folds = 0.0032 * math.sin(7 * u + 0.8) * _smoothstep(0.0, 0.5, 1 - t) * _smoothstep(1.3, 2.0, au)
+    return bun + crown + rim + folds
 
 
 def _build_hood(rig, skin):
@@ -192,7 +199,7 @@ def _build_hood(rig, skin):
 
 def _knot_pos(env, eye):
     u = math.pi
-    v = env.v_at_z(u, eye.z - 0.092)
+    v = env.v_at_z(u, eye.z - 0.10)
     p = env.point(u, v) + _dir(u, v) * _extra(u, v, 0.0)
     return p + Vector((0, 0.010, 0))
 
@@ -202,9 +209,9 @@ def add_scarf_bones(rig, head_obj):
     eb = rig.data.edit_bones
     O, eye, hb = _frame(rig)
     co = G.world_coords(head_obj)
-    sel = (np.abs(co[:, 0]) < 0.02) & (np.abs(co[:, 2] - (eye.z - 0.092)) < 0.012)
+    sel = (np.abs(co[:, 0]) < 0.02) & (np.abs(co[:, 2] - (eye.z - 0.10)) < 0.012)
     yb = co[sel][:, 1].max() if sel.any() else hb.y + 0.09
-    knot = Vector((0.0, yb + OFFSET + 0.03, eye.z - 0.092))
+    knot = Vector((0.0, yb + OFFSET + 0.04, eye.z - 0.10))
     inv = rig.matrix_world.inverted()
 
     def mk(name, h, t, parent):
@@ -220,8 +227,8 @@ def add_scarf_bones(rig, head_obj):
     mk("Scarf_Knot", knot, knot + Vector((0, 0.03, 0)), P + "Head")
     for side, sx in (("L", 1), ("R", -1)):
         a = knot + Vector((sx * 0.018, 0.004, -0.02))
-        b = a + Vector((sx * 0.012, 0.012, -0.095))
-        c = b + Vector((sx * 0.010, 0.010, -0.095))
+        b = a + Vector((sx * 0.014, 0.010, -0.13))
+        c = b + Vector((sx * 0.012, 0.006, -0.13))
         mk("Scarf_Tail%s1" % side, a, b, P + "Neck")
         mk("Scarf_Tail%s2" % side, b, c, "Scarf_Tail%s1" % side)
 
@@ -236,7 +243,7 @@ def _back_profile(objs):
     return back_y
 
 
-def _tail(knot, side, back_y, length=0.20, w0=0.040, w1=0.070, seg=12, across=6):
+def _tail(knot, side, back_y, length=0.27, w0=0.050, w1=0.095, seg=14, across=7):
     """U kesitli kumaş ucu; sırt yüzeyinin 1,8 cm dışında, ucu çapraz kesik."""
     sx = 1 if side == "L" else -1
     start = knot + Vector((sx * 0.016, 0.004, -0.012))
@@ -246,7 +253,7 @@ def _tail(knot, side, back_y, length=0.20, w0=0.040, w1=0.070, seg=12, across=6)
         cut = 0.025 * t ** 4  # çapraz kesik için alt satırda kaydırma
         z0 = start.z - length * t
         by = back_y(z0)
-        yc = max(start.y + 0.012 * t, (by if by is not None else start.y) + 0.018)
+        yc = max(start.y + 0.012 * t, (by if by is not None else start.y) + 0.02)
         xc = start.x + sx * (0.010 + 0.028 * t)
         w = w0 + (w1 - w0) * math.sqrt(t)
         twist = sx * 0.35 * t  # hafif burulma
@@ -291,10 +298,10 @@ def _knot_mesh(knot):
     bmesh.ops.create_uvsphere(bm, u_segments=14, v_segments=9, radius=1.0)
     for v in bm.verts:
         n = v.co.normalized()
-        a = math.atan2(n.x, n.z)
-        bump = 1.0 + 0.10 * math.sin(3 * a + 0.5) * (1 - abs(n.y))
-        # iki loblu, başa yaslanan yassı düğüm
-        v.co = Vector((n.x * 0.026 * (1 + 0.25 * abs(n.z)), n.y * 0.013 + 0.004, n.z * 0.019)) * bump
+        # fiyonga benzeri düğüm: ortada sıkı boğum, iki yanda yumuşak kumaş lobları
+        lobe = 1.0 + 0.55 * (abs(n.x) ** 1.5)
+        pinch = 1.0 - 0.35 * math.exp(-(n.x / 0.25) ** 2)
+        v.co = Vector((n.x * 0.034, (n.y * 0.012 + 0.005) * pinch * lobe, n.z * 0.017 * pinch * lobe))
     for f in bm.faces:
         f.smooth = True
     me = bpy.data.meshes.new("ScarfKnot")

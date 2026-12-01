@@ -323,6 +323,32 @@ for p in eyes.data.polygons:
     _cornea[p.index] = uu > 0.8 and vv < 0.2
 G.delete_faces(eyes, _cornea)
 print("kornea yüzü silindi:", int(_cornea.sum()))
+# Silinen saydam kabuğun yerine iris bölgesi geometride hafifçe öne çıkarılır (kornea kubbesi):
+# ışık yansıması bakışla doğru kayar; ek materyal/saydamlık gerekmez.
+_T = S  # IRIS_UV, IRIS_R
+_uvl = eyes.data.uv_layers[0].data
+_vuv = {}
+for _l in eyes.data.loops:
+    _vuv.setdefault(_l.vertex_index, tuple(_uvl[_l.index].uv))
+_co = G.coords(eyes)
+_cent = {}
+for _side, _m in (("L", _co[:, 0] > 0), ("R", _co[:, 0] <= 0)):
+    _pts = _co[_m]
+    _A = np.c_[2 * _pts, np.ones(len(_pts))]
+    _cent[_side] = np.linalg.lstsq(_A, (_pts ** 2).sum(1), rcond=None)[0][:3]
+_bulged = 0
+for _v in eyes.data.vertices:
+    _uv = _vuv.get(_v.index)
+    if _uv is None:
+        continue
+    _r = min(np.hypot(_uv[0] - cu, _uv[1] - cv) for cu, cv in _T.IRIS_UV) / (_T.IRIS_R * S.STYLES[S.STYLE].get("iris_scale", 1.0) * 1.05)
+    if _r < 1.0:
+        _c = _cent["L" if _v.co.x > 0 else "R"]
+        _d = np.array(_v.co) - _c
+        _d /= np.linalg.norm(_d)
+        _v.co += Vector(_d * S.CORNEA_BULGE * (1 - _r ** 2))
+        _bulged += 1
+print("kornea kubbesi köşe sayısı:", _bulged)
 eyes = decimate_keep_shapes(eyes, 0.5) if eyes.data.shape_keys else eyes
 eyes.vertex_groups.clear()
 co = G.coords(eyes)

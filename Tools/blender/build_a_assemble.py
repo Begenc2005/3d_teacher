@@ -34,7 +34,7 @@ macro["race"] = dict(CFG["macro"]["race"])
 basemesh = HumanService.create_human(macro_detail_dict=macro, feet_on_ground=True)
 
 # Yüzü yumuşatan küçük ayrıntı hedefleri (MPFB'nin kendi hedefleri, CC0)
-for rel, w in CFG.get("detail_targets", []):
+for rel, w in list(CFG.get("detail_targets", [])) + list(S.STYLES[S.STYLE]["targets"]):
     p = TargetService.target_full_path(rel)
     if p is None:
         print("UYARI: hedef yok", rel)
@@ -43,6 +43,27 @@ for rel, w in CFG.get("detail_targets", []):
 
 TargetService.bake_targets(basemesh)
 basemesh.name = "Human"
+
+# Yarı stilize (B): göz bölgesi (göz küresi yardımcısı, kapaklar, kirpik yardımcıları) göz merkezi
+# etrafında yumuşak geçişle büyütülür. MPFB'nin eye-scale hedefi göz küresini yalnızca ~%3 büyütüyor.
+_eye_scale = S.STYLES[S.STYLE].get("eye_region_scale", 1.0)
+if _eye_scale != 1.0:
+    _co = np.empty(len(basemesh.data.vertices) * 3)
+    basemesh.data.vertices.foreach_get("co", _co)
+    _co = _co.reshape(-1, 3)
+    for _grp in ("helper-l-eye", "helper-r-eye"):
+        _gi = basemesh.vertex_groups[_grp].index
+        _idx = [v.index for v in basemesh.data.vertices if any(g.group == _gi and g.weight > 0.5 for g in v.groups)]
+        _c = _co[_idx].mean(axis=0)
+        _r_eye = np.linalg.norm(_co[_idx] - _c, axis=1).max()
+        _d = np.linalg.norm(_co - _c, axis=1)
+        _r0, _r1 = _r_eye * 1.25, _r_eye * 2.6
+        _t = np.clip((_r1 - _d) / (_r1 - _r0), 0, 1)
+        _w = _t * _t * (3 - 2 * _t)
+        _co = _c + (_co - _c) * (1 + (_eye_scale - 1) * _w)[:, None]
+        print("göz bölgesi büyütüldü:", _grp, "x%.2f" % _eye_scale, "göz yarıçapı %.4f" % _r_eye)
+    basemesh.data.vertices.foreach_set("co", _co.ravel())
+    basemesh.data.update()
 
 # ---------------------------------------------------------------- rig
 rig = HumanService.add_builtin_rig(basemesh, "mixamo_unity")
@@ -65,15 +86,92 @@ for role, (sub, fname) in CFG["assets"].items():
     assets[role] = (obj, p)
 
 # ---------------------------------------------------------------- yüz şekilleri
-for name, (folder, src) in S.face_shape_sources().items():
-    path = os.path.join(S.mpfb_data(), "targets", folder, src + ".target")
-    sk = TargetService.load_target(basemesh, path, weight=0.0, name=name)
-    assert sk.name == name, (sk.name, name)
+# faceunits01 ARKit birimleri geçici şekil anahtarı olarak yüklenir, tariflere göre karıştırılır,
+# simetrikleştirilir ve 28 son şekle pişirilir; geçici anahtarlar silinir.
+from mathutils.kdtree import KDTree  # noqa: E402
 
-# visemes02 hedefleri otomatik üretilmiş ve hafif asimetrik: vizemler (sol/sağ ayrımı olmayan
-# şekiller) MPFB'nin ayna tablosuyla simetrikleştirilir. L/R mimiklere dokunulmaz.
-for name in S.VISEMES:
-    TargetService.symmetrize_shape_key(basemesh, name, copy_left_to_right=S.SYMMETRIZE_LEFT_TO_RIGHT)
+FU_DIR = os.path.join(S.mpfb_data(), "targets", "faceunits")
+for fu in S.faceunit_names():
+    TargetService.load_target(basemesh, os.path.join(FU_DIR, fu + ".target"), weight=0.0, name="fu_" + fu)
+
+
+def key_coords(name):
+    me = basemesh.data
+    a = np.empty(len(me.vertices) * 3)
+    me.shape_keys.key_blocks[name].data.foreach_get("co", a)
+    return a.reshape(-1, 3)
+
+
+BASIS = key_coords(basemesh.data.shape_keys.key_blocks[0].name)
+DELTA = {fu: key_coords("fu_" + fu) - BASIS for fu in S.faceunit_names()}
+
+# ayna eşlemesi (taban mesh simetrik): x -> -x
+_kd = KDTree(len(BASIS))
+for i, c in enumerate(BASIS):
+    _kd.insert(c, i)
+_kd.balance()
+MIRROR = np.array([_kd.find((-c[0], c[1], c[2]))[1] for c in BASIS])
+_err = np.abs(BASIS[MIRROR] * [-1, 1, 1] - BASIS).max()
+print("ayna eşleme hatası (mm): %.3f" % (_err * 1000))
+
+
+def mirror(d):
+    return d[MIRROR] * np.array([-1.0, 1.0, 1.0])
+
+
+def symmetric(d):
+    return 0.5 * (d + mirror(d))
+
+
+def tongue_up_delta():
+    """Dil yardımcı geometrisini kökü etrafında yukarı döndürür (dil ucu üst diş etine)."""
+    g = basemesh.vertex_groups["helper-tongue"].index
+    idx = np.array([v.index for v in basemesh.data.vertices if any(x.group == g and x.weight > 0.5 for x in v.groups)])
+    pts = BASIS[idx]
+    root_y, tip_y = pts[:, 1].max(), pts[:, 1].min()     # karakter -Y'ye bakar: uç en küçük y
+    pivot = np.array([0.0, root_y, pts[:, 2].mean()])
+    t = np.clip((root_y - pts[:, 1]) / (root_y - tip_y), 0, 1) ** 1.4
+    ang = np.radians(S.TONGUE_UP_DEGREES) * t
+    rel = pts - pivot
+    # X ekseni etrafında: ucu (-Y) yukarı (+Z) kaldır
+    y = rel[:, 1] * np.cos(ang) - rel[:, 2] * np.sin(-ang)
+    z = rel[:, 1] * np.sin(-ang) + rel[:, 2] * np.cos(ang)
+    out = np.zeros_like(BASIS)
+    out[idx] = np.stack([rel[:, 0], y, z], -1) + pivot - pts
+    return out
+
+
+DELTA["tongueUp"] = tongue_up_delta()
+
+
+def mix(recipe):
+    d = np.zeros_like(BASIS)
+    for k, w in recipe.items():
+        names = [k[:-1] + "Left", k[:-1] + "Right"] if k.endswith("*") else [k]
+        for n in names:
+            d += w * DELTA[n]
+    return d
+
+
+FINAL = {}
+for name, recipe in S.VISEME_RECIPES.items():
+    FINAL[name] = symmetric(mix(recipe))
+for name, recipe in S.EXPRESSION_RECIPES.items():
+    if name.endswith("Left"):
+        d = mix(recipe)
+        FINAL[name] = d
+        FINAL[name[:-4] + "Right"] = mirror(d)
+    else:
+        FINAL[name] = symmetric(mix(recipe))
+assert sorted(FINAL) == sorted(S.FACE_SHAPES), sorted(set(FINAL) ^ set(S.FACE_SHAPES))
+
+for k in [k for k in basemesh.data.shape_keys.key_blocks if k.name.startswith("fu_")]:
+    basemesh.shape_key_remove(k)
+for name in S.FACE_SHAPES:
+    sk = basemesh.shape_key_add(name=name, from_mix=False)
+    sk.data.foreach_set("co", (BASIS + FINAL[name]).ravel())
+    sk.value = 0.0
+print("yüz şekilleri pişirildi:", len(S.FACE_SHAPES))
 
 # ---------------------------------------------------------------- MHCLO varlıklarına şekil aktarımı
 
@@ -109,7 +207,7 @@ def fit_mhclo(mhclo, coords, n):
     return out
 
 
-shape_names = list(S.face_shape_sources().keys())
+shape_names = list(S.FACE_SHAPES)
 for role in S.SHAPE_FOLLOWERS:
     if role not in assets:
         continue
@@ -124,6 +222,14 @@ for role in S.SHAPE_FOLLOWERS:
     # MPFB'nin oturtması ile bizim formülümüz aynı olmalı
     err = np.abs(cur - base_fit).max()
     print("fit kontrol", role, "maks fark", err)
+    if role == "teeth":
+        # alt sıra: alt diş yardımcısına oturtulan köşeler
+        lg = basemesh.vertex_groups["helper-lower-teeth"].index
+        lower_set = {v.index for v in basemesh.data.vertices if any(g.group == lg and g.weight > 0.5 for g in v.groups)}
+        lower = np.array([mh.verts[i]["verts"][0] in lower_set for i in range(n)])
+        cur[lower] += np.array(S.LOWER_TEETH_OFFSET)
+        obj.data.vertices.foreach_set("co", cur.ravel())
+        print("alt diş köşeleri kaydırıldı:", int(lower.sum()))
     if obj.data.shape_keys is None:
         obj.shape_key_add(name="Basis", from_mix=False)
     for name in shape_names:

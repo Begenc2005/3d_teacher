@@ -31,6 +31,7 @@ Koddaki adların tek kaynağı: [`TeacherNames.cs`](Assets/Scripts/Teacher/Teach
 | `CueCursor.cs` | Jest/bakış işaretlerini ses zamanına göre bir kez tetikleyen imleç |
 | `TeacherRigCheck.cs` | Bir modelin kılavuz adlarına uyup uymadığını raporlar (Editor menüsü ile) |
 | `TeacherDemo.cs` | Model/sunucu olmadan örnek paketi oynatan demo |
+| `FaceMood.cs`, `FaceMoodController.cs` | Sıcak dinlenme yüzü (gülümseme %18, göz kısma %7) ve jestlere göre mimik: greet/praise gülümseme, listen kaş, think dudak bastırma, encourage yumuşak gülümseme; konuşurken gülümseme kısılır |
 | `Assets/Scripts/Editor/` | URP + Android ayarları, demo sahnesi, GameCI derleme metodu |
 | `Assets/Tests/EditMode/` | PacketParser, vizem zamanlaması, adlar, bakış matematiği testleri |
 
@@ -49,6 +50,14 @@ Koddaki adların tek kaynağı: [`TeacherNames.cs`](Assets/Scripts/Teacher/Teach
 - `Gestures` katmanı (Override, tercihen üst gövde maskesi): `talk_1`, `talk_2`, `talk_3`, `listen`,
   `greet`, `point_board`, `explain`, `think`, `nod`, `praise`, `encourage`. Durum adları = klip adları.
   Geçiş (transition) çizmek gerekmez; `GestureController` CrossFade ve katman ağırlığını kendisi yönetir.
+
+### Görünüm varyantları (Faz 1 düzeltme turu, seçim bekliyor)
+
+`Art/Variants/A` (gerçekçi-yumuşak) ve `Art/Variants/B` (yarı stilize): FBX, dokular, .blend.
+Önizlemeler `docs/previews/A`, `docs/previews/B`, karşılaştırma `docs/previews/compare_*.png`,
+konuşma videoları `docs/previews/<A|B>/*_speech.mp4`. Seçilen varyant
+`Tools/blender/promote_variant.sh A|B` ile `Assets/Characters`'a taşınır.
+Fonem → vizem eşlemesi (sunucu için): [`Tools/visemes`](Tools/visemes/README.md).
 
 ### Öğretmen modelleri (Faz 1)
 
@@ -108,8 +117,6 @@ bir kez uyarı loglar ve o parçayı atlar. Model geldiğinde sahnede seçip
 
 - Animator Controller ve 12 klip yok (Faz 2: Rocketbox retarget + elle animasyon, demo sahnesi).
 - Ses dosyasının indirilmesi/çözülmesi (`audio` alanı → `AudioClip`) yazılmadı; `TeacherPacketPlayer.Play(packet, clip)` klibi çağırandan bekler.
-- Mimikler (`browInnerUp`, `mouthSmile*`, `mouthPress*`, `eyeSquint*`) adları tanımlı, ama onları süren bir
-  ifade bileşeni yok; şimdilik yalnızca göz kırpma kodla, gülümseme `praise`/`greet` kliplerinin içinde.
 - URP varlığı, ProjectSettings ve demo sahnesi depoda değil, koddan üretiliyor (yukarıdaki kurulum adımı).
 - PlayMode testleri, gerçek cihazda dudak-ses senkron ölçümü ve LOD1 performans testi yapılmadı.
 - APK debug anahtarıyla imzalanır; Play Store için keystore secret'ları eklenmeli.

@@ -3,9 +3,11 @@
 blender -b b_<who>.blend -P c3_finalize.py -- <male|female>
 
 Çıktılar:
-  Assets/Characters/<Ad>/<Ad>_LOD0.fbx, <Ad>_LOD1.fbx  (aynı nesne adları: Head, Body, Eyes, Outfit, ...)
-  Art/Characters/<Ad>/<Ad>.blend                       (iki LOD, iskelet, şekiller; dokular göreli yolla)
-  Art/Characters/<Ad>/<Ad>_report.json                 (üçgen/materyal/kemik/şekil sayıları)
+  Art/Variants/<A|B>/<Ad>/<Ad>_LOD0.fbx, <Ad>_LOD1.fbx  (aynı nesne adları: Head, Body, Eyes, Outfit, ...)
+  Art/Variants/<A|B>/<Ad>/Textures/*.png
+  Art/Variants/<A|B>/<Ad>/<Ad>.blend                    (iki LOD, iskelet, şekiller; dokular göreli yolla)
+  Art/Variants/<A|B>/<Ad>/<Ad>_report.json              (üçgen/materyal/kemik/şekil sayıları)
+Varyant TEACHER_STYLE ile seçilir (build_all.sh --style). Seçilen varyant sonra Assets/Characters'a taşınır.
 """
 import json
 import os
@@ -24,7 +26,7 @@ NAME = S.CHARACTERS[WHO]["unity_name"]
 RIG = bpy.data.objects["Armature"]
 MESHES = [o for o in bpy.data.objects if o.type == 'MESH']
 TEXDIR = S.texture_dir(WHO)
-ART = os.path.join(S.repo_root(), "Art", "Characters", NAME)
+ART = S.variant_dir(WHO)  # Art/Variants/<A|B>/<Ad>
 os.makedirs(ART, exist_ok=True)
 
 # LOD1 hedef üçgen sayıları (nesne başına); toplam ≤ 10.000

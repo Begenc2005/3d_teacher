@@ -33,20 +33,45 @@ D=~/.config/blender/4.2/extensions/.user/user_default/mpfb/data; mkdir -p $D && 
 pip install numpy pillow
 ```
 
+```bash
+apt install espeak-ng ffmpeg
+```
+
 ## Üretim
 
 ```bash
-Tools/blender/build_all.sh            # iki karakter; WORK=/tmp/teacher_build ara dosyalar
+Tools/blender/build_all.sh --style realistic     # varyant A "gerçekçi-yumuşak"
 ```
+
+```bash
+Tools/blender/build_all.sh --style stylized      # varyant B "yarı stilize"
+```
+
+```bash
+Tools/blender/make_speech_videos.sh --style realistic   # TTS + vizemler + render -> MP4
+```
+
+```bash
+Tools/blender/promote_variant.sh A               # seçilen varyantı Assets/Characters'a taşır
+```
+
+Varyant çıktıları `Art/Variants/<A|B>/<Ad>/` (FBX, Textures/, .blend) ve `docs/previews/<A|B>/`
+altına gider; Unity ve CI yalnızca `Assets/Characters` setini görür.
+
+| Varyant | Ne değişir |
+|---|---|
+| A gerçekçi-yumuşak | MakeHuman yüz hedefleri: yuvarlak yüz, dolgun yanak, yumuşak çene, dolgun dudak, nötrde yukarı bakan ağız köşeleri, yüksek kavisli kaş, biraz büyük göz, ağır olmayan göz kapağı; iris ×1,12 |
+| B yarı stilize | A + göz bölgesi ×1,18 (göz küresi ~%19 büyük), iris ×1,25, küçük ve sade burun, baş gövdeye göre hafif büyük, cilt dokusunda ince ayrıntı %60 yumuşatılmış |
 
 | Aşama | Betik | Ne yapar |
 |---|---|---|
-| A | `build_a_assemble.py` | MPFB taban mesh (makrolar), `mixamo_unity` rig, cilt/göz/kaş/kirpik/diş/dil, saç, kıyafet. 15 vizem + 13 mimik hedefi şekil anahtarı olarak; vizemler simetrikleştirilir. Diş, dil, kaş, kirpik her şekil için MHCLO formülüyle yeniden oturtulur (ağız içi şekille hareket eder). |
+| A | `build_a_assemble.py` | MPFB taban mesh (makrolar + varyantın yüz hedefleri), `mixamo_unity` rig, cilt/göz/kaş/kirpik/diş/dil, saç, kıyafet. 15 vizem ve 13 mimik faceunits01 ARKit birimlerinin ayarlı karışımlarıdır (tarifler `teacher_spec.py`); vizemler sol-sağ simetrik, mimikler aynalı çift (Right = Left'in aynası). "Dil yukarı" şekli dil yardımcısı döndürülerek üretilir; alt diş sırası 2 mm aşağı. Diş, dil, kaş, kirpik her şekil için MHCLO formülüyle yeniden oturtulur. |
 | B | `build_b_geometry.py` | Yardımcı geometri ve kıyafet altındaki deri silinir; belden düzlemle kesilir, kesit kapatılır; başörtüsü ve küpeler (`headscarf.py`); baş mesh'i ayrılır (şekiller yalnızca `Head`'de); ağız içi/kaş/kirpik başa katılır; gözler ayrı küre, göz kemiğine %100 bağlı ve kemik başı göz merkezinde; 8 kemik çıkarılır, 5 başörtüsü kemiği eklenir; köşe başına ≤4 ağırlık. |
 | C1 | `c1_export_tris.py` | Doku üretimi için üçgen verisi (UV, 3B konum). |
 | C2 | `textures.py` | Atlas dokular (BaseColor, Normal, MetallicSmoothness) ve prosedürel Türkmen motifleri. |
 | C3 | `c3_finalize.py` | Atlas UV + materyaller, LOD1 (şekiller LOD0'dan aktarılır), FBX ve kaynak `.blend`. |
-| Önizleme | `previews.py`, `compose_previews.py` | `docs/previews/*.png` |
+| Önizleme | `previews.py`, `compose_previews.py` | `docs/previews/<A|B>/*.png`, `docs/previews/compare_*.png` |
+| Video | `make_speech_videos.sh`, `speech_video.py`, `../visemes/` | espeak-ng TTS → fonem zamanları → vizemler (Unity'deki VisemeTimeline ile aynı zamanlama) + dinlenme gülümsemesi + göz kırpma → 720p H.264 |
 
 Ayarlar ve adlar tek yerde: `teacher_spec.py` (adlar `Assets/Scripts/Teacher/TeacherNames.cs` ile birebir).
 Yeni Unity dosyalarına `.meta`: `python3 Tools/blender/make_metas.py`.
