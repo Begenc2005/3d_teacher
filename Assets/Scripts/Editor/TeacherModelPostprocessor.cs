@@ -110,6 +110,9 @@ namespace UmmanMekdep.Teacher.Editor
             }
 
             string n = Path.GetFileNameWithoutExtension(assetPath);
+            // .meta yalnızca GUID içerdiğinde eksik alan küp dokuya (Cubemap) dönüşüyordu: şekli açıkça ver.
+            ti.textureShape = TextureImporterShape.Texture2D;
+            ti.npotScale = TextureImporterNPOTScale.None;
             ti.maxTextureSize = n.Contains("_LOD1_") ? 1024 : 2048;
             ti.mipmapEnabled = true;
             ti.wrapMode = TextureWrapMode.Clamp;
