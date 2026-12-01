@@ -35,6 +35,13 @@ namespace UmmanMekdep.Teacher.Tests
         /// <summary>Kılavuz bölüm 2–3: baş, kıyafet ve saç/başörtüsü ayrı mesh'ler; gözler ayrı.</summary>
         private static readonly string[] RequiredMeshes = { "Head", "Body", "Eyes", "Outfit" };
 
+        /// <summary>İçe aktarma sırasından bağımsız olsun: materyal dokuları ve Humanoid eşlemesi tamam mı.</summary>
+        [OneTimeSetUp]
+        public void EnsureImportedCharacters()
+        {
+            UmmanMekdep.Teacher.Editor.TeacherModelPostprocessor.VerifyAll();
+        }
+
         public static IEnumerable<TestCaseData> Models()
         {
             foreach (string c in Characters)
