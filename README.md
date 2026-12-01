@@ -50,9 +50,26 @@ Koddaki adların tek kaynağı: [`TeacherNames.cs`](Assets/Scripts/Teacher/Teach
   `greet`, `point_board`, `explain`, `think`, `nod`, `praise`, `encourage`. Durum adları = klip adları.
   Geçiş (transition) çizmek gerekmez; `GestureController` CrossFade ve katman ağırlığını kendisi yönetir.
 
+### Öğretmen modelleri (Faz 1)
+
+| Dosya | İçerik |
+|---|---|
+| `Assets/Characters/TeacherMale/TeacherMale_LOD0.fbx`, `_LOD1.fbx` | Erkek öğretmen: lacivert takım, beyaz gömlek, Türkmen göl motifli bordo kravat |
+| `Assets/Characters/TeacherFemale/TeacherFemale_LOD0.fbx`, `_LOD1.fbx` | Kadın öğretmen: nakışlı bordo kadife elbise, arkadan bağlı motifli başörtüsü, gümüş küpe |
+| `Assets/Characters/*/Textures/` | URP Lit dokuları: `<Ad>_<LOD>_<Mat>_{BaseColor,Normal,MetallicSmoothness}.png` |
+| `Art/Characters/*/*.blend` | Kaynak dosyalar (iki LOD, iskelet, şekiller) |
+| `Tools/blender/` | Modelleri baştan üreten başsız Blender boru hattı ([README](Tools/blender/README.md)) |
+| `docs/previews/` | Önizlemeler: önden/yarım profil/yandan, vizem ve mimik ızgaraları, baş dönme ve bakış testleri |
+| `docs/CREDITS.md` | Kullanılan tüm varlıklar ve lisansları (hepsi CC0) |
+
+- İki öğretmende aynı iskelet (61 kemik, Mixamo adları, Humanoid) ve aynı nesne/şekil adları.
+- 28 yüz şekli (15 vizem + 13 mimik) yalnızca `Head` mesh'inde; dişler, dil, kaş ve kirpik şekillerle birlikte hareket eder.
+- LOD0 ≤25.000 üçgen / 4 materyal / 2048 doku; LOD1 ≤10.000 üçgen / 3 materyal / 1024 doku.
+- İçe aktarma ayarları `TeacherModelPostprocessor`; kılavuz uyumu `TeacherModelTests` (EditMode, CI'da).
+
 ### Eksik model/klipler
 
-Henüz 3D model yok. Bütün bileşenler eksik blendshape, kemik, Animator veya durumda çökmez:
+Modeller var; animasyon klipleri ve Animator Controller Faz 2'de. Bütün bileşenler eksik blendshape, kemik, Animator veya durumda çökmez:
 bir kez uyarı loglar ve o parçayı atlar. Model geldiğinde sahnede seçip
 **Umman Mekdep > Seçili Öğretmeni Doğrula** menüsüyle eksik vizem/mimik/kemik/klipleri listeleyin.
 
@@ -72,8 +89,10 @@ bir kez uyarı loglar ve o parçayı atlar. Model geldiğinde sahnede seçip
 - `main` dalına push'ta ayrıca **Android APK** (`game-ci/unity-builder@v4`,
   `UmmanMekdep.Teacher.Editor.AndroidBuild.Build`). Başka dalda derlemek için commit mesajına
   `[android]` yazın ya da Actions > Unity CI > Run workflow > `build_android` (iş akışı main'e girdikten sonra).
-- Artefakt yükleme adımları `continue-on-error`: hesabın Actions depolama kotası dolarsa iş düşmez,
-  test sonuçları yine check run olarak görünür.
+- Artefakt yükleme adımları `continue-on-error` ve `retention-days: 1`: hesabın Actions depolama kotası
+  dolarsa iş düşmez, test sonuçları yine check run olarak görünür. APK yalnızca `main`'de ve `[android]`
+  etiketli commit'te yüklenir.
+- Git LFS dosyaları `.git/lfs` önbelleğinden gelir (LFS bant genişliği kotası her çalıştırmada harcanmaz).
 - Gerekli secret'lar: `UNITY_LICENSE`, `UNITY_EMAIL`, `UNITY_PASSWORD` (Unity Personal).
 
 ## Durum
@@ -87,7 +106,7 @@ bir kez uyarı loglar ve o parçayı atlar. Model geldiğinde sahnede seçip
 
 **Eksik / sonraki adımlar**
 
-- 3D model, Animator Controller ve 12 klip yok (ücretsiz modelin Blender'da kılavuza uyarlanması bekleniyor).
+- Animator Controller ve 12 klip yok (Faz 2: Rocketbox retarget + elle animasyon, demo sahnesi).
 - Ses dosyasının indirilmesi/çözülmesi (`audio` alanı → `AudioClip`) yazılmadı; `TeacherPacketPlayer.Play(packet, clip)` klibi çağırandan bekler.
 - Mimikler (`browInnerUp`, `mouthSmile*`, `mouthPress*`, `eyeSquint*`) adları tanımlı, ama onları süren bir
   ifade bileşeni yok; şimdilik yalnızca göz kırpma kodla, gülümseme `praise`/`greet` kliplerinin içinde.
