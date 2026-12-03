@@ -34,7 +34,7 @@ macro["race"] = dict(CFG["macro"]["race"])
 basemesh = HumanService.create_human(macro_detail_dict=macro, feet_on_ground=True)
 
 # Yüzü yumuşatan küçük ayrıntı hedefleri (MPFB'nin kendi hedefleri, CC0)
-for rel, w in list(CFG.get("detail_targets", [])) + list(S.STYLES[S.STYLE]["targets"]):
+for rel, w in list(CFG.get("detail_targets", [])) + S.style_targets():
     p = TargetService.target_full_path(rel)
     if p is None:
         print("UYARI: hedef yok", rel)

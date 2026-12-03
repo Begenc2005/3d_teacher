@@ -39,7 +39,8 @@ VISEME_RECIPES = {
     "viseme_E": {"jawOpen": 0.38, "mouthStretch*": 0.22, "mouthUpperUp*": 0.16, "mouthLowerDown*": 0.08},
     "viseme_ih": {"jawOpen": 0.2, "mouthStretch*": 0.3, "mouthUpperUp*": 0.14, "mouthSmile*": 0.08},
     "viseme_oh": {"jawOpen": 0.45, "mouthFunnel": 0.6, "mouthPucker": 0.2, "mouthUpperUp*": 0.05},
-    "viseme_ou": {"jawOpen": 0.15, "mouthPucker": 1.0, "mouthFunnel": 0.45},
+    # "u": dudaklar öne çıkıp büzülür, açıklık küçük ve yuvarlak; çene neredeyse kapalı (diş görünmez)
+    "viseme_ou": {"jawOpen": 0.05, "mouthPucker": 1.35, "mouthFunnel": 0.22},
 }
 # Mimikler: yalnızca "Left" tarifleri; "Right" = Left'in aynası (eşit güç, simetrik çift).
 EXPRESSION_RECIPES = {
@@ -56,6 +57,24 @@ EXPRESSION_RECIPES = {
 TONGUE_UP_DEGREES = 28.0
 # Dinlenme yüzü (FaceMoodController varsayılanları ile aynı): hafif sıcak gülümseme
 REST_FACE = {"mouthSmileLeft": 0.18, "mouthSmileRight": 0.18, "eyeSquintLeft": 0.07, "eyeSquintRight": 0.07}
+# Başörtüsü çakışma pozları (önizleme + check_scarf.py): (ad, [(kemik, dünya ekseni, derece)], kamera yaw, uzaklık)
+_B = "mixamorig:"
+SCARF_POSES = [
+    ("turn_left_30", [(_B + "Neck", 'Z', 12), (_B + "Head", 'Z', 18)], 145, 0.9),
+    ("turn_right_30", [(_B + "Neck", 'Z', -12), (_B + "Head", 'Z', -18)], -145, 0.9),
+    ("nod_down_20", [(_B + "Neck", 'X', 8), (_B + "Head", 'X', 12)], 120, 0.9),
+    ("tilt_back_15", [(_B + "Neck", 'X', -6), (_B + "Head", 'X', -9)], 120, 0.9),
+    ("lean_fwd_turn", [(_B + "Spine1", 'X', 8), (_B + "Spine2", 'X', 6), (_B + "Neck", 'X', 6),
+                       (_B + "Neck", 'Z', 10), (_B + "Head", 'Z', 15)], 140, 1.1),
+    # sağ el havada (söz isteme / tahtanın üstünü gösterme)
+    ("arm_raise", [(_B + "RightArm", 'Y', -110), (_B + "RightForeArm", 'Y', -20)], -150, 1.4),
+    # point_board benzeri: sağ kol öne-yukarı, gövde ve baş tahtaya (izleyiciye göre sol) döner
+    ("arm_point_turn", [(_B + "RightArm", 'Y', -55), (_B + "RightArm", 'X', -35),
+                        (_B + "Spine2", 'Z', -10), (_B + "Neck", 'Z', -10), (_B + "Head", 'Z', -15)], -150, 1.3),
+    # greet benzeri: sağ el göğse, baş hafif öne eğik
+    ("hand_chest_nod", [(_B + "RightArm", 'Y', -60), (_B + "RightForeArm", 'Z', -95),
+                        (_B + "Neck", 'X', 6), (_B + "Head", 'X', 8)], 160, 1.3),
+]
 CORNEA_BULGE = 0.0014   # iris üzerindeki kornea kubbesi (m)
 # MPFB brown_eye.png'de iris merkezleri (UV, v yukarı) ve yarıçapı (ölçüldü)
 IRIS_UV = ((0.2886, 0.2906), (0.7046, 0.7027))
@@ -92,22 +111,52 @@ _SOFT = [("head-round", 0.25), ("head-fat-incr", 0.05),
          *_lr("eye-height3-incr", 0.12), *_lr("eye-eyefold-up", 0.15), *_lr("eye-bag-decr", 0.5),
          ("nose-scale-horiz-decr", 0.1), ("nose-point-width-decr", 0.2)]
 
+_B_EXTRA = [*_lr("eye-scale-incr", 0.8), ("nose-scale-horiz-decr", 0.35),
+            ("nose-scale-vert-decr", 0.35), ("nose-scale-depth-decr", 0.35),
+            ("nose-volume-decr", 0.35), ("nose-nostrils-width-decr", 0.3),
+            ("head-scale-vert-incr", 0.18), ("head-scale-horiz-incr", 0.18),
+            ("head-scale-depth-incr", 0.14), *_lr("cheek-bones-decr", 0.4),
+            ("chin-bones-decr", 0.2), ("mouth-scale-horiz-decr", 0.1)]
+
 STYLES = {
     "realistic": {"code": "A", "label": "gerçekçi-yumuşak", "targets": _SOFT, "skin_simplify": 0.0,
-                  "iris_scale": 1.12},
+                  "iris_scale": 1.12, "eye_region_scale": 1.0},
     "stylized": {"code": "B", "label": "yarı stilize", "skin_simplify": 0.6, "iris_scale": 1.25,
                  "eye_region_scale": 1.18,
                  # A'ya ek: gözler ~%20 büyük, burun küçük ve sade, baş gövdeye göre hafif büyük
-                 "targets": _SOFT + [*_lr("eye-scale-incr", 0.8), ("nose-scale-horiz-decr", 0.35),
-                                     ("nose-scale-vert-decr", 0.35), ("nose-scale-depth-decr", 0.35),
-                                     ("nose-volume-decr", 0.35), ("nose-nostrils-width-decr", 0.3),
-                                     ("head-scale-vert-incr", 0.18), ("head-scale-horiz-incr", 0.18),
-                                     ("head-scale-depth-incr", 0.14), *_lr("cheek-bones-decr", 0.4),
-                                     ("chin-bones-decr", 0.2), ("mouth-scale-horiz-decr", 0.1)]},
+                 "targets": _SOFT + _B_EXTRA},
 }
+
+
+def target_weights(targets):
+    """[(ad, w)] -> {ad: toplam w}. MPFB aynı adlı hedefi ikinci kez yüklerse ayrı anahtar ekler,
+    etkisi toplanır; karışım bu toplamlar üzerinden yapılır."""
+    out = {}
+    for name, w in targets:
+        out[name] = out.get(name, 0.0) + w
+    return out
+
+
+def mix_styles(a, b, k):
+    """A ile B arasında tek katsayılı karışım (k=0 -> A, k=1 -> B). Sayısal değerler ve hedef
+    ağırlıkları doğrusal karışır."""
+    ta, tb = target_weights(STYLES[a]["targets"]), target_weights(STYLES[b]["targets"])
+    targets = [(n, ta.get(n, 0.0) + k * (tb.get(n, 0.0) - ta.get(n, 0.0))) for n in sorted(set(ta) | set(tb))]
+    out = {"targets": [(n, w) for n, w in targets if abs(w) > 1e-6]}
+    for key in ("skin_simplify", "iris_scale", "eye_region_scale"):
+        out[key] = STYLES[a][key] + k * (STYLES[b][key] - STYLES[a][key])
+    return out
+
+
+# C "orta": A ile B'nin karışımı. Tek katsayı: STYLE_MIX (0 = A, 1 = B; TEACHER_STYLE_MIX ile ince ayar).
+# 0,5'te: göz bölgesi x1,09 (göz küresi ~%9 büyük), iris x1,185, burun B küçültmesinin yarısı,
+# baş +%7–9, cilt ince ayrıntısı %30 yumuşatılmış.
+STYLE_MIX = float(os.environ.get("TEACHER_STYLE_MIX", "0.5"))
+STYLES["mid"] = dict(mix_styles("realistic", "stylized", STYLE_MIX), code="C", label="orta")
+
 STYLE = os.environ.get("TEACHER_STYLE", "realistic")
 if STYLE not in STYLES:
-    raise ValueError("TEACHER_STYLE realistic|stylized olmalı: " + STYLE)
+    raise ValueError("TEACHER_STYLE realistic|stylized|mid olmalı: " + STYLE)
 
 
 def mpfb_data():
@@ -172,6 +221,54 @@ CHARACTERS = {
     },
 }
 
+# ---------------------------------------------------------------- yüz varyasyonları (Tools/blender/faces/*.json)
+# TEACHER_FACE=male_2 gibi bir ad verilirse o dosya ilgili karakterin ayarlarının üzerine yazılır:
+#   macro (yaş, etnik karışım ...), targets (stil hedeflerinin üzerine ada göre yazılır; 0 = kapat),
+#   skin (kaynak doku + hedef ten), hair/eyebrows/eyelashes, iris rengi, sakal gölgesi vb.
+FACES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "faces")
+FACE_ID = os.environ.get("TEACHER_FACE", "") or None
+
+
+def load_face(face_id):
+    import json
+    with open(os.path.join(FACES_DIR, face_id + ".json"), encoding="utf-8") as f:
+        face = json.load(f)
+    if face.get("id") != face_id:
+        raise ValueError("yüz dosyasında id uyuşmuyor: %s" % face_id)
+    if face["character"] not in CHARACTERS:
+        raise ValueError("bilinmeyen karakter: %s" % face["character"])
+    return face
+
+
+FACE = load_face(FACE_ID) if FACE_ID else None
+LOOK = {}   # yüz dosyasından gelen görünüm ayarları (doku aşaması kullanır)
+if FACE:
+    _cfg = CHARACTERS[FACE["character"]]
+    _m = dict(_cfg["macro"])
+    _m.update({k: v for k, v in FACE.get("macro", {}).items() if k != "race"})
+    if "race" in FACE.get("macro", {}):
+        _r = FACE["macro"]["race"]
+        _t = sum(_r.values())
+        _m["race"] = {k: v / _t for k, v in _r.items()}
+    _cfg["macro"] = _m
+    _cfg["assets"] = dict(_cfg["assets"])
+    for _role in ("hair", "eyebrows", "eyelashes"):
+        if _role in FACE:
+            _cfg["assets"][_role] = (_role, FACE[_role])
+    if "skin" in FACE:
+        _cfg["skin"] = FACE["skin"]["source"]
+    LOOK = FACE.get("look", {})
+
+
+def style_targets():
+    """Stil hedefleri + yüz dosyasının hedefleri (aynı ad: yüz dosyası kazanır)."""
+    t = target_weights(STYLES[STYLE]["targets"])
+    if FACE:
+        for name, w in FACE.get("targets", {}).items():
+            t[name] = w
+    return [(n, w) for n, w in sorted(t.items()) if abs(w) > 1e-6]
+
+
 # ---------------------------------------------------------------- materyaller ve atlas düzeni
 # Kaynak parça: MPFB materyal adından (veya nesne adından) türetilir.
 def part_of(material_name, object_name):
@@ -192,7 +289,7 @@ def part_of(material_name, object_name):
 ATLAS = {
     "LOD0": {
         "Skin": {"skin": (0, 0, 1, 1)},
-        "Cloth": {"suit": (0, 0, 1, 1), "dress": (0, 0, 1, 0.70), "scarf": (0, 0.70, 1, 1)},
+        "Cloth": {"suit": (0, 0, 1, 1), "dress": (0, 0, 1, 0.5), "scarf": (0, 0.5, 1, 1)},
         "Cards": {"hair": (0, 0.25, 1, 1), "eyebrows": (0, 0, 0.5, 0.25), "eyelashes": (0.5, 0, 1, 0.25)},
         "Misc": {"eyes": (0, 0.5, 0.5, 1), "teeth": (0.5, 0.5, 1, 1), "tongue": (0, 0, 0.5, 0.5),
                  "silver": (0.5, 0, 1, 0.5)},
@@ -200,10 +297,15 @@ ATLAS = {
     "LOD1": {
         "SkinMisc": {"skin": (0, 0, 0.75, 1), "eyes": (0.75, 0.75, 1, 1), "teeth": (0.75, 0.5, 1, 0.75),
                      "tongue": (0.75, 0.25, 1, 0.5), "silver": (0.75, 0, 1, 0.25)},
-        "Cloth": {"suit": (0, 0, 1, 1), "dress": (0, 0, 1, 0.70), "scarf": (0, 0.70, 1, 1)},
+        "Cloth": {"suit": (0, 0, 1, 1), "dress": (0, 0, 1, 0.5), "scarf": (0, 0.5, 1, 1)},
         "Cards": {"hair": (0, 0.25, 1, 1), "eyebrows": (0, 0, 0.5, 0.25), "eyelashes": (0.5, 0, 1, 0.25)},
     },
 }
+# Başörtüsü UV düzeni (parçanın kendi 0..1 alanında; atlasta Cloth'un üst yarısı, 2:1 piksel):
+#   v >= band_v0: yüz kenarı şeridi (u = kenar boyunca, v 1 -> band_v0 kenardan içe ~BAND m)
+#   v <  band_v0: geri kalan kumaş, açı korumalı (conformal) açılım, gerçek ölçek: 1 m = u_per_m / v_per_m
+#   (2:1 alanda kare piksel: 0.85 * 2048 = 1.70 * 1024 = 1741 piksel/m).
+SCARF_UV = {"band_v0": 0.95, "band_m": 0.016, "u_per_m": 0.85, "v_per_m": 1.70}
 # Kartlar (saç/kaş/kirpik) alfa kesimli; diğerleri opak
 ALPHA_CLIP_MATERIALS = {"Cards"}
 
@@ -216,8 +318,11 @@ def material_for(lod, part):
 
 
 def variant_dir(who):
-    """Varyant çıktıları: Art/Variants/<A|B>/<Ad>/ (FBX, Textures/, .blend, rapor)."""
-    return os.path.join(repo_root(), "Art", "Variants", STYLES[STYLE]["code"], CHARACTERS[who]["unity_name"])
+    """Varyant çıktıları: Art/Variants/<A|B>/<Ad>/ ya da yüz varyasyonunda Art/Variants/C/<yüz>/<Ad>/."""
+    parts = [repo_root(), "Art", "Variants", STYLES[STYLE]["code"]]
+    if FACE:
+        parts.append(FACE_ID)
+    return os.path.join(*parts, CHARACTERS[who]["unity_name"])
 
 
 def texture_dir(who):
@@ -229,7 +334,10 @@ def model_dir(who):
 
 
 def previews_dir():
-    return os.path.join(repo_root(), "docs", "previews", STYLES[STYLE]["code"])
+    parts = [repo_root(), "docs", "previews", STYLES[STYLE]["code"]]
+    if FACE:
+        parts.append(FACE_ID)
+    return os.path.join(*parts)
 
 
 def repo_root():

@@ -48,20 +48,56 @@ Tools/blender/build_all.sh --style stylized      # varyant B "yarı stilize"
 ```
 
 ```bash
+Tools/blender/build_all.sh --style mid --face female_1   # C "orta" + yüz varyasyonu (faces/female_1.json)
+```
+
+```bash
+PREVIEWS=choice Tools/blender/build_all.sh --style mid --face male_1 --face male_2 --face male_3
+```
+
+```bash
+python3 Tools/blender/compose_previews.py --select docs/previews/C   # secim_erkek.jpg / secim_kadin.jpg
+```
+
+```bash
 Tools/blender/make_speech_videos.sh --style realistic   # TTS + vizemler + render -> MP4
+```
+
+```bash
+Tools/blender/make_speech_videos.sh --style mid --face female_1
+```
+
+```bash
+blender -b Art/Variants/C/female_1/TeacherFemale/TeacherFemale.blend -P Tools/blender/check_scarf.py   # başörtüsü çakışma (sayısal)
 ```
 
 ```bash
 Tools/blender/promote_variant.sh A               # seçilen varyantı Assets/Characters'a taşır
 ```
 
-Varyant çıktıları `Art/Variants/<A|B>/<Ad>/` (FBX, Textures/, .blend) ve `docs/previews/<A|B>/`
-altına gider; Unity ve CI yalnızca `Assets/Characters` setini görür.
+```bash
+Tools/blender/promote_variant.sh C male_2 female_1   # C: seçilen erkek ve kadın yüzü
+```
+
+Varyant çıktıları `Art/Variants/<A|B>/<Ad>/` ya da `Art/Variants/C/<yüz>/<Ad>/` (FBX, Textures/, .blend)
+ve `docs/previews/<A|B>/`, `docs/previews/C/<yüz>/` altına gider; Unity ve CI yalnızca `Assets/Characters`
+setini görür. `Art/Variants/C/` git'e girmez (.gitignore): yüz varyasyonları yalnızca
+`Tools/blender/faces/*.json` ve önizlemelerle saklanır, seçilen yüz yeniden üretilip taşınır.
+`PREVIEWS=full|choice|none` önizleme kapsamını seçer (choice: yalnızca görünümler ve seçim yakın planları).
 
 | Varyant | Ne değişir |
 |---|---|
 | A gerçekçi-yumuşak | MakeHuman yüz hedefleri: yuvarlak yüz, dolgun yanak, yumuşak çene, dolgun dudak, nötrde yukarı bakan ağız köşeleri, yüksek kavisli kaş, biraz büyük göz, ağır olmayan göz kapağı; iris ×1,12 |
 | B yarı stilize | A + göz bölgesi ×1,18 (göz küresi ~%19 büyük), iris ×1,25, küçük ve sade burun, baş gövdeye göre hafif büyük, cilt dokusunda ince ayrıntı %60 yumuşatılmış |
+| C orta | A ile B'nin tek katsayılı karışımı: `TEACHER_STYLE_MIX` (varsayılan 0,5) tüm hedef ağırlıklarını, göz bölgesi ölçeğini (×1,09; göz küresi ~%9–10 büyük), irisi (×1,185) ve cilt yumuşatmasını (%30) A→B arasında doğrusal karıştırır |
+
+### Yüz varyasyonları (`faces/*.json`, yalnızca C)
+
+Her dosya bir karakterin bir yüzüdür: `macro` (yaş, kilo, kas, boy, oran, köken karışımı
+Avrupa/Asya/Afrika), `targets` (MakeHuman yüz hedefleri; aynı ad stil hedefini ezer), `skin.source`
+(MakeHuman cilt), `hair`/`eyebrows`/`eyelashes` (varlık dosyaları) ve `look`: hedef cilt tonu
+(albedo, yüz ortancası bu renge çekilir), allık, sakal gölgesi (erkek), yaş çizgileri (burun-dudak,
+göz altı), iris/kaş/saç rengi, kaş yoğunluğu (`brow_density`). `summary` seçim görselinde etiketin altında görünür.
 
 | Aşama | Betik | Ne yapar |
 |---|---|---|

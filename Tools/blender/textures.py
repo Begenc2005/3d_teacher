@@ -228,7 +228,8 @@ def part_from_source(paths, size, smooth, metallic=0.0, recolor=None, normal_pat
 
 def dark_hair(col):
     lum = col[..., :3].mean(-1, keepdims=True)
-    dark, light = hexc("#0b0807"), hexc("#3b2c22")
+    base = hexc(S.LOOK.get("hair_color", "#15100d"))
+    dark, light = base * 0.55, np.clip(base * 2.3 + 0.03, 0, 1)
     out = col.copy()
     out[..., :3] = dark + (light - dark) * np.clip(lum * 1.3, 0, 1)
     return out
@@ -236,7 +237,20 @@ def dark_hair(col):
 
 def dark_brows(col):
     out = col.copy()
-    out[..., :3] = hexc("#1a120e") + (hexc("#3a2a20") - hexc("#1a120e")) * col[..., :3].mean(-1, keepdims=True)
+    base = hexc(S.LOOK.get("brow_color", "#1a120e"))
+    out[..., :3] = base + (np.clip(base * 2.0 + 0.02, 0, 1) - base) * col[..., :3].mean(-1, keepdims=True)
+    # yoğunluk: seyrek kaş dokusunu dolgunlaştırır (1 = değişmez); a' = 1 - (1 - a)^yoğunluk
+    dens = float(S.LOOK.get("brow_density", 1.0))
+    if dens != 1.0:
+        out[..., 3] = 1.0 - (1.0 - np.clip(out[..., 3], 0, 1)) ** dens
+    return out
+
+
+def soft_lashes(col):
+    """Kirpik: siyah yerine çok koyu kahve, biraz daha az opak (alt kirpik sürme gibi durmasın)."""
+    out = col.copy()
+    out[..., :3] = np.minimum(out[..., :3], 1.0) * 0.0 + hexc("#22170f")
+    out[..., 3] = out[..., 3] * 0.8
     return out
 
 
@@ -270,15 +284,40 @@ def suit_part(src_dir, size):
             rows_w[y] = xr.max() - xr.min()
     tie_m = np.asarray(Image.fromarray((tie_m * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(5))) > 0
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
-    width = np.percentile(rows_w[rows_w > 0], 85)
-    cx = rows_c[np.clip(yy.astype(int), ys.min(), ys.max())]
-    s = (xx - cx) / width            # kravat genişliği boyunca
-    t = (yy - ys.min()) / width      # boyunca (genişlik birimi)
-    gx, gy, row = tile_coords(s, t, 1.0, 0.85, offset_rows=False)
-    motif = gol(gx * 1.35, gy * 1.35, BORDO, BORDO, NAVY, BORDO_L, IVORY, GOLD, IVORY, hooks=False)
+    # Göl motifi: her satırda kravatın kendi genişliğine göre ortalanmış tek sütun büyük göl; satırlar
+    # arasında küçük altın elmas. Beyaz/fildişi yok: bordo zemin, altın çerçeve, lacivert ve koyu kırmızı
+    # dörtlü göl gövdesi. Küçük ekranda bile "sekizgen göl" olarak okunur.
+    # satır merkezi ve genişliği gürültülü: kayan medyan + ortalama ile yumuşat
+    rr = np.arange(ys.min(), ys.max() + 1)
+    cw = rows_w[rr].copy()
+    cc = rows_c[rr].copy()
+    k = 9
+    cw_s = np.array([np.median(cw[max(0, i - k):i + k + 1]) for i in range(len(rr))])
+    cc_s = np.array([np.median(cc[max(0, i - k):i + k + 1]) for i in range(len(rr))])
+    rows_w = rows_w.copy(); rows_c = rows_c.copy()
+    rows_w[rr] = np.convolve(np.pad(cw_s, 6, mode="edge"), np.ones(13) / 13, "valid")
+    rows_c[rr] = np.convolve(np.pad(cc_s, 6, mode="edge"), np.ones(13) / 13, "valid")
+    yi = np.clip(yy.astype(int), ys.min(), ys.max())
+    ref = np.percentile(rows_w[rows_w > 0], 85)
+    lw = np.maximum(rows_w[yi], 0.55 * ref)
+    s = (xx - rows_c[yi]) / lw                  # -0.5..0.5 kravat genişliği boyunca, ortada 0
+    t = (yy - ys.min()) / ref
+    pt = 1.15
+    gx = s
+    gy = (t / pt) - np.floor(t / pt) - 0.5
+    d = octa(gx, gy, 0.38, 0.40)
+    motif = np.broadcast_to(BORDO, gx.shape + (3,)).copy()
+    motif[d < 1.0] = NAVY
+    motif[np.abs(d - 1.0) < 0.11] = GOLD
+    d2 = octa(gx, gy, 0.15, 0.16)
+    motif[d2 < 1.0] = BORDO_L
+    motif[np.abs(d2 - 1.0) < 0.22] = GOLD
+    # satır arası küçük altın elmas
+    dd = np.abs(gx) / 0.09 + np.abs(np.abs(gy) - 0.5) / 0.065
+    motif[dd < 1.0] = GOLD
     weave = 0.04 * (fbm(h, w, 4, 2, 11) - 0.5)
     col[..., :3] = np.where(tie_m[..., None], np.clip(motif + weave[..., None], 0, 1), col[..., :3])
-    smooth = np.where(tie_m, 0.55, 0.12 + 0.25 * spec)
+    smooth = np.where(tie_m, 0.45, 0.12 + 0.25 * spec)
     ms = np.zeros((h, w, 4), np.float32)
     ms[..., 3] = smooth
     # kravatta ince dokuma kabartısı
@@ -399,12 +438,57 @@ def skin_part(tri, bones, path, size, style):
         d = ((P[..., 0] - c[0]) / rx) ** 2 + ((P[..., 2] - c[2]) / rz) ** 2
         return np.exp(-d * 1.6) * front * mask
 
+    # hedef ten (yüz dosyası): yüzün ortalama rengi hedefe çarpımsal olarak çekilir; ayrıntı korunur.
+    # Türkmen yüzleri için sıcak açık buğday–buğday; soluk pembe ya da gri değil.
+    L = S.LOOK
+    if "skin_tone" in L:
+        face = mask & front & (np.abs(P[..., 0]) < 0.05) & (P[..., 2] < eye_c[2] + 0.05) & (P[..., 2] > eye_c[2] - 0.11)
+        # ağız içi ve dudak (kırmızı) pikselleri ölçüme girmesin
+        face &= rgb[..., 1] > 0.62 * rgb[..., 0]
+        cur = np.median(rgb[face], axis=0)
+        gain = np.clip(hexc(L["skin_tone"]) / np.maximum(cur, 1e-3), 0.4, 2.0) ** float(L.get("skin_tone_strength", 0.85))
+        rgb = np.clip(rgb * gain, 0, 1)
+        print("ten: kaynak", np.round(cur * 255), "-> hedef", L["skin_tone"], "kazanç", np.round(gain, 3))
     blush = np.zeros((size, size), np.float32)
     for e in (le, re):
         c = e + np.array([np.sign(e[0]) * 0.012, 0, -0.035])
         blush += ellipse(c, 0.026, 0.018)
-    blush_col = hexc("#d9776b")
-    rgb = rgb * (1 - 0.22 * blush[..., None]) + blush_col * (0.22 * blush[..., None])
+    blush_col = hexc("#c8705f")
+    ba = float(L.get("blush", 0.22))
+    rgb = rgb * (1 - ba * blush[..., None]) + blush_col * (ba * blush[..., None])
+    # yaş izleri (30–35): çok hafif burun-dudak çizgisi ve göz altı tonu; derinlik normal haritasına da gider
+    age = float(L.get("age_lines", 0.0))
+    age_h = np.zeros((size, size), np.float32)
+    if age > 0:
+        for sx in (1, -1):
+            a = np.array([sx * 0.017, 0, eye_c[2] - 0.043])
+            b = np.array([sx * 0.029, 0, eye_c[2] - 0.079])
+            ab = b - a
+            tt = np.clip(((P[..., 0] - a[0]) * ab[0] + (P[..., 2] - a[2]) * ab[2]) / (ab @ ab), 0, 1)
+            dx = P[..., 0] - (a[0] + tt * ab[0])
+            dz = P[..., 2] - (a[2] + tt * ab[2])
+            line = np.exp(-(dx * dx + dz * dz) / (0.0032 ** 2)) * np.sin(np.pi * np.clip(tt * 1.1, 0, 1)) ** 0.6
+            age_h += line * front * mask
+            e = le if sx > 0 else re
+            under = np.exp(-(((P[..., 0] - e[0]) / 0.016) ** 2 + ((P[..., 2] - (e[2] - 0.016)) / 0.006) ** 2))
+            rgb = rgb * (1 - (0.07 * age * under * front * mask)[..., None] * np.array([0.8, 1.0, 1.0]))
+        rgb = rgb * (1 - (0.16 * age * age_h)[..., None])
+    # sakal gölgesi (erkek, sakalsız ama yetişkin): çene, üst dudak ve çene hattında çok hafif gri-mavi ton
+    bs = float(L.get("beard_shadow", 0.0))
+    if bs > 0:
+        zr = P[..., 2] - eye_c[2]
+        ax = np.abs(P[..., 0])
+        top = -0.058 - 0.55 * np.clip(ax - 0.018, 0, None)
+        def ss(a, b, x):
+            t = np.clip((x - a) / (b - a), 0, 1)
+            return t * t * (3 - 2 * t)
+        beard = ss(top + 0.006, top - 0.010, zr) * ss(-0.175, -0.150, zr) * ss(0.080, 0.060, ax)
+        beard *= mask * (P[..., 1] < eye_c[1] + 0.07)
+        lips = ellipse(eye_c + np.array([0, 0, -0.075]), 0.026, 0.010)
+        beard *= np.clip(1 - 2.2 * lips, 0, 1)
+        stub = 0.75 + 0.5 * fbm(size, size, 2, 2, 91)
+        m = np.clip(bs * beard * stub, 0, 1)[..., None]
+        rgb = rgb * (1 - m * np.array([0.30, 0.27, 0.20]))
     # dudak: ağız çevresinde zaten kırmızımsı olan pikseller güçlendirilir
     mouth = eye_c + np.array([0, 0, -0.073])
     lipzone = ellipse(mouth, 0.028, 0.011)
@@ -416,7 +500,7 @@ def skin_part(tri, bones, path, size, style):
     rgb = rgb * (1 + 0.04 * var[..., None])
     col = np.concatenate([np.clip(rgb, 0, 1), np.ones((size, size, 1), np.float32)], -1)
     lumn = rgb.mean(-1)
-    hgt = lumn - _blur(lumn[..., None], 6)[..., 0]
+    hgt = lumn - _blur(lumn[..., None], 6)[..., 0] - 0.05 * age_h
     normal = normal_from_height(hgt, 1.5 * (1 - 0.6 * simplify))
     # pürüzsüzlük: dudakta biraz daha parlak (ıslak), alında/burunda hafif yağ parlaması
     smooth = 0.36 + 0.18 * lipzone + 0.05 * ellipse(eye_c + np.array([0, 0, 0.04]), 0.04, 0.03)
@@ -469,6 +553,9 @@ def eye_part(path, size, style):
         # iris: kızıllığı azaltılmış sıcak koyu kahve, hafif kontrast
         lum_i = rgb.mean(-1, keepdims=True)
         brown = np.clip(0.55 * rgb + 0.45 * lum_i * np.array([1.05, 0.82, 0.62]), 0, 1)
+        if "iris_color" in S.LOOK:   # koyu kahve hedef: iris dokusunun ayrıntısı korunarak renklendirilir
+            ic = hexc(S.LOOK["iris_color"])
+            brown = np.clip(ic * (0.6 + 1.6 * lum_i), 0, 1)
         rgb = np.where(inside, np.clip((brown - 0.5) * 1.1 + 0.48, 0, 1), rgb)
         # Not: dokuya boyanmış ışık yansıması kullanılmıyor (iki gözün UV'si aynalı, yansıma farklı yere
         # düşüyordu). Parlama, yüksek pürüzsüzlük + geometrideki kornea kubbesiyle gerçek ışıktan gelir.
@@ -499,27 +586,49 @@ def teeth_recolor(col):
 
 
 def scarf_part(region_px):
-    """Başörtüsü: krem zemin, bordo/yeşil küçük göller, yüz kenarında bordo şerit + altın zikzak.
-    UV: u = başın çevresi (0..1), v = kenardan (0) tepeye (0.9)."""
+    """Başörtüsü: krem zemin, seyrek küçük bordo güller (yeşil yapraklı), yüz kenarında bordo şerit +
+    altın zikzak. UV düzeni teacher_spec.SCARF_UV: v >= band_v0 kenar şeridi (u = kenar boyunca),
+    altı gerçek ölçekli açılım (u_per_m / v_per_m), bu yüzden desen piksel uzayında eş ölçekli çizilir."""
+    cfg = S.SCARF_UV
     (x0, y0, x1, y1) = region_px
     W, H = x1 - x0, y1 - y0
     yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
     u = (xx + 0.5) / W
     v = 1.0 - (yy + 0.5) / H
-    # orta ölçek: çevre boyunca 12 göl, yükseklikte ~3 sıra; göller arasında bol krem zemin
-    s = u * 12.0
-    t = v * 3.3
-    gx, gy, row = tile_coords(s, t, 1.0, 1.0)
-    SCARF = hexc("#e7dcc6")
-    col = gol(gx * 1.7, gy * 1.7, SCARF, SCARF, hexc("#9a3b46"), hexc("#4f7a63"), SCARF, GOLD,
-              hexc("#7a2333"), hooks=True)
+    SCARF = hexc("#ebe1cc")
+    ROSE = hexc("#9a3346")
+    ROSE_D = hexc("#6e1f2f")
+    LEAF = hexc("#4f7a5e")
+    col = np.broadcast_to(SCARF, (H, W, 3)).copy()
+    # ~3,2 x 3,5 cm karo (gerçek ölçek), satırlar kaydırmalı
+    xm, ym = u / cfg["u_per_m"], v / cfg["v_per_m"]
+    gx, gy, row = tile_coords(xm / 0.032, ym / 0.035, 1.0, 1.0)
+    px = 1.0 / (W * 0.032 * cfg["u_per_m"])     # karo biriminde bir piksel (kenar yumuşatma)
+
+    def cover(d):                                 # d < 0 içeride; yumuşak kenar
+        return np.clip(0.5 - d / (1.5 * px), 0, 1)[..., None]
+
+    r = np.hypot(gx, gy)
+    th = np.arctan2(gy, gx)
+    petal = 0.20 + 0.07 * np.abs(np.cos(2.5 * th))          # 5 yapraklı gül
+    col = col * (1 - cover(r - petal)) + ROSE * cover(r - petal)
+    col = col * (1 - cover(r - 0.09)) + ROSE_D * cover(r - 0.09)
+    col = col * (1 - cover(r - 0.045)) + GOLD * cover(r - 0.045)
+    # iki küçük yaprak
+    for sx in (-1, 1):
+        lx, ly = gx - sx * 0.30, gy + 0.18
+        rot = sx * 0.6
+        ax = lx * math.cos(rot) - ly * math.sin(rot)
+        ay = lx * math.sin(rot) + ly * math.cos(rot)
+        d = np.hypot(ax / 0.11, ay / 0.05) - 1.0
+        col = col * (1 - cover(d * 0.05)) + LEAF * cover(d * 0.05)
     # zemin üzerinde ince dokuma
-    weave = 0.07 * (fbm(H, W, 3, 2, 21) - 0.5) + 0.05 * (fbm(H, W, 48, 2, 22) - 0.5)
+    weave = 0.06 * (fbm(H, W, 3, 2, 21) - 0.5) + 0.04 * (fbm(H, W, 48, 2, 22) - 0.5)
     col = np.clip(col + weave[..., None], 0, 1)
-    # kenar şeridi
-    edge_t = v / 0.06
+    # yüz kenarı şeridi (~1,6 cm; kenar uzunluğu ~0,55 m)
+    edge_t = (1.0 - v) / (1.0 - cfg["band_v0"])
     e = edge_t < 1.0
-    c, m = band(u * 0.62, np.clip(edge_t, 0, 1), 0.028, BORDO, GOLD, GREEN, GOLD)
+    c, m = band(u * 0.55, np.clip(edge_t, 0, 1), 0.018, BORDO, GOLD, GREEN, GOLD)
     col = np.where(e[..., None], c, col)
     hgt = np.where(e & m, 0.6, 0.0) + 0.3 * (fbm(H, W, 2, 1, 33) - 0.5)
     color = np.concatenate([col, np.ones((H, W, 1), np.float32)], -1)
@@ -600,7 +709,7 @@ def main():
         elif part == "eyebrows":
             p = part_from_source(src["eyebrows"]["DiffuseTexture"], 512, 0.2, recolor=dark_brows)
         elif part == "eyelashes":
-            p = part_from_source(src["eyelashes"]["DiffuseTexture"], 512, 0.2)
+            p = part_from_source(src["eyelashes"]["DiffuseTexture"], 512, 0.2, recolor=soft_lashes)
         elif part == "eyes":
             p = eye_part(src["eyes"]["DiffuseTexture"], 1024, S.STYLE)
         elif part == "teeth":

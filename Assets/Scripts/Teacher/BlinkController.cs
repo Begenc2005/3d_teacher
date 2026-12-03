@@ -5,6 +5,8 @@ namespace UmmanMekdep.Teacher
     /// <summary>
     /// eyeBlinkLeft / eyeBlinkRight blendshape'leriyle rastgele aralıklı, doğal göz kırpma.
     /// İnsanlar dakikada ~15–20 kez göz kırpar; aralık varsayılan 2–6 sn, bazen çift kırpma.
+    /// İki göz her zaman aynı karede, aynı ağırlıkla kırpılır (tek bir ağırlık hesaplanır ve
+    /// <see cref="ApplyBlink"/> ile iki şekle birlikte yazılır; tek göz kırpma yoktur).
     /// Blendshape'ler yoksa tek uyarı loglar ve hiçbir şey yapmaz.
     /// </summary>
     [DisallowMultipleComponent]
@@ -37,7 +39,16 @@ namespace UmmanMekdep.Teacher
 
         public bool IsBlinking => _blinkStart >= 0f;
 
+        /// <summary>Son karede iki göze yazılan ortak ağırlık (0 = açık, 1 = kapalı).</summary>
+        public float CurrentWeight { get; private set; }
+
         private void Awake()
+        {
+            RebindShapes();
+        }
+
+        /// <summary>Şekilleri yeniden bulur (model değişince ya da testlerde).</summary>
+        public void RebindShapes()
         {
             _shapes = BlendShapeSet.Find(
                 new[] { TeacherNames.EyeBlinkLeft, TeacherNames.EyeBlinkRight },
@@ -55,20 +66,31 @@ namespace UmmanMekdep.Teacher
         /// <summary>Hemen bir kez göz kırpar (ör. bakış yönü değişirken doğal görünür).</summary>
         public void BlinkNow()
         {
+            BlinkNow(Time.time);
+        }
+
+        /// <summary>Verilen zamanda bir kez göz kırpmayı başlatır.</summary>
+        public void BlinkNow(float now)
+        {
             if (!IsBlinking)
             {
-                _blinkStart = Time.time;
+                _blinkStart = now;
             }
         }
 
         private void LateUpdate()
+        {
+            Tick(Time.time);
+        }
+
+        /// <summary>Bir kare ilerletir ve ortak ağırlığı iki göze birlikte yazar.</summary>
+        public void Tick(float now)
         {
             if (_shapes == null || !_shapes.HasAny)
             {
                 return;
             }
 
-            float now = Time.time;
             if (!IsBlinking && now >= _nextBlinkTime)
             {
                 _blinkStart = now;
@@ -98,13 +120,27 @@ namespace UmmanMekdep.Teacher
                 }
             }
 
-            if (_shapes.Has(Left))
+            CurrentWeight = w;
+            ApplyBlink(_shapes, w);
+        }
+
+        /// <summary>
+        /// Tek ağırlığı iki göze birlikte yazar (sıra: eyeBlinkLeft, eyeBlinkRight). Göz kırpma
+        /// başka hiçbir yerde tek göze yazılmaz.
+        /// </summary>
+        public static void ApplyBlink(BlendShapeSet shapes, float weight01)
+        {
+            if (shapes == null)
             {
-                _shapes.SetWeight01(Left, w);
+                return;
             }
-            if (_shapes.Has(Right))
+            if (shapes.Has(Left))
             {
-                _shapes.SetWeight01(Right, w);
+                shapes.SetWeight01(Left, weight01);
+            }
+            if (shapes.Has(Right))
+            {
+                shapes.SetWeight01(Right, weight01);
             }
         }
 

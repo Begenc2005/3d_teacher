@@ -37,6 +37,17 @@ Kaynak: MPFB ile gelen veri (`LICENSE.ASSETS.md`: CC0) ve
 | Kaşlar | `eyebrow001` (erkek), `eyebrow010` (kadın) | MakeHuman system assets | makehuman_system | CC0 |
 | Kirpikler | `eyelashes01` (erkek), `eyelashes02` (kadın) | MakeHuman system assets | makehuman_system | CC0 |
 | Ağız içi | `teeth_base`, `tongue01` | MakeHuman system assets | makehuman_system | CC0 |
+| C yüz varyasyonları: yüz biçimi ve köken karışımı | MakeHuman makro (ırk karışımı Avrupa/Asya/Afrika) ve yüz hedefleri (`eye-epicanthus-*`, `eye-eyefold-*`, `cheek-bones-*`, `nose-hump-*`, `mouth-cupidsbow-*` …; `Tools/blender/faces/*.json`) | MPFB 2.0.18 dahili | MakeHuman Team | CC0 |
+| C, Erkek 1 ve 2: cilt kaynağı | `middleage_asian_male` | MakeHuman system assets | makehuman_system | CC0 |
+| C, Erkek 3: cilt kaynağı | `middleage_caucasian_male` | MakeHuman system assets | makehuman_system | CC0 |
+| C, Kadın 1–3: cilt kaynağı | `onlytheghosts_young_eurasian_female` | Skins 01 | onlytheghosts | CC0 |
+| C, Erkek 1 / 2 / 3: saç | `culturalibre_hair_02` / `short01` / `short02` | Hair 01 / MakeHuman system assets | culturalibre / makehuman_system | CC0 |
+| C: kaşlar | `eyebrow008`, `eyebrow004`, `eyebrow012` (erkek 1–3), `eyebrow002`, `eyebrow011`, `eyebrow005` (kadın 1–3) | MakeHuman system assets | makehuman_system | CC0 |
+| C: kirpikler (kadın) | `eyelashes02`, `eyelashes03` | MakeHuman system assets | makehuman_system | CC0 |
+
+C varyasyonlarında cilt dokuları kaynak cildin ayrıntısıyla üretilir; ton, allık, sakal gölgesi, yaş
+çizgileri, kaş/saç/iris renkleri ve tüm kumaş desenleri (başörtüsündeki güller ve şerit, kravattaki
+göl motifi) `Tools/blender/textures.py` içinde prosedürel olarak bu depoda üretildi (CC0).
 
 İndirilen ama sonunda **kullanılmayan** paketler (yalnızca değerlendirildi): Visemes 02 (varyantlarda),
 Dress 01, Eyebrows 01, Eyelashes 01 (Mindfront) — hepsi CC0.

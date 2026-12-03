@@ -6,18 +6,19 @@ cues.json: {"duration": sn, "visemes": [{"t","v"}...]}  (Tools/visemes/make_spee
 Zamanlama Unity tarafıyla aynıdır:
 - VisemeTimeline: tepe ağırlığı süreye göre %60–90, komşu vizemler sınırda 80 ms smoothstep geçiş.
 - FaceMood: dinlenme gülümsemesi (%18) ve göz kısma (%7); konuşma açıklığına göre gülümseme kısılır.
-- BlinkController benzeri: 2–5 sn aralıkla göz kırpma (kapanma 60 ms, bekleme 30 ms, açılma 120 ms).
+- BlinkController ile aynı: 2–4,5 sn aralıkla iki göz birlikte kırpma (kapanma 60 ms, bekleme 30 ms,
+  açılma 120 ms); bkz. face_anim.py ve test_face_anim.py.
 Baş ve boyunda çok hafif nefes/salınım vardır (dinlenme katmanını taklit eder).
 """
 import json
 import math
 import os
-import random
 import sys
 
 import bpy
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import face_anim as FA  # noqa: E402
 import render_utils as R  # noqa: E402
 import teacher_spec as S  # noqa: E402
 
@@ -101,23 +102,7 @@ scene.render.fps = FPS
 R.aim_camera(cam, (0, eye.y, eye.z - 0.06), 0, 1.15, height=eye.z, lens=50)
 heads = [o for o in bpy.data.objects if o.type == 'MESH' and o.data.shape_keys and not o.hide_render]
 
-rng = random.Random(7)
-blinks, tb = [], 0.6
-while tb < DURATION:
-    blinks.append(tb)
-    tb += rng.uniform(2.0, 4.5)
-
-
-def blink_w(t):
-    for b in blinks:
-        e = t - b
-        if 0 <= e < 0.06:
-            return e / 0.06
-        if 0.06 <= e < 0.09:
-            return 1.0
-        if 0.09 <= e < 0.21:
-            return 1 - (e - 0.09) / 0.12
-    return 0.0
+blinks = FA.blink_times(DURATION)
 
 
 smile, squint = S.REST_FACE["mouthSmileLeft"], S.REST_FACE["eyeSquintLeft"]
@@ -134,8 +119,7 @@ for f in range(frames):
     cur_smile += (target - cur_smile) * (1 - math.exp(-(1 / FPS) / 0.18))
     w.update({"mouthSmileLeft": cur_smile, "mouthSmileRight": cur_smile,
               "eyeSquintLeft": squint, "eyeSquintRight": squint})
-    b = blink_w(t)
-    w["eyeBlinkLeft"] = w["eyeBlinkRight"] = b
+    FA.apply_blink(w, FA.blink_weight(t, blinks))   # iki göz birlikte
     for o in heads:
         for kb in o.data.shape_keys.key_blocks[1:]:
             kb.value = min(1.0, w.get(kb.name, 0.0))

@@ -26,7 +26,7 @@ def setup_scene(samples=48, res=(512, 512)):
     world.use_nodes = True
     bg = world.node_tree.nodes.get("Background")
     bg.inputs[0].default_value = (0.62, 0.62, 0.63, 1.0)  # nötr açık gri
-    bg.inputs[1].default_value = 0.55
+    bg.inputs[1].default_value = 0.45
 
     for o in [o for o in bpy.data.objects if o.name.startswith("PV_")]:
         bpy.data.objects.remove(o)
@@ -43,9 +43,9 @@ def setup_scene(samples=48, res=(512, 512)):
         lo.rotation_euler = d.to_track_quat('-Z', 'Y').to_euler()
         return lo
 
-    area("PV_Key", (-1.2, 1.9, 2.1), 260, 1.6, (1.0, 0.97, 0.93))
-    area("PV_Fill", (1.6, 1.6, 1.6), 110, 2.0, (0.93, 0.96, 1.0))
-    area("PV_Rim", (0.6, -1.8, 2.2), 120, 1.0)
+    area("PV_Key", (-1.2, 1.9, 2.1), 185, 1.6, (1.0, 0.97, 0.93))
+    area("PV_Fill", (1.6, 1.6, 1.6), 80, 2.0, (0.95, 0.97, 1.0))
+    area("PV_Rim", (0.6, -1.8, 2.2), 90, 1.0)
 
     cd = bpy.data.cameras.new("PV_Cam")
     cd.lens = 50

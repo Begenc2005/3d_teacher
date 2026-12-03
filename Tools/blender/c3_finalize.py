@@ -76,7 +76,9 @@ def make_material(lod, mat):
     nt.links.new(nrm.outputs["Color"], nm.inputs["Color"])
     nt.links.new(nm.outputs[0], bsdf.inputs["Normal"])
     if mat in ("Skin", "SkinMisc"):
-        bsdf.inputs["Subsurface Weight"].default_value = 0.15
+        # Unity URP Lit'te yüzey altı saçılma yok: C önizlemeleri Unity'deki görünüme yakın olsun diye 0
+        # (A/B önizlemeleri 0.15 ile üretilmişti).
+        bsdf.inputs["Subsurface Weight"].default_value = 0.15 if S.STYLE in ("realistic", "stylized") else 0.0
         bsdf.inputs["Subsurface Radius"].default_value = (1.0, 0.35, 0.2)
         bsdf.inputs["Subsurface Scale"].default_value = 0.01
     return m

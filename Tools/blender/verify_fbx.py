@@ -1,6 +1,10 @@
 """Dışa aktarılan FBX'leri boş bir sahneye geri yükleyip kılavuzla karşılaştırır (Unity testinin Blender eşi).
 
-blender -b --factory-startup -P verify_fbx.py
+blender -b --factory-startup -P verify_fbx.py                       # Assets/Characters (ya da TEACHER_STYLE varyantı)
+blender -b --factory-startup -P verify_fbx.py -- male_2 female_1    # C yüz varyasyonları (TEACHER_STYLE=mid)
+
+Ayrıca göz kırpma şekillerinin aynalı olduğunu denetler: eyeBlinkRight, eyeBlinkLeft'in X'te aynası
+olmalı (iki göz aynı anda ve aynı miktarda kapanır).
 """
 import os
 import sys
@@ -10,12 +14,51 @@ import bpy
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import teacher_spec as S  # noqa: E402
 
+import numpy as np  # noqa: E402
+from mathutils.kdtree import KDTree  # noqa: E402
+
+ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+FACE_OF = {}
+for fid in ARGS:
+    FACE_OF[S.load_face(fid)["character"]] = fid
+
+
+def model_dir(who):
+    if who in FACE_OF:
+        return os.path.join(S.repo_root(), "Art", "Variants", S.STYLES[S.STYLE]["code"], FACE_OF[who],
+                            S.CHARACTERS[who]["unity_name"])
+    return S.model_dir(who)
+
+
+def blink_mirror_error(head):
+    """eyeBlinkRight ile aynalanmış eyeBlinkLeft arasındaki en büyük fark (m) ve iki şeklin toplam hareketi."""
+    kb = head.data.shape_keys.key_blocks
+    base = np.array([v.co for v in kb[0].data])
+    dl = np.array([v.co for v in kb["eyeBlinkLeft"].data]) - base
+    dr = np.array([v.co for v in kb["eyeBlinkRight"].data]) - base
+    kd = KDTree(len(base))
+    for i, c in enumerate(base):
+        kd.insert(c, i)
+    kd.balance()
+    err = 0.0
+    for i in np.nonzero(np.linalg.norm(dl, axis=1) > 1e-5)[0]:
+        m = base[i] * np.array([-1, 1, 1])
+        _, j, d = kd.find(m)
+        if d > 5e-5:       # yalnızca tam ayna eşleri (LOD1 seyreltmesi topolojiyi bozabilir)
+            continue
+        err = max(err, float(np.linalg.norm(dr[j] - dl[i] * np.array([-1, 1, 1]))))
+    nl, nr = np.linalg.norm(dl, axis=1), np.linalg.norm(dr, axis=1)
+    return err, float(nl.sum()), float(nr.sum()), float(nl.max()), float(nr.max())
+
+
 errors = []
 bone_sets = {}
 for who, cfg in S.CHARACTERS.items():
+    if FACE_OF and who not in FACE_OF:
+        continue
     for lod, spec in S.LODS.items():
         bpy.ops.wm.read_factory_settings(use_empty=True)
-        path = os.path.join(S.model_dir(who), "%s_%s.fbx" % (cfg["unity_name"], lod))
+        path = os.path.join(model_dir(who), "%s_%s.fbx" % (cfg["unity_name"], lod))
         bpy.ops.import_scene.fbx(filepath=path)
         meshes = [o for o in bpy.data.objects if o.type == 'MESH']
         arms = [o for o in bpy.data.objects if o.type == 'ARMATURE']
@@ -41,10 +84,20 @@ for who, cfg in S.CHARACTERS.items():
         elif sorted(shaped["Head"]) != sorted(S.FACE_SHAPES):
             errors.append(tag + ": şekil adları farklı: eksik %s fazla %s" % (
                 sorted(set(S.FACE_SHAPES) - set(shaped["Head"])), sorted(set(shaped["Head"]) - set(S.FACE_SHAPES))))
+        if "Head" in shaped and "eyeBlinkLeft" in shaped["Head"]:
+            head = bpy.data.objects["Head"]
+            # FBX içe aktarma ölçeği/dönüşü: köşe koordinatları nesne uzayında; X aynası nesne uzayında da geçerli
+            e, sl, sr, ml, mr = blink_mirror_error(head)
+            print("%s: göz kırpma aynası en büyük fark %.3f mm, toplam hareket sol %.4f sağ %.4f, en büyük %.2f/%.2f mm"
+                  % (tag, e * 1000, sl, sr, ml * 1000, mr * 1000))
+            if e > 0.0005 or abs(sl - sr) > 0.02 * max(sl, sr) or abs(ml - mr) > 0.02 * max(ml, mr):
+                errors.append(tag + ": eyeBlinkLeft/Right aynalı değil (%.2f mm)" % (e * 1000))
         for b in ("mixamorig:LeftEye", "mixamorig:RightEye", "mixamorig:Hips", "mixamorig:Head"):
             if b not in bones:
                 errors.append(tag + ": kemik yok " + b)
 for lod, d in bone_sets.items():
+    if len(d) < 2:
+        continue
     a, b = list(d.values())
     if a != b:
         errors.append(lod + ": iki öğretmenin iskeleti farklı: %s" % sorted(a ^ b))

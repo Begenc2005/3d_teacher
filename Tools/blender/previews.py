@@ -1,8 +1,12 @@
-"""Önizleme render'ları (Cycles CPU, başsız) -> docs/previews/<A|B>/*.png
+"""Önizleme render'ları (Cycles CPU, başsız) -> docs/previews/<A|B>/*.png, docs/previews/C/<yüz>/*.jpg
 
-blender -b Art/Variants/<A|B>/<Ad>/<Ad>.blend -P previews.py -- <male|female>   (TEACHER_STYLE ile)
+blender -b Art/Variants/<X>/[<yüz>/]<Ad>/<Ad>.blend -P previews.py -- <male|female>
+(TEACHER_STYLE / TEACHER_FACE ile; PREVIEWS=full|choice)
 
-Üretilen görseller (her biri tek, sıkıştırılmış PNG):
+PREVIEWS=choice (yüz seçimi turu): yalnızca <Ad>_views (dinlenme gülümsemesi; önden / yarım profil /
+yandan) ve <Ad>_face (yakın plan önden + yarım profil; seçim görseli bunlardan birleştirilir).
+
+Üretilen görseller (PREVIEWS=full; C'de JPEG, A/B'de paletli PNG):
   <Ad>_views.png            önden / yarım profil / yandan; üst satır nötr, alt satır dinlenme gülümsemesi (50 mm)
   <Ad>_visemes_100.png      15 vizem %100
   <Ad>_visemes_70.png       15 vizem %70 (uygulamanın gerçek kullanımı)
@@ -29,6 +33,7 @@ WHO = argv[0]
 NAME = S.CHARACTERS[WHO]["unity_name"]
 OUT = S.previews_dir()
 TMP = os.path.join(os.environ.get("WORK", "/tmp/teacher_build"), "previews", S.STYLES[S.STYLE]["code"], NAME)
+MODE = os.environ.get("PREVIEWS", "full")
 os.makedirs(OUT, exist_ok=True)
 os.makedirs(TMP, exist_ok=True)
 
@@ -87,15 +92,18 @@ REST = dict(S.REST_FACE)
 views = {"front": 0, "threequarter": 35, "side": 90}
 target = (0, chest.y, (eye.z + chest.z) / 2 - 0.08)
 for mood, w in (("neutral", {}), ("rest", REST)):
+    if MODE == "choice" and mood == "neutral":
+        continue
     set_shapes(w)
     for name, yaw in views.items():
         R.aim_camera(cam, target, yaw, 1.75, height=eye.z, lens=50)
         shot("view_%s_%s" % (mood, name))
-show_lod("LOD1")
-set_shapes(REST)
-R.aim_camera(cam, target, 20, 1.75, height=eye.z, lens=50)
-R.render(os.path.join(OUT, "%s_lod1.png" % NAME))
-show_lod("LOD0")
+if MODE != "choice":
+    show_lod("LOD1")
+    set_shapes(REST)
+    R.aim_camera(cam, target, 20, 1.75, height=eye.z, lens=50)
+    R.render(os.path.join(TMP, "lod1.png"))
+    show_lod("LOD0")
 
 # ---------------------------------------------------------------- yüz ızgaraları
 bpy.context.scene.render.resolution_x, bpy.context.scene.render.resolution_y = (240, 270)
@@ -107,6 +115,26 @@ def face_shot(path, yaw=0):
     R.aim_camera(cam, face_t, yaw, 0.60, height=eye.z - 0.01, lens=85)
     shot(path)
 
+
+def finish():
+    subprocess.check_call(["python3", os.path.join(os.path.dirname(os.path.abspath(__file__)), "compose_previews.py"),
+                           NAME, TMP, OUT, S.STYLES[S.STYLE]["code"], MODE])
+    print("önizlemeler hazır:", OUT)
+
+
+# seçim görseli için yakın plan (dinlenme gülümsemesi): önden ve yarım profil, daha büyük
+bpy.context.scene.render.resolution_x, bpy.context.scene.render.resolution_y = (400, 450)
+bpy.context.scene.cycles.samples = 48
+set_shapes(REST)
+R.aim_camera(cam, face_t, 0, 0.62, height=eye.z - 0.01, lens=85)
+shot("select_front")
+R.aim_camera(cam, face_t, 35, 0.62, height=eye.z - 0.01, lens=85)
+shot("select_threequarter")
+if MODE == "choice":
+    finish()
+    sys.exit(0)
+bpy.context.scene.render.resolution_x, bpy.context.scene.render.resolution_y = (240, 270)
+bpy.context.scene.cycles.samples = 24
 
 set_shapes({})
 face_shot("neutral")
@@ -127,16 +155,7 @@ set_shapes(REST)
 
 # ---------------------------------------------------------------- baş dönme / eğilme / kol (çakışma kontrolü)
 bpy.context.scene.render.resolution_x, bpy.context.scene.render.resolution_y = (300, 340)
-poses = [("turn_left_30", [(P + "Neck", 'Z', 12), (P + "Head", 'Z', 18)], 145, 0.9),
-         ("turn_right_30", [(P + "Neck", 'Z', -12), (P + "Head", 'Z', -18)], -145, 0.9),
-         ("nod_down_15", [(P + "Neck", 'X', 6), (P + "Head", 'X', 9)], 120, 0.9),
-         ("tilt_back_10", [(P + "Neck", 'X', -4), (P + "Head", 'X', -6)], 120, 0.9),
-         # point_board benzeri: sağ kol öne-yukarı, gövde ve baş tahtaya (izleyiciye göre sol) döner
-         ("arm_point_turn", [(P + "RightArm", 'Y', -55), (P + "RightArm", 'X', -35),
-                             (P + "Spine2", 'Z', -10), (P + "Neck", 'Z', -10), (P + "Head", 'Z', -15)], -150, 1.3),
-         # greet benzeri: sağ el göğse, baş hafif öne eğik
-         ("hand_chest_nod", [(P + "RightArm", 'Y', -60), (P + "RightForeArm", 'Z', -95),
-                             (P + "Neck", 'X', 6), (P + "Head", 'X', 8)], 160, 1.3)]
+poses = S.SCARF_POSES
 for pname, rots, yaw, dist in poses:
     reset_pose()
     for b, ax, d in rots:
@@ -159,6 +178,4 @@ for gname, (yaw_d, pitch_d) in (("gaze_student", (0, 0)), ("gaze_board", (25, -1
     shot(gname)
 reset_pose()
 
-subprocess.check_call(["python3", os.path.join(os.path.dirname(os.path.abspath(__file__)), "compose_previews.py"),
-                       NAME, TMP, OUT, S.STYLES[S.STYLE]["code"]])
-print("önizlemeler hazır:", OUT)
+finish()

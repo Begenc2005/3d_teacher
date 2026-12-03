@@ -1,45 +1,76 @@
 #!/usr/bin/env bash
 # Öğretmen karakterlerini baştan üretir (başsız Blender 4.2 LTS + MPFB2 + MakeHuman CC0 paketleri).
 #
-# Kullanım:  Tools/blender/build_all.sh [--style realistic|stylized] [male|female ...]
-#   realistic = varyant A "gerçekçi-yumuşak", stylized = varyant B "yarı stilize".
-#   Çıktılar: Art/Variants/<A|B>/<Ad>/ ve docs/previews/<A|B>/ (Assets/Characters'a dokunmaz).
+# Kullanım:
+#   Tools/blender/build_all.sh [--style realistic|stylized|mid] [male|female ...]
+#   Tools/blender/build_all.sh --style mid --face male_2 [--face female_1 ...]
+#
+#   realistic = varyant A "gerçekçi-yumuşak", stylized = varyant B "yarı stilize",
+#   mid = C "orta" (A ile B'nin karışımı; katsayı TEACHER_STYLE_MIX, varsayılan 0.5).
+#   --face <ad>: Tools/blender/faces/<ad>.json yüz varyasyonu (karakteri dosya belirler).
+#
+#   Çıktılar: Art/Variants/<A|B>/<Ad>/ ya da Art/Variants/C/<yüz>/<Ad>/ ve docs/previews/<X>[/<yüz>]/
+#   (Assets/Characters'a dokunmaz; seçilen yüz promote_variant.sh ile taşınır).
+#   PREVIEWS=full|choice|none (varsayılan full): choice = yalnızca seçim görselleri ve tam görünümler.
 # Ön koşullar (bkz. Tools/blender/README.md): blender PATH'te, MPFB eklentisi kurulu, varlık paketleri
 # MPFB kullanıcı veri klasörüne açılmış, sistem Python'unda numpy + Pillow.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 WORK="${WORK:-/tmp/teacher_build}"
-mkdir -p "$WORK"
 STYLE=realistic
 WHO=()
+FACES=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --style) STYLE="$2"; shift 2 ;;
     --style=*) STYLE="${1#*=}"; shift ;;
+    --face) FACES+=("$2"); shift 2 ;;
+    --face=*) FACES+=("${1#*=}"); shift ;;
     *) WHO+=("$1"); shift ;;
   esac
 done
-case "$STYLE" in realistic|stylized) ;; *) echo "--style realistic|stylized olmalı" >&2; exit 2 ;; esac
+case "$STYLE" in realistic|stylized|mid) ;; *) echo "--style realistic|stylized|mid olmalı" >&2; exit 2 ;; esac
 export TEACHER_STYLE="$STYLE"
-WORK="$WORK/$STYLE"
-mkdir -p "$WORK"
-[ ${#WHO[@]} -eq 0 ] && WHO=(male female)
+[ "${SKIP_PREVIEWS:-0}" = "1" ] && PREVIEWS=none
+PREVIEWS="${PREVIEWS:-full}"
 
-for w in "${WHO[@]}"; do
-  echo "=== $w: A montaj"
-  blender -b -P "$HERE/build_a_assemble.py" -- "$w" "$WORK/a_$w.blend"
-  echo "=== $w: B geometri"
-  blender -b "$WORK/a_$w.blend" -P "$HERE/build_b_geometry.py" -- "$w" "$WORK/b_$w.blend"
-  echo "=== $w: C1 üçgen verisi"
-  blender -b "$WORK/b_$w.blend" -P "$HERE/c1_export_tris.py" -- "$w" "$WORK/tri_$w.npz"
-  echo "=== $w: C2 dokular"
-  python3 "$HERE/textures.py" "$w" "$WORK/tri_$w.npz"
-  echo "=== $w: C3 atlas, LOD1, FBX"
-  blender -b "$WORK/b_$w.blend" -P "$HERE/c3_finalize.py" -- "$w"
-  if [ "${SKIP_PREVIEWS:-0}" != "1" ]; then
-    echo "=== $w: önizlemeler"
-    name=$(python3 -c "import sys; sys.path.insert(0, '$HERE'); import teacher_spec as S; print(S.CHARACTERS['$w']['unity_name'])")
-    vdir=$(python3 -c "import sys; sys.path.insert(0, '$HERE'); import teacher_spec as S; print(S.variant_dir('$w'))")
-    WORK="$WORK" blender -b "$vdir/$name.blend" -P "$HERE/previews.py" -- "$w"
+spec() {  # spec <python ifadesi>  (TEACHER_STYLE / TEACHER_FACE ortamıyla)
+  python3 -c "import sys; sys.path.insert(0, '$HERE'); import teacher_spec as S; print($1)"
+}
+
+build_one() {  # build_one <male|female> <iş klasörü>
+  local w="$1" wd="$2"
+  mkdir -p "$wd"
+  echo "=== $w ${TEACHER_FACE:-}: A montaj"
+  blender -b -P "$HERE/build_a_assemble.py" -- "$w" "$wd/a_$w.blend"
+  echo "=== $w ${TEACHER_FACE:-}: B geometri"
+  blender -b "$wd/a_$w.blend" -P "$HERE/build_b_geometry.py" -- "$w" "$wd/b_$w.blend"
+  echo "=== $w ${TEACHER_FACE:-}: C1 üçgen verisi"
+  blender -b "$wd/b_$w.blend" -P "$HERE/c1_export_tris.py" -- "$w" "$wd/tri_$w.npz"
+  echo "=== $w ${TEACHER_FACE:-}: C2 dokular"
+  python3 "$HERE/textures.py" "$w" "$wd/tri_$w.npz"
+  echo "=== $w ${TEACHER_FACE:-}: C3 atlas, LOD1, FBX"
+  blender -b "$wd/b_$w.blend" -P "$HERE/c3_finalize.py" -- "$w"
+  if [ "$PREVIEWS" != "none" ]; then
+    echo "=== $w ${TEACHER_FACE:-}: önizlemeler ($PREVIEWS)"
+    local name vdir
+    name=$(spec "S.CHARACTERS['$w']['unity_name']")
+    vdir=$(spec "S.variant_dir('$w')")
+    WORK="$wd" PREVIEWS="$PREVIEWS" blender -b "$vdir/$name.blend" -P "$HERE/previews.py" -- "$w"
   fi
-done
+}
+
+if [ ${#FACES[@]} -gt 0 ]; then
+  [ "$STYLE" = "mid" ] || { echo "--face yalnızca --style mid ile" >&2; exit 2; }
+  for f in "${FACES[@]}"; do
+    [ -f "$HERE/faces/$f.json" ] || { echo "yüz dosyası yok: $HERE/faces/$f.json" >&2; exit 2; }
+    export TEACHER_FACE="$f"
+    w=$(spec "S.FACE['character']")
+    build_one "$w" "$WORK/$STYLE/$f"
+  done
+else
+  [ ${#WHO[@]} -eq 0 ] && WHO=(male female)
+  for w in "${WHO[@]}"; do
+    build_one "$w" "$WORK/$STYLE"
+  done
+fi

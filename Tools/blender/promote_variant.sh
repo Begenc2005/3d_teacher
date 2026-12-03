@@ -1,14 +1,20 @@
 #!/usr/bin/env bash
 # Seçilen görünüm varyantını Unity'nin gördüğü sete taşır.
 #   Tools/blender/promote_variant.sh A|B
-# Art/Variants/<X>/<Ad>/{<Ad>_LOD0.fbx,<Ad>_LOD1.fbx,Textures/} -> Assets/Characters/<Ad>/
-# Art/Variants/<X>/<Ad>/<Ad>.blend, _report.json             -> Art/Characters/<Ad>/
+#   Tools/blender/promote_variant.sh C male_2 female_1      (C: seçilen erkek ve kadın yüzü)
+# Art/Variants/<X>[/<yüz>]/<Ad>/{<Ad>_LOD0.fbx,<Ad>_LOD1.fbx,Textures/} -> Assets/Characters/<Ad>/
+# Art/Variants/<X>[/<yüz>]/<Ad>/<Ad>.blend, _report.json             -> Art/Characters/<Ad>/
 # Mevcut .meta dosyaları (GUID'ler) korunur; yeni dosyalara make_metas.py .meta yazar.
 set -euo pipefail
-V="${1:?A veya B}"
+V="${1:?A, B ya da C <erkek_yüzü> <kadın_yüzü>}"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+declare -A SUB=([TeacherMale]="" [TeacherFemale]="")
+if [ "$V" = "C" ]; then
+  SUB[TeacherMale]="${2:?erkek yüzü (ör. male_2)}/"
+  SUB[TeacherFemale]="${3:?kadın yüzü (ör. female_1)}/"
+fi
 for name in TeacherMale TeacherFemale; do
-  src="$ROOT/Art/Variants/$V/$name"
+  src="$ROOT/Art/Variants/$V/${SUB[$name]}$name"
   [ -d "$src" ] || { echo "yok: $src" >&2; exit 1; }
   dst="$ROOT/Assets/Characters/$name"
   mkdir -p "$dst/Textures" "$ROOT/Art/Characters/$name"
@@ -20,4 +26,4 @@ for name in TeacherMale TeacherFemale; do
   blender -b "$ROOT/Art/Characters/$name/$name.blend" --python-expr "import bpy; bpy.ops.file.find_missing_files(directory='$dst/Textures'); bpy.ops.file.make_paths_relative(); bpy.ops.wm.save_mainfile(compress=True)" >/dev/null
 done
 python3 "$ROOT/Tools/blender/make_metas.py" "$ROOT/Assets/Characters"
-echo "Varyant $V Assets/Characters'a taşındı; Art/Characters/*.blend dokuları Assets/Characters/<Ad>/Textures'tan okur."
+echo "Varyant $V ${2:-} ${3:-} Assets/Characters'a taşındı; Art/Characters/*.blend dokuları Assets/Characters/<Ad>/Textures'tan okur."

@@ -269,6 +269,20 @@ def decimate_static_region(obj, ratio):
     m.vertex_group_factor = 1.0
     bpy.ops.object.modifier_apply(modifier=m.name)
     lo.vertex_groups.remove(lo.vertex_groups["_dec"])
+    # çökertme (quadric) yeni köşeyi yüzeyin dışına koyabilir (saçın içinden çıkan sivri tepe):
+    # her köşe özgün yüzeye geri oturtulur
+    from mathutils.bvhtree import BVHTree as _BVH
+    _bm = bmesh.new()
+    _bm.from_mesh(obj.data)
+    _tree = _BVH.FromBMesh(_bm)
+    _bm.free()
+    snapped = 0
+    for v in lo.data.vertices:
+        loc, nor, idx, dist = _tree.find_nearest(v.co)
+        if loc is not None and dist > 0.0005:
+            v.co = loc
+            snapped += 1
+    print("seyreltme: yüzeye geri oturtulan köşe", snapped)
     G.transfer_shape_keys_nearest(obj, lo, names)
     lo.modifiers.new("Armature", 'ARMATURE').object = RIG
     name = obj.name
