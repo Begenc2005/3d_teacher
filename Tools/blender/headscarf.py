@@ -252,6 +252,7 @@ def _build_cap(skin, rig, outfit, extra_hull, extra_body):
     grid = np.zeros((NB_RING, NSIG, 3))
     rbody = np.zeros((NB_RING, NSIG))
     dirs = np.zeros((NB_RING, NSIG, 3))
+    de = np.zeros((NB_RING, NSIG))    # meridyen boyunca kenardan uzaklık (m)
     for i, (d0, hug) in enumerate(zip(ring_dirs, ring_hug)):
         P3, RB, DD = [], [], []
         acc = 0.0
@@ -276,6 +277,7 @@ def _build_cap(skin, rig, outfit, extra_hull, extra_body):
             grid[i, :, k] = np.interp(tg, Lm, P3[:, k])
             dirs[i, :, k] = np.interp(tg, Lm, np.array(DD)[:, k])
         rbody[i] = np.interp(tg, Lm, RB)
+        de[i] = tg
     pole_r, _ = radius(_slerp(ring_dirs[0], pole, 1.0), 0.0, 0.0)
     pole_p = np.array(O + pole * pole_r)
 
@@ -296,6 +298,7 @@ def _build_cap(skin, rig, outfit, extra_hull, extra_body):
     kp = np.array(O + knot_d * radius(knot_d, 0.0, 0.0)[0])
     fc = cfg["folds"]
     dr = cfg.get("drape", {"amp": 0.0, "count": 0})
+    br = cfg.get("brim")
     zref = _bone_head(rig, P + "Neck").z + 0.07
     tside = np.array([1.0, 0.0, 0.0])
     tup = np.cross(np.array(knot_d), tside)
@@ -305,15 +308,22 @@ def _build_cap(skin, rig, outfit, extra_hull, extra_body):
             v = p - kp
             dist = float(np.linalg.norm(v))
             ang = math.atan2(float(v @ tup), float(v @ tside))
-            fall = _smoothstep(0.015, 0.05, dist) * math.exp(-((dist - 0.07) / 0.09) ** 2)
+            fall = _smoothstep(0.015, 0.05, dist) * math.exp(-((dist - 0.07) / fc.get("reach", 0.09)) ** 2)
             fold = fc["amp"] * math.sin(fc["count"] * ang) * fall
             # tepe ve yüz kenarı gergin (kıvrım yok)
-            fold *= _smoothstep(0, 4, j) * (1 - _smoothstep(0.55, 0.85, float(dn[i, j] @ np.array(pole))))
+            fold *= _smoothstep(0, fc.get("edge_rings", 4), j) * (1 - _smoothstep(0.55, 0.85, float(dn[i, j] @ np.array(pole))))
             # sarkan kumaşta (kafatası tabanının altı) dikey dökümlü kıvrımlar
             hang = _smoothstep(0.0, 0.10, float(zref - p[2])) * _smoothstep(-1, 3, j)
             drape = dr["amp"] * hang * math.sin(2 * math.pi * dr["count"] * i / NB_RING + 0.9 * math.sin(3.0 * p[2]))
             rim = -0.0025 * math.exp(-(j / 0.6) ** 2)
-            grid[i, j] += dn[i, j] * (fold + drape + rim)
+            # alında katlanmış kenar: kenarın hemen arkasında hafif kabarık kat, onun arkasında yumuşak çukur
+            brim = 0.0
+            if br:
+                fw = math.exp(-(abs(_azel(Vector(ring_dirs[i]))[0]) / br["az"]) ** 4)
+                e = float(de[i, j])
+                brim = br["amp"] * fw * (0.6 * math.exp(-((e - 0.6 * br["w"]) / (0.3 * br["w"])) ** 2)
+                                         - math.exp(-((e - br["w"]) / (0.25 * br["w"])) ** 2))
+            grid[i, j] += dn[i, j] * (fold + drape + rim + brim)
     # ---- son geçiş: yüzeye dik uzaklık (alında ışın teğete yakın: radyal kontrol yetmez). İtme köşe köşe
     # yapıldığından kenar kırışabilir: itme ve hafif yumuşatma dönüşümlü (gevşetme), son adım itme.
     need = THICK + 0.5 * cfg["clear"]
@@ -695,8 +705,8 @@ def _hair_cap(skin, rig, scarf, O):
     vaz = np.degrees(np.arctan2(dv[:, 0], -dv[:, 1]))
     vel = np.degrees(np.arcsin(dv[:, 2] / np.linalg.norm(dv, axis=1)))
     hl_v = _hairline_el(vaz)
-    # geometri saç çizgisinin ~7 mm altına kadar uzanır; görünen saç çizgisini dokunun alfa kenarı çizer
-    mask = (vel > hl_v - 4.0) & (we < 0.5) & (co[:, 1] < O.y + 0.03) & (co[:, 2] > O.z - 0.06)
+    # geometri saç çizgisinin ~1,4 cm altına kadar uzanır; görünen saç çizgisini dokunun alfa kenarı çizer
+    mask = (vel > hl_v - 8.0) & (we < 0.5) & (co[:, 1] < O.y + 0.03) & (co[:, 2] > O.z - 0.06)
     faces = np.array([mask[list(p.vertices)].all() for p in skin.data.polygons])
     if not faces.any():
         return None
@@ -822,6 +832,16 @@ def build(skin, rig):
         loc, nor, idx, dist = ctree.ray_cast(p, dd.normalized(), 0.06)
         if loc is None:
             hid[i] = False
+    # kumaşı delip dışarı taşan deri (ör. kulak kepçesinin ucu): baş merkezinden köşeye giden ışın köşeye
+    # varmadan kumaşı kesiyorsa köşe kumaşın dışındadır; altı kumaşla örtülü olduğundan silinir
+    for i in np.nonzero(~hid & ~moved)[0]:
+        p = Vector(sco[i])
+        if ctree.find_nearest(p, 0.02)[0] is None:
+            continue
+        dd = p - O
+        loc, nor, idx, dist = ctree.ray_cast(O, dd.normalized(), dd.length)
+        if loc is not None:
+            hid[i] = True
     G.delete_verts(skin, hid)
     print("başörtüsü altında silinen deri köşesi:", int(hid.sum()))
 
