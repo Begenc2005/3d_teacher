@@ -4,7 +4,8 @@ deriden/kıyafetten içeri giren köşelerini ve kumaşın dışına çıkan der
 blender -b Art/Variants/C/<yüz>/TeacherFemale/TeacherFemale.blend -P check_scarf.py -- [--strict]
 
 Ölçüt: kumaş köşesi, en yakın deri/kıyafet yüzeyinin 1 mm'den fazla içindeyse "giriyor";
-deri/kıyafet köşesinden kendi normalinin tersine 2 cm içinde kumaş varsa (köşe kumaşın dışında) "çıkıyor".
+deri/kıyafet köşesinden kendi normalinin tersine 2 cm içinde kumaş varsa ve baş ekseninden köşeye giden ışın
+kumaşı kesiyorsa (köşe kumaşın dışında) "çıkıyor".
 --strict: herhangi bir pozda sayı > 0 ise çıkış kodu 1.
 """
 import math
@@ -99,6 +100,14 @@ def check(scarf, others, head_bone):
             if n.length < 1e-6:
                 continue
             loc, nor, idx, dist = st.ray_cast(q - n * 1e-4, -n, 0.02)
+            if loc is None:
+                continue
+            # ikinci koşul: baş ekseninden köşeye giden ışın köşeye varmadan kumaşı kesiyor (kulak kepçesinin
+            # başa bakan arka yüzü gibi ince kabuklar ilk koşulu yanlışlıkla sağlar)
+            a = C + up * (q - C).dot(up)
+            dq = q - a
+            if dq.length > 1e-6:
+                loc, nor, idx, dist = st.ray_cast(a, dq.normalized(), dq.length - 1e-4)
             if loc is not None:
                 outside += 1
                 if os.environ.get("SCARF_DEBUG") and outside <= 12:

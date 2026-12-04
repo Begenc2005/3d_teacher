@@ -14,7 +14,7 @@ python3 Tools/blender/compose_previews.py --scarf-select docs/previews/C/basortu
 | Stil | Özet |
 |---|---|
 | `s1` Ş1 Klasik | Üçgen katlanmış: saç ve kulaklar örtülü, alın yumuşak kenarla çerçeveli; ensede düğüm, sivri uç ve iki uç sırta iner |
-| `s2` Ş2 Hafif geride | Başta daha geride: ön saç çizgisi ve şakaklar görünür (saç kabuğu), kulak memeleri açık; küçük düğüm, kısa uçlar, uç yok |
+| `s2` Ş2 Hafif geride | Başta daha geride: alında ve şakaklarda ön saç görünür (saç kabuğu); kulaklar örtülü, memeleri açık; küçük düğüm, kısa uçlar, sivri uç yok |
 | `s3` Ş3 Hacimli şal | Büyük, dökümlü: baş ve kulaklar örtülü, yanlar omuzlara, arkası sırta iner; ensede düğüm, uzun uçlar; geniş motifli kenar şeridi |
 
 Üçünde de çene ve boyun açıktır; renk ve motif aynıdır (doku: `textures.scarf_part`), yalnızca şekil değişir.
@@ -33,13 +33,14 @@ küçük açı farkları büyük mesafeye karşılık gelir (ör. kulak arkasın
 | `clear`, `offset`, `edge_clear` | Deriden en az uzaklık, zarfın dışına pay, kenarın deriye uzaklığı (m) |
 | `vol_top`, `vol_back` | Kumaş altındaki saç hacmi: tepede, artkafada (örgü/topuz) (m) |
 | `gather` | Düğümün üstünde kumaşın enseye toplanma oranı (0..1) |
-| `folds` | Düğümden yayılan gerilme kıvrımları: `count`, `amp` (m) |
+| `folds` | Düğümden yayılan gerilme kıvrımları: `count`, `amp` (m); isteğe bağlı `reach` (düğümden erişim, m; varsayılan 0,09 — şakağa uzanması için ~0,15) ve `edge_rings` (yüz kenarında kıvrımsız halka sayısı, varsayılan 4) |
+| `brim` | Alında katlanmış kenar (isteğe bağlı): kenarın arkasında hafif kabarık kat ve `w` (m) uzaklıkta yumuşak çukur; `amp` (m), `az` (önden bu azimuta kadar) |
 | `drape` | Sarkan kumaşta (kafatası tabanının altı) dikey döküm kıvrımları: `count`, `amp` (m) |
 | `knot` | Düğüm: `el` (arkada yükseklik açısı), `scale` |
 | `tails` | Uçlar (başörtüsünün köşeleri): `length`, `w0` (düğümde), `w1` (en geniş) (m) |
 | `band_m` | Kenar şeridi (nakış) genişliği (m) |
 | `ring` | Kenar halkasındaki köşe sayısı (varsayılan 96; döküm kıvrımı çoksa artırılır) |
-| `hair_visible` | Ön saç görünür mü (Ş2): `true` ise MakeHuman scalp bölgesinden saç kabuğu (`Hair`) üretilir |
+| `hair_visible` | Ön saç görünür mü (Ş2): `true` ise saç çizgisinin (`headscarf.HAIRLINE`) üstündeki deriden saç kabuğu (`Hair`) üretilir |
 | `earring_hull` | Küpeler kumaşın altında kalıyorsa `true` (kumaş küpelerin üstünden geçer) |
 | `label`, `name`, `summary` | Seçim görselindeki etiket ve tek satırlık açıklama |
 

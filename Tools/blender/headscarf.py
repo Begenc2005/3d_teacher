@@ -821,7 +821,9 @@ def build(skin, rig):
         moved |= np.linalg.norm(G.coords(skin, k.name) - base, axis=1) > 1e-6
     if cfg.get("hair_visible", False):
         _hair_cap(skin, rig, cap, O)
-    hid = G.hidden_under(skin, [cap], max_dist=0.08, protect=moved, inner_dist=0.0)
+    hid = G.hidden_under(skin, [cap], max_dist=0.035, protect=moved, inner_dist=0.0, erode=2)
+    # kumaş deriden 3,5 cm'den uzaksa (serbest sarkan kenarın altı) deri kalır: aradan boyun görünür, delik
+    # kenarı yarık gibi görünmesin. Kenarda 2 halka pay;
     # yalnızca baş merkezinden bakınca kumaşın ALTINDA kalan deri silinir (kenarın dışında kalan boyun/kulak
     # arkası derisi, normali kumaşa dönük olsa da görünür: delik kalmasın)
     ctree = _bvh_from_points_meshes([(cap, G.world_coords(cap))])
@@ -829,7 +831,7 @@ def build(skin, rig):
     for i in np.nonzero(hid)[0]:
         p = Vector(sco[i])
         dd = p - O
-        loc, nor, idx, dist = ctree.ray_cast(p, dd.normalized(), 0.06)
+        loc, nor, idx, dist = ctree.ray_cast(p, dd.normalized(), 0.035)
         if loc is None:
             hid[i] = False
     # kumaşı delip dışarı taşan deri (ör. kulak kepçesinin ucu): baş merkezinden köşeye giden ışın köşeye
