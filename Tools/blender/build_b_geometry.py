@@ -393,6 +393,10 @@ decimate_plain(outfit, B.get("outfit", 0.55))
 if "Hair" in bpy.data.objects:
     decimate_plain(bpy.data.objects["Hair"], B.get("hair", 1.0)) if B.get("hair", 1.0) < 1.0 else None
 
+if WHO == "female":
+    import headscarf  # noqa: E402
+    headscarf.final_clearance()
+
 # ------------------------------------------------------------------ 7. iskelet: gereksiz kemikleri çıkar, başörtüsü kemiklerini ekle
 skinned = [o for o in bpy.data.objects if o.type == 'MESH' and any(m.type == 'ARMATURE' for m in o.modifiers)]
 for obj in skinned:

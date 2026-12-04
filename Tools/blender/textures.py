@@ -585,7 +585,7 @@ def teeth_recolor(col):
     return out
 
 
-def scarf_part(region_px):
+def scarf_part(region_px, edge_len=0.55):
     """Başörtüsü: krem zemin, seyrek küçük bordo güller (yeşil yapraklı), yüz kenarında bordo şerit +
     altın zikzak. UV düzeni teacher_spec.SCARF_UV: v >= band_v0 kenar şeridi (u = kenar boyunca),
     altı gerçek ölçekli açılım (u_per_m / v_per_m), bu yüzden desen piksel uzayında eş ölçekli çizilir."""
@@ -625,16 +625,62 @@ def scarf_part(region_px):
     # zemin üzerinde ince dokuma
     weave = 0.06 * (fbm(H, W, 3, 2, 21) - 0.5) + 0.04 * (fbm(H, W, 48, 2, 22) - 0.5)
     col = np.clip(col + weave[..., None], 0, 1)
-    # yüz kenarı şeridi (~1,6 cm; kenar uzunluğu ~0,55 m)
+    # kenar şeridi (stile göre 1,2-3,2 cm; u = kenar boyunca 0..1, kenar boyu edge_len m). Motif periyodu
+    # şerit genişliğiyle orantılı ve kenar boyuna tam sayıda sığar (dikişte motif kırılmasın)
     edge_t = (1.0 - v) / (1.0 - cfg["band_v0"])
     e = edge_t < 1.0
-    c, m = band(u * 0.55, np.clip(edge_t, 0, 1), 0.018, BORDO, GOLD, GREEN, GOLD)
+    period = edge_len / max(1, round(edge_len / (1.1 * cfg["band_m"])))
+    if S.SCARF.get("band_style", "motif") == "motif":
+        c, m = band(u * edge_len, np.clip(edge_t, 0, 1), period, BORDO, GOLD, GREEN, GOLD)
+    else:
+        # sade kıvrık kenar: zemin kumaşı + kenara yakın ince dikiş çizgisi (süs şeridi yok)
+        tt = np.clip(edge_t, 0, 1)
+        c = np.broadcast_to(SCARF, (H, W, 3)).copy() * (1.0 - 0.10 * np.exp(-((tt - 0.10) / 0.06) ** 2))[..., None]
+        stitch = (np.abs(tt - 0.55) < 0.05) & (((u * edge_len) / 0.004) % 1.0 < 0.6)
+        c[stitch] = ROSE_D * 0.6 + SCARF * 0.4
+        c = np.clip(c + weave[..., None], 0, 1)
+        m = stitch
     col = np.where(e[..., None], c, col)
     hgt = np.where(e & m, 0.6, 0.0) + 0.3 * (fbm(H, W, 2, 1, 33) - 0.5)
     color = np.concatenate([col, np.ones((H, W, 1), np.float32)], -1)
     ms = np.zeros((H, W, 4), np.float32)
     ms[..., 3] = np.where(e & m, 0.5, 0.33)
     return Part(color, normal_from_height(hgt, 0.8), ms)
+
+
+def haircap_part(region_px):
+    """Açık ön saç (saç kabuğu, kadın): koyu kahve-siyah, geriye taranmış teller; saç çizgisinde alfa
+    kesimli düzensiz kenar, ortada ince ayrım çizgisi. UV: u = 0,5 + azimut/240°, v = 0,02 + geriye
+    uzaklık (m) * S.HAIR_V_PER_M (bkz. headscarf._hair_cap)."""
+    (x0, y0, x1, y1) = region_px
+    W, H = x1 - x0, y1 - y0
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    u = (xx + 0.5) / W
+    v = 1.0 - (yy + 0.5) / H
+    back_m = (v - 0.02) / S.HAIR_V_PER_M
+    base = hexc(S.LOOK.get("brow_color", "#1a120e")) if S.LOOK else hexc("#1a120e")
+    r = np.random.default_rng(7)
+    # teller: v boyunca uzun, u boyunca ince gürültü (tel demetleri)
+    def streaks(nu, nv, seed):
+        g = np.random.default_rng(seed).random((nv, nu)).astype(np.float32)
+        return np.asarray(Image.fromarray((g * 255).astype(np.uint8)).resize((W, H), Image.BICUBIC)).astype(np.float32) / 255.0
+    s1 = streaks(W // 3, 6, 11)
+    s2 = streaks(W // 9, 4, 12)
+    hl = 0.55 * s1 + 0.45 * s2
+    col = base[None, None, :] * (0.75 + 0.6 * hl[..., None]) + np.array([0.035, 0.022, 0.012]) * hl[..., None]
+    # ortadan ayrım: u = 0,5 çevresinde ince, hafif açık çizgi (deri tonu sezilir)
+    part = np.exp(-((u - 0.5) / 0.0035) ** 2) * (back_m > 0.004)
+    col = col * (1 - 0.35 * part[..., None]) + hexc("#6b4a3a") * 0.35 * part[..., None]
+    # saç çizgisi: 2-6 mm düzensiz alfa kenarı (ince tel uçları)
+    fr = 0.002 + 0.004 * streaks(W // 2, 1, 13)
+    alpha = np.clip((back_m - fr) / 0.0015, 0, 1)
+    alpha = np.where(alpha > 0.5, 1.0, 0.0).astype(np.float32)
+    color = np.concatenate([np.clip(col, 0, 1), alpha[..., None]], -1)
+    hgt = 0.6 * s1 + 0.4 * s2
+    ms = np.zeros((H, W, 4), np.float32)
+    ms[..., 3] = 0.22
+    del r
+    return Part(color, normal_from_height(hgt, 0.5), ms)
 
 
 def silver_part(size):
@@ -732,7 +778,9 @@ def main():
                 if part == "dress":
                     return dress_part(tri, region, bones)
                 if part == "scarf":
-                    return scarf_part(region)
+                    return scarf_part(region, meta.get("scarf_edge_len", 0.55))
+                if part == "haircap":
+                    return haircap_part(region)
                 return source_part(part)
             compose(who, lod, mat, lay, parts_fn, size)
 

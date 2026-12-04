@@ -4,7 +4,7 @@ deriden/kıyafetten içeri giren köşelerini ve kumaşın dışına çıkan der
 blender -b Art/Variants/C/<yüz>/TeacherFemale/TeacherFemale.blend -P check_scarf.py -- [--strict]
 
 Ölçüt: kumaş köşesi, en yakın deri/kıyafet yüzeyinin 1 mm'den fazla içindeyse "giriyor";
-deri/kıyafet köşesi, baş ekseninden bakınca kumaşa ya da ötesine geçiyorsa (ışın kumaşı keserse) "çıkıyor".
+deri/kıyafet köşesinden kendi normalinin tersine 2 cm içinde kumaş varsa (köşe kumaşın dışında) "çıkıyor".
 --strict: herhangi bir pozda sayı > 0 ise çıkış kodu 1.
 """
 import math
@@ -88,29 +88,21 @@ def check(scarf, others, head_bone):
                 worst = max(worst, -h)
                 if os.environ.get("SCARF_DEBUG") and inside <= 12:
                     print("   içeride:", o.name, tuple(round(x, 3) for x in p), round(h * 1000, 1))
-        # kumaşın kapladığı bölgedeki deri/kıyafet köşeleri (baş ekseni üzerindeki noktadan ışın)
+        # kumaşı delip dışarı çıkan deri/kıyafet köşesi: köşeden kendi normalinin tersine (yüzeyin içine doğru)
+        # 2 cm içinde kumaş varsa köşe kumaşın dışındadır. Kumaş kenarının ötesinde kalan omuz/boyun (kumaşın
+        # altında değil yanında) böylece sayılmaz.
         for v in ob.verts:
             q = v.co
-            if st.find_nearest(q, 0.015)[0] is None:     # kumaşı delen köşe kumaşa yakındır
+            if st.find_nearest(q, 0.015)[0] is None:
                 continue
-            t = (q - C).dot(up)
-            c = C + up * max(-0.15, min(t, 0.12))
-            d = q - c
-            L = d.length
-            if L < 1e-6:
+            n = v.normal
+            if n.length < 1e-6:
                 continue
-            d /= L
-            n, p0 = 0, c.copy()
-            while True:
-                loc, nor, idx, dist = st.ray_cast(p0, d, L - (p0 - c).length)
-                if loc is None:
-                    break
-                n += 1
-                p0 = loc + d * 1e-5
-            if n >= 1:          # kumaş iki kabuklu: 1 = kumaşın içinde, 2 = tamamen dışında
+            loc, nor, idx, dist = st.ray_cast(q - n * 1e-4, -n, 0.02)
+            if loc is not None:
                 outside += 1
                 if os.environ.get("SCARF_DEBUG") and outside <= 12:
-                    print("   dışarıda:", o.name, tuple(round(x, 3) for x in q), n)
+                    print("   dışarıda:", o.name, tuple(round(x, 3) for x in q))
         ob.free()
     return inside, outside, worst
 
@@ -119,7 +111,7 @@ scarf = lod0("Headscarf")
 if scarf is None:
     print("başörtüsü yok")
     sys.exit(0)
-others = [o for o in (lod0("Head"), lod0("Body"), lod0("Outfit")) if o is not None]
+others = [o for o in (lod0("Head"), lod0("Body"), lod0("Outfit"), lod0("Hair")) if o is not None]
 bad = 0
 for name, rots, _, _ in [("rest", [], 0, 0)] + S.SCARF_POSES:
     reset_pose()

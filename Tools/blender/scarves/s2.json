@@ -1,0 +1,105 @@
+{
+  "id": "s2",
+  "label": "Ş2",
+  "name": "Hafif geride",
+  "summary": "Başta biraz geride; ön saç çizgisi ve kulak memeleri görünür, ensede küçük düğüm, kısa uçlar; hafif ve sade.",
+  "boundary": [
+    [
+      0,
+      37,
+      1.0
+    ],
+    [
+      24,
+      35,
+      1.0
+    ],
+    [
+      40,
+      30,
+      1.0
+    ],
+    [
+      52,
+      25,
+      0.9
+    ],
+    [
+      62,
+      31,
+      0.9
+    ],
+    [
+      78,
+      28,
+      0.9
+    ],
+    [
+      95,
+      18,
+      0.9
+    ],
+    [
+      105,
+      0,
+      0.9
+    ],
+    [
+      113,
+      -24,
+      0.9
+    ],
+    [
+      120,
+      -44,
+      0.8
+    ],
+    [
+      135,
+      -52,
+      0.6
+    ],
+    [
+      155,
+      -55,
+      0.4
+    ],
+    [
+      180,
+      -58,
+      0.3
+    ]
+  ],
+  "pole": [
+    170,
+    70
+  ],
+  "hull": {
+    "neck_back": true,
+    "upper_back": false,
+    "shoulders": false
+  },
+  "clear": 0.005,
+  "offset": 0.003,
+  "edge_clear": 0.0055,
+  "vol_top": 0.009,
+  "vol_back": 0.022,
+  "gather": 0.6,
+  "folds": {
+    "count": 7,
+    "amp": 0.003
+  },
+  "knot": {
+    "el": -50,
+    "scale": 1.1
+  },
+  "tails": {
+    "length": 0.13,
+    "w0": 0.038,
+    "w1": 0.06
+  },
+  "band_m": 0.012,
+  "earring_hull": false,
+  "hair_visible": true,
+  "band_style": "plain"
+}

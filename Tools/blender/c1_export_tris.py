@@ -48,6 +48,10 @@ for o in bpy.data.objects:
 rig = bpy.data.objects["Armature"]
 bones = {b.name: list(rig.matrix_world @ b.head_local) + list(rig.matrix_world @ b.tail_local) for b in rig.data.bones}
 np.savez_compressed(OUT, **data)
+meta = {"sources": sources, "bones": bones}
+_scarf = bpy.data.objects.get("Headscarf")
+if _scarf is not None and "edge_len" in _scarf:
+    meta["scarf_edge_len"] = float(_scarf["edge_len"])     # kenar şeridinin boyu (m): motif ölçeği
 with open(OUT.replace(".npz", ".json"), "w") as f:
-    json.dump({"sources": sources, "bones": bones}, f, indent=1)
+    json.dump(meta, f, indent=1)
 print("parçalar:", sorted({k.split("__")[0] for k in data}))

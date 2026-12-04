@@ -3,6 +3,7 @@
 python3 compose_previews.py <Ad> <kare_klasörü> <docs/previews/X[/yüz]> <A|B|C> [full|choice]
 python3 compose_previews.py --compare <docs/previews> <A_kareleri> <B_kareleri>   # A ile B yan yana
 python3 compose_previews.py --select <docs/previews/C>      # yüz seçim görselleri (secim_erkek/kadin.jpg)
+python3 compose_previews.py --scarf-select <docs/previews/C/basortusu>   # başörtüsü seçimi (secim_basortusu.jpg)
 
 C önizlemeleri JPEG (kalite 88). Eski paletli PNG (200 renk) boyun gölgesinin yumuşak geçişini
 yanlış renklere (mor leke) eşliyordu; JPEG geçişi korur.
@@ -60,6 +61,25 @@ def main(name, folder, out, code, mode="full"):
     tag = name + " — " + LABELS.get(code, code)
     if S.FACE:
         tag = "%s — %s %s (%s)" % (name, LABELS.get(code, code), S.FACE["label"], S.FACE_ID)
+    if mode == "scarf":
+        tag = "%s — %s %s · %s %s" % (name, LABELS.get(code, code), S.FACE["label"] if S.FACE else "",
+                                      S.SCARF["label"], S.SCARF["name"])
+        grid([("view_rest_front", "önden"), ("view_rest_threequarter", "yarım profil"),
+              ("view_rest_side", "yandan"), ("view_rest_back", "arkadan")],
+             folder, os.path.join(out, name + "_views" + ext), 4, tag + " — tam görünüm (50 mm)", 0.8)
+        grid([("jaw_aa_front", "viseme_aa %100 · önden"), ("jaw_aa_threequarter", "viseme_aa %100 · yarım profil")]
+             + [(p[0], p[0]) for p in S.SCARF_POSES],
+             folder, os.path.join(out, name + "_poses" + ext), 5, tag + " — çakışma kontrolü (çene, baş, gövde, kol)")
+        tiles = [Image.open(os.path.join(folder, f + ".png")).convert("RGB")
+                 for f in ("select_front", "select_threequarter", "select_back")]
+        im = Image.new("RGB", (sum(t.width for t in tiles), tiles[0].height))
+        x = 0
+        for t in tiles:
+            im.paste(t, (x, 0))
+            x += t.width
+        save_small(im, os.path.join(out, name + "_face" + ext))
+        print("ızgaralar yazıldı:", out)
+        return
     if mode == "choice":
         grid([("view_rest_front", "önden"), ("view_rest_threequarter", "yarım profil"),
               ("view_rest_side", "yandan")],
@@ -138,6 +158,45 @@ def select(root):
         print("seçim görseli:", os.path.join(root, fname))
 
 
+def scarf_select(root):
+    """Başörtüsü seçimi: Kadın öğretmen, dinlenme gülümsemesi; sütunlar Ş1/Ş2/Ş3, satırlar önden yakın plan,
+    yarım profil, arkadan (düğüm ve uçlar). Altta etiket ve 1 satırlık açıklama. -> secim_basortusu.jpg"""
+    import json
+    import textwrap
+    sdir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scarves")
+    name = S.CHARACTERS["female"]["unity_name"]
+    cols = []
+    for sid in sorted(f[:-5] for f in os.listdir(sdir) if f.endswith(".json")):
+        path = os.path.join(root, sid, name + "_face.jpg")
+        if not os.path.exists(path):
+            print("eksik:", path)
+            continue
+        cfg = json.load(open(os.path.join(sdir, sid + ".json"), encoding="utf-8"))
+        im = Image.open(path).convert("RGB")
+        w3 = im.width // 3
+        cols.append((cfg, [im.crop((k * w3, 0, (k + 1) * w3, im.height)) for k in range(3)]))
+    if not cols:
+        return
+    w, h = cols[0][1][0].size
+    head, foot, side = 40, 92, 104
+    sheet = Image.new("RGB", (side + w * len(cols), head + 3 * h + foot), (245, 245, 245))
+    d = ImageDraw.Draw(sheet)
+    d.text((8, 9), "Kadın 3 — Türkmen başörtüsü: 3 stil (dinlenme gülümsemesi; motif ve renk aynı, şekil farklı)",
+           fill=(20, 20, 20), font=font(18))
+    for r, lab in enumerate(("önden", "yarım profil", "arkadan")):
+        d.text((8, head + r * h + h // 2 - 10), lab, fill=(40, 40, 40), font=font(16))
+    for i, (cfg, tiles) in enumerate(cols):
+        x = side + i * w
+        for r, t in enumerate(tiles):
+            sheet.paste(t, (x, head + r * h))
+        y = head + 3 * h + 6
+        d.text((x + 10, y), "%s — %s" % (cfg["label"], cfg["name"]), fill=(150, 20, 40), font=font(22))
+        for li, line in enumerate(textwrap.wrap(cfg.get("summary", ""), 46)[:3]):
+            d.text((x + 10, y + 30 + 18 * li), line, fill=(40, 40, 40), font=font(14))
+    save_small(sheet, os.path.join(root, "secim_basortusu.jpg"))
+    print("seçim görseli:", os.path.join(root, "secim_basortusu.jpg"))
+
+
 def compare(root, frames_a, frames_b):
     """Her karakter için A ve B yan yana: üstte dinlenme yüzü yakın plan, altta önden tam görünüm."""
     for who, cfg in S.CHARACTERS.items():
@@ -166,5 +225,7 @@ if __name__ == "__main__":
         compare(sys.argv[2], sys.argv[3], sys.argv[4])
     elif sys.argv[1] == "--select":
         select(sys.argv[2])
+    elif sys.argv[1] == "--scarf-select":
+        scarf_select(sys.argv[2])
     else:
         main(*sys.argv[1:6])

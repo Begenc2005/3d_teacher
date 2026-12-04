@@ -5,6 +5,9 @@ blender -b Art/Variants/<X>/[<yüz>/]<Ad>/<Ad>.blend -P previews.py -- <male|fem
 
 PREVIEWS=choice (yüz seçimi turu): yalnızca <Ad>_views (dinlenme gülümsemesi; önden / yarım profil /
 yandan) ve <Ad>_face (yakın plan önden + yarım profil; seçim görseli bunlardan birleştirilir).
+PREVIEWS=scarf (başörtüsü seçimi turu, kadın): <Ad>_views (önden / yarım profil / yandan / arkadan),
+<Ad>_face (yakın plan önden / yarım profil / arkadan: düğüm ve uçlar), <Ad>_poses (çakışma pozları +
+viseme_aa %100 çene açık); secim_basortusu.jpg bunlardan birleştirilir (compose_previews.py --scarf-select).
 
 Üretilen görseller (PREVIEWS=full; C'de JPEG, A/B'de paletli PNG):
   <Ad>_views.png            önden / yarım profil / yandan; üst satır nötr, alt satır dinlenme gülümsemesi (50 mm)
@@ -90,15 +93,17 @@ REST = dict(S.REST_FACE)
 
 # ---------------------------------------------------------------- tam görünümler (50 mm, göz hizası)
 views = {"front": 0, "threequarter": 35, "side": 90}
+if MODE == "scarf":
+    views["back"] = 180
 target = (0, chest.y, (eye.z + chest.z) / 2 - 0.08)
 for mood, w in (("neutral", {}), ("rest", REST)):
-    if MODE == "choice" and mood == "neutral":
+    if MODE in ("choice", "scarf") and mood == "neutral":
         continue
     set_shapes(w)
     for name, yaw in views.items():
         R.aim_camera(cam, target, yaw, 1.75, height=eye.z, lens=50)
         shot("view_%s_%s" % (mood, name))
-if MODE != "choice":
+if MODE not in ("choice", "scarf"):
     show_lod("LOD1")
     set_shapes(REST)
     R.aim_camera(cam, target, 20, 1.75, height=eye.z, lens=50)
@@ -130,6 +135,29 @@ R.aim_camera(cam, face_t, 0, 0.62, height=eye.z - 0.01, lens=85)
 shot("select_front")
 R.aim_camera(cam, face_t, 35, 0.62, height=eye.z - 0.01, lens=85)
 shot("select_threequarter")
+if MODE == "scarf":
+    # arkadan: düğüm ve uçlar (biraz daha geniş kadraj, ense hizası)
+    nk = bone_world(P + "Neck")
+    R.aim_camera(cam, (0, nk.y, nk.z - 0.02), 180, 0.85, height=eye.z - 0.01, lens=85)
+    shot("select_back")
+    # çene açık (viseme_aa %100): yakın plan önden ve yarım profil
+    bpy.context.scene.render.resolution_x, bpy.context.scene.render.resolution_y = (300, 340)
+    bpy.context.scene.cycles.samples = 24
+    for yaw, nm in ((0, "jaw_aa_front"), (50, "jaw_aa_threequarter")):
+        set_shapes({"viseme_aa": 1.0})
+        R.aim_camera(cam, face_t, yaw, 0.70, height=eye.z - 0.03, lens=85)
+        shot(nm)
+    set_shapes(REST)
+    for pname, rots, yaw, dist in S.SCARF_POSES:
+        reset_pose()
+        for b, ax, d in rots:
+            rotate_world(b, ax, d)
+        bpy.context.view_layer.update()
+        R.aim_camera(cam, (0, head.y + 0.05, head.z - 0.12), yaw, dist, height=head.z + 0.02, lens=50)
+        shot(pname)
+    reset_pose()
+    finish()
+    sys.exit(0)
 if MODE == "choice":
     finish()
     sys.exit(0)

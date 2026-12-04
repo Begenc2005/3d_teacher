@@ -260,6 +260,26 @@ if FACE:
     LOOK = FACE.get("look", {})
 
 
+# ---------------------------------------------------------------- başörtüsü stilleri (Tools/blender/scarves/*.json)
+# TEACHER_SCARF=s1|s2|s3 (build_all.sh --scarf). Her dosya bir stilin tüm parametreleridir (bkz. headscarf.py
+# ve scarves/README.md).
+SCARVES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scarves")
+DEFAULT_SCARF = "s1"
+SCARF_ID = os.environ.get("TEACHER_SCARF", "") or DEFAULT_SCARF
+
+
+def load_scarf(scarf_id):
+    import json
+    with open(os.path.join(SCARVES_DIR, scarf_id + ".json"), encoding="utf-8") as f:
+        cfg = json.load(f)
+    if cfg.get("id") != scarf_id:
+        raise ValueError("başörtüsü dosyasında id uyuşmuyor: %s" % scarf_id)
+    return cfg
+
+
+SCARF = load_scarf(SCARF_ID)
+
+
 def style_targets():
     """Stil hedefleri + yüz dosyasının hedefleri (aynı ad: yüz dosyası kazanır)."""
     t = target_weights(STYLES[STYLE]["targets"])
@@ -275,6 +295,8 @@ def part_of(material_name, object_name):
     m = (material_name or "").lower()
     if object_name == "Headscarf":
         return "scarf"
+    if m == "haircap":
+        return "haircap"
     if object_name == "Earrings":
         return "silver"
     for key, part in (("body", "skin"), ("eyebrow", "eyebrows"), ("eyelash", "eyelashes"),
@@ -290,7 +312,8 @@ ATLAS = {
     "LOD0": {
         "Skin": {"skin": (0, 0, 1, 1)},
         "Cloth": {"suit": (0, 0, 1, 1), "dress": (0, 0, 1, 0.5), "scarf": (0, 0.5, 1, 1)},
-        "Cards": {"hair": (0, 0.25, 1, 1), "eyebrows": (0, 0, 0.5, 0.25), "eyelashes": (0.5, 0, 1, 0.25)},
+        "Cards": {"hair": (0, 0.25, 1, 1), "haircap": (0, 0.25, 1, 1), "eyebrows": (0, 0, 0.5, 0.25),
+                  "eyelashes": (0.5, 0, 1, 0.25)},
         "Misc": {"eyes": (0, 0.5, 0.5, 1), "teeth": (0.5, 0.5, 1, 1), "tongue": (0, 0, 0.5, 0.5),
                  "silver": (0.5, 0, 1, 0.5)},
     },
@@ -298,14 +321,19 @@ ATLAS = {
         "SkinMisc": {"skin": (0, 0, 0.75, 1), "eyes": (0.75, 0.75, 1, 1), "teeth": (0.75, 0.5, 1, 0.75),
                      "tongue": (0.75, 0.25, 1, 0.5), "silver": (0.75, 0, 1, 0.25)},
         "Cloth": {"suit": (0, 0, 1, 1), "dress": (0, 0, 1, 0.5), "scarf": (0, 0.5, 1, 1)},
-        "Cards": {"hair": (0, 0.25, 1, 1), "eyebrows": (0, 0, 0.5, 0.25), "eyelashes": (0.5, 0, 1, 0.25)},
+        "Cards": {"hair": (0, 0.25, 1, 1), "haircap": (0, 0.25, 1, 1), "eyebrows": (0, 0, 0.5, 0.25),
+                  "eyelashes": (0.5, 0, 1, 0.25)},
     },
 }
 # Başörtüsü UV düzeni (parçanın kendi 0..1 alanında; atlasta Cloth'un üst yarısı, 2:1 piksel):
 #   v >= band_v0: yüz kenarı şeridi (u = kenar boyunca, v 1 -> band_v0 kenardan içe ~BAND m)
 #   v <  band_v0: geri kalan kumaş, açı korumalı (conformal) açılım, gerçek ölçek: 1 m = u_per_m / v_per_m
 #   (2:1 alanda kare piksel: 0.85 * 2048 = 1.70 * 1024 = 1741 piksel/m).
-SCARF_UV = {"band_v0": 0.95, "band_m": 0.016, "u_per_m": 0.85, "v_per_m": 1.70}
+# Şerit genişliği stile göre (SCARF["band_m"]); şeridin v payı genişlikle orantılı (1,6 cm -> 0,05).
+SCARF_UV = {"band_v0": round(1.0 - 0.05 * SCARF["band_m"] / 0.016, 4), "band_m": SCARF["band_m"],
+            "u_per_m": 0.85, "v_per_m": 1.70}
+# Saç kabuğu (kadın, açık ön saç): v = saç çizgisinden geriye uzaklık (m) * HAIR_V_PER_M
+HAIR_V_PER_M = 6.0
 # Kartlar (saç/kaş/kirpik) alfa kesimli; diğerleri opak
 ALPHA_CLIP_MATERIALS = {"Cards"}
 
@@ -317,11 +345,18 @@ def material_for(lod, part):
     raise KeyError((lod, part))
 
 
+# Başörtüsü stili açıkça verildiyse (TEACHER_SCARF, build_all.sh --scarf) kadın çıktıları stile göre ayrılır:
+# Art/Variants/C/<yüz>/<stil>/TeacherFemale/, docs/previews/C/basortusu/<stil>/
+SCARF_EXPLICIT = bool(os.environ.get("TEACHER_SCARF"))
+
+
 def variant_dir(who):
-    """Varyant çıktıları: Art/Variants/<A|B>/<Ad>/ ya da yüz varyasyonunda Art/Variants/C/<yüz>/<Ad>/."""
+    """Varyant çıktıları: Art/Variants/<A|B>/<Ad>/ ya da yüz varyasyonunda Art/Variants/C/<yüz>/[<stil>/]<Ad>/."""
     parts = [repo_root(), "Art", "Variants", STYLES[STYLE]["code"]]
     if FACE:
         parts.append(FACE_ID)
+        if SCARF_EXPLICIT and who == "female":
+            parts.append(SCARF_ID)
     return os.path.join(*parts, CHARACTERS[who]["unity_name"])
 
 
@@ -335,7 +370,9 @@ def model_dir(who):
 
 def previews_dir():
     parts = [repo_root(), "docs", "previews", STYLES[STYLE]["code"]]
-    if FACE:
+    if FACE and SCARF_EXPLICIT and FACE["character"] == "female":
+        parts += ["basortusu", SCARF_ID]
+    elif FACE:
         parts.append(FACE_ID)
     return os.path.join(*parts)
 

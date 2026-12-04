@@ -23,7 +23,7 @@ blender -b --command extension install-file -r user_default -e /tmp/mpfb.zip
 
 MakeHuman asset pack'lerini (<https://static.makehumancommunity.org/assets/assetpacks.html>)
 MPFB kullanıcı veri klasörüne açın: `makehuman_system_assets_cc0`, `visemes02`, `faceunits01`,
-`skins01_cc0`, `skins02_cc0`, `suits01_cc0`, `shirts01_cc0`.
+`skins01_cc0`, `skins02_cc0`, `suits01_cc0`, `shirts01_cc0`, `hair01_cc0` (erkek saçı `culturalibre_hair_02`).
 
 ```bash
 D=~/.config/blender/4.2/extensions/.user/user_default/mpfb/data; mkdir -p $D && for z in *.zip; do unzip -qo "$z" -d $D; done
@@ -60,6 +60,14 @@ python3 Tools/blender/compose_previews.py --select docs/previews/C   # secim_erk
 ```
 
 ```bash
+PREVIEWS=scarf Tools/blender/build_all.sh --style mid --face female_3 --scarf s1 --scarf s2 --scarf s3   # başörtüsü stilleri
+```
+
+```bash
+python3 Tools/blender/compose_previews.py --scarf-select docs/previews/C/basortusu   # secim_basortusu.jpg
+```
+
+```bash
 Tools/blender/make_speech_videos.sh --style realistic   # TTS + vizemler + render -> MP4
 ```
 
@@ -79,17 +87,31 @@ Tools/blender/promote_variant.sh A               # seçilen varyantı Assets/Cha
 Tools/blender/promote_variant.sh C male_2 female_1   # C: seçilen erkek ve kadın yüzü
 ```
 
+```bash
+Tools/blender/promote_variant.sh C male_1 female_3 s2   # C + başörtüsü stili (Art/Variants/C/female_3/s2/)
+```
+
 Varyant çıktıları `Art/Variants/<A|B>/<Ad>/` ya da `Art/Variants/C/<yüz>/<Ad>/` (FBX, Textures/, .blend)
 ve `docs/previews/<A|B>/`, `docs/previews/C/<yüz>/` altına gider; Unity ve CI yalnızca `Assets/Characters`
 setini görür. `Art/Variants/C/` git'e girmez (.gitignore): yüz varyasyonları yalnızca
 `Tools/blender/faces/*.json` ve önizlemelerle saklanır, seçilen yüz yeniden üretilip taşınır.
-`PREVIEWS=full|choice|none` önizleme kapsamını seçer (choice: yalnızca görünümler ve seçim yakın planları).
+`PREVIEWS=full|choice|scarf|none` önizleme kapsamını seçer (choice: yalnızca görünümler ve seçim yakın planları;
+scarf: başörtüsü görünümleri, arkadan yakın plan, çene açık ve çakışma pozları).
 
 | Varyant | Ne değişir |
 |---|---|
 | A gerçekçi-yumuşak | MakeHuman yüz hedefleri: yuvarlak yüz, dolgun yanak, yumuşak çene, dolgun dudak, nötrde yukarı bakan ağız köşeleri, yüksek kavisli kaş, biraz büyük göz, ağır olmayan göz kapağı; iris ×1,12 |
 | B yarı stilize | A + göz bölgesi ×1,18 (göz küresi ~%19 büyük), iris ×1,25, küçük ve sade burun, baş gövdeye göre hafif büyük, cilt dokusunda ince ayrıntı %60 yumuşatılmış |
 | C orta | A ile B'nin tek katsayılı karışımı: `TEACHER_STYLE_MIX` (varsayılan 0,5) tüm hedef ağırlıklarını, göz bölgesi ölçeğini (×1,09; göz küresi ~%9–10 büyük), irisi (×1,185) ve cilt yumuşatmasını (%30) A→B arasında doğrusal karıştırır |
+
+### Başörtüsü stilleri (`scarves/*.json`)
+
+Türkmen ýaglyk: başı ve saçı örter, ensede bağlanır; çene ve boyun açık. Üç stil (Ş1 klasik, Ş2 hafif geride,
+Ş3 hacimli şal) aynı üretici (`headscarf.py`) ve aynı dokuyla, yalnızca parametreleri farklı; ayrıntı
+[`scarves/README.md`](scarves/README.md). `--scarf <id>` verilince kadın çıktıları
+`Art/Variants/C/<yüz>/<stil>/` ve `docs/previews/C/basortusu/<stil>/` altına gider; verilmezse varsayılan
+stil (`teacher_spec.DEFAULT_SCARF`) eski yollara üretilir. Ş2'de görünen ön saç, MakeHuman `scalp` bölgesinden
+üretilen ince bir saç kabuğudur (`Hair`, Cards materyali, prosedürel doku); örtülü stillerde kadında saç nesnesi yoktur.
 
 ### Yüz varyasyonları (`faces/*.json`, yalnızca C)
 
@@ -102,7 +124,7 @@ göz altı), iris/kaş/saç rengi, kaş yoğunluğu (`brow_density`). `summary` 
 | Aşama | Betik | Ne yapar |
 |---|---|---|
 | A | `build_a_assemble.py` | MPFB taban mesh (makrolar + varyantın yüz hedefleri), `mixamo_unity` rig, cilt/göz/kaş/kirpik/diş/dil, saç, kıyafet. 15 vizem ve 13 mimik faceunits01 ARKit birimlerinin ayarlı karışımlarıdır (tarifler `teacher_spec.py`); vizemler sol-sağ simetrik, mimikler aynalı çift (Right = Left'in aynası). "Dil yukarı" şekli dil yardımcısı döndürülerek üretilir; alt diş sırası 2 mm aşağı. Diş, dil, kaş, kirpik her şekil için MHCLO formülüyle yeniden oturtulur. |
-| B | `build_b_geometry.py` | Yardımcı geometri ve kıyafet altındaki deri silinir; belden düzlemle kesilir, kesit kapatılır; başörtüsü ve küpeler (`headscarf.py`); baş mesh'i ayrılır (şekiller yalnızca `Head`'de); ağız içi/kaş/kirpik başa katılır; gözler ayrı küre, göz kemiğine %100 bağlı ve kemik başı göz merkezinde; 8 kemik çıkarılır, 5 başörtüsü kemiği eklenir; köşe başına ≤4 ağırlık. |
+| B | `build_b_geometry.py` | Yardımcı geometri ve kıyafet altındaki deri silinir; belden düzlemle kesilir, kesit kapatılır; başörtüsü (stil `scarves/<id>.json`), gerekirse ön saç kabuğu ve küpeler (`headscarf.py`); baş mesh'i ayrılır (şekiller yalnızca `Head`'de); ağız içi/kaş/kirpik başa katılır; gözler ayrı küre, göz kemiğine %100 bağlı ve kemik başı göz merkezinde; 8 kemik çıkarılır, 5 başörtüsü kemiği eklenir; köşe başına ≤4 ağırlık. |
 | C1 | `c1_export_tris.py` | Doku üretimi için üçgen verisi (UV, 3B konum). |
 | C2 | `textures.py` | Atlas dokular (BaseColor, Normal, MetallicSmoothness) ve prosedürel Türkmen motifleri. |
 | C3 | `c3_finalize.py` | Atlas UV + materyaller, LOD1 (şekiller LOD0'dan aktarılır), FBX ve kaynak `.blend`. |
@@ -115,7 +137,8 @@ Yeni Unity dosyalarına `.meta`: `python3 Tools/blender/make_metas.py`.
 ## Çıktılar
 
 - `Assets/Characters/<Ad>/<Ad>_LOD0.fbx`, `<Ad>_LOD1.fbx` — iki dosyada aynı nesne adları:
-  `Armature`, `Head`, `Body`, `Eyes`, `Outfit`, `Hair` (erkek) / `Headscarf` + `Earrings` (kadın).
+  `Armature`, `Head`, `Body`, `Eyes`, `Outfit`, `Hair` (erkek; kadında yalnızca ön saç görünen stilde) /
+  `Headscarf` + `Earrings` (kadın).
 - `Assets/Characters/<Ad>/Textures/<Ad>_<LOD>_<Materyal>_{BaseColor,Normal,MetallicSmoothness}.png`
 - `Art/Characters/<Ad>/<Ad>.blend` — kaynak (iki LOD koleksiyonu, iskelet, şekiller), `<Ad>_report.json`.
 
