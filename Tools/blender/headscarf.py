@@ -828,6 +828,16 @@ def build(skin, rig):
     # arkası derisi, normali kumaşa dönük olsa da görünür: delik kalmasın)
     ctree = _bvh_from_points_meshes([(cap, G.world_coords(cap))])
     sco = G.world_coords(skin)
+    # kumaş kenarına 2,5 cm'den yakın deri her zaman kalır: kenar serbest sarktığında altından görünür
+    from mathutils.kdtree import KDTree
+    cw = G.world_coords(cap)
+    kd = KDTree(NB_RING)
+    for i in range(NB_RING):
+        kd.insert(Vector(cw[i * NSIG]), i)
+    kd.balance()
+    for i in np.nonzero(hid)[0]:
+        if kd.find(Vector(sco[i]))[2] < 0.025:
+            hid[i] = False
     for i in np.nonzero(hid)[0]:
         p = Vector(sco[i])
         dd = p - O
