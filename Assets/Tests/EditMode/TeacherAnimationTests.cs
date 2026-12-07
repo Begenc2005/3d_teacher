@@ -154,6 +154,18 @@ namespace UmmanMekdep.Teacher.Tests
             Assert.IsNotNull(clip);
             var importer = (ModelImporter)AssetImporter.GetAtPath(TeacherAnimationSetup.ClipPath(name));
             Assert.IsTrue(importer.preserveHierarchy, name + ": preserveHierarchy kapalı");
+            EditorCurveBinding[] curves = AnimationUtility.GetCurveBindings(clip);
+            float armRange = 0f;
+            foreach (EditorCurveBinding b in curves.Where(b => b.propertyName.StartsWith("Right Arm") ||
+                                                               b.propertyName.StartsWith("Right Forearm")))
+            {
+                AnimationCurve c = AnimationUtility.GetEditorCurve(clip, b);
+                float lo = c.keys.Min(k => k.value), hi = c.keys.Max(k => k.value);
+                armRange = Mathf.Max(armRange, hi - lo);
+            }
+            Log($"[Klip] {name}: humanMotion={clip.humanMotion} eğri={curves.Length} sağ kol kas aralığı={armRange:0.000} " +
+                $"süre={clip.length:0.00}");
+            Assert.IsTrue(clip.humanMotion, name + ": Humanoid kas eğrisi yok");
             foreach (string model in new[] { TeacherAnimationSetup.MaleModelPath, TeacherAnimationSetup.FemaleModelPath })
             {
                 var go = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(model));
@@ -165,6 +177,9 @@ namespace UmmanMekdep.Teacher.Tests
                     foreach (float t in new[] { 0f, clip.length * 0.5f })
                     {
                         SamplePose(animator, clip, t);
+                        Log($"[Poz] {name} {Path.GetFileNameWithoutExtension(model)} t={t:0.00} " +
+                            $"kalça={animator.GetBoneTransform(HumanBodyBones.Hips).position} " +
+                            $"sağ el={animator.GetBoneTransform(HumanBodyBones.RightHand).position}");
                         Vector3 hips = animator.GetBoneTransform(HumanBodyBones.Hips).position;
                         Vector3 head = animator.GetBoneTransform(HumanBodyBones.Head).position;
                         string at = $"{name} / {Path.GetFileNameWithoutExtension(model)} t={t:0.00}";
@@ -177,6 +192,14 @@ namespace UmmanMekdep.Teacher.Tests
                             Assert.That(h.y, Is.InRange(0.65f, 1.75f), at + ": " + hb + " " + h);
                             Assert.That(Mathf.Abs(h.x), Is.LessThan(0.6f), at + ": " + hb + " " + h);
                         }
+                    }
+                    if (name == TeacherNames.Greet)
+                    {
+                        // el göğüste: klip gerçekten uygulanıyor (bağlama pozunda eller kalça hizasında)
+                        SamplePose(animator, clip, 1.0f);
+                        Vector3 rh = animator.GetBoneTransform(HumanBodyBones.RightHand).position;
+                        Assert.That(rh.y, Is.GreaterThan(1.15f), "greet: sağ el göğse kalkmadı " + rh);
+                        Assert.That(Mathf.Abs(rh.x), Is.LessThan(0.2f), "greet: sağ el göğüs önünde değil " + rh);
                     }
                 }
                 finally
