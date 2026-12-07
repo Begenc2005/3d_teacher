@@ -109,6 +109,17 @@ def slerp_q(a, b, t):
     return qa.slerp(qb, t)[:]
 
 
+def curl_q(idle, k):
+    """Dinlenmeden (birim) idle kıvrımına k oranında; k > 1 aynı eksende açıyı büyütür."""
+    if k <= 1.0:
+        return slerp_q((1, 0, 0, 0), idle, k)
+    qi = Quaternion(idle)
+    if qi.w < 0:
+        qi.negate()
+    axis, ang = qi.to_axis_angle()
+    return Quaternion(axis, ang * k)[:]
+
+
 def blend_pose(qa, qb, t):
     out = qa.copy()
     for i in range(len(ORDER)):
@@ -327,13 +338,14 @@ def solve_arm(q, side, spec):
     set_world(q, W, fa, W[fa] @ Matrix.Rotation(0.5 * tw, 3, 'Y'))
     W, Pz = fk(q)
     set_world(q, W, hand, want)
-    # parmaklar: 0 = dinlenme iskeleti (açık), 1 = idle (gevşek)
+    # parmaklar: 0 = dinlenme iskeleti (açık), 1 = idle (gevşek), >1 = idle kıvrımının katı (yumruk; başparmak
+    # en çok 1,5 kat)
     k = spec["fingers"]
     if k is None:
         return
     for n in FINGERS:
         if n.startswith(P + side):
-            q[IDX[n]] = slerp_q((1, 0, 0, 0), IDLE[IDX[n]], k)
+            q[IDX[n]] = curl_q(IDLE[IDX[n]], min(k, 1.5) if "Thumb" in n else k)
 
 
 def key_value(keys, f, field, default):

@@ -92,8 +92,8 @@ def video(clip, label=True):
         d = ImageDraw.Draw(c)
         boxes(d, w, h)
         b = FR.preview_boxes(w, h)
-        for n, col in (("telefon", (230, 120, 0)), ("tablet", (40, 110, 220))):
-            x0, y0, x1, y1 = b[n]
+        for dev, col in (("telefon", (230, 120, 0)), ("tablet", (40, 110, 220))):
+            x0, y0, x1, y1 = b[dev]
             dashed(d, (w + x0, y0, w + x1, y1), col)
         if label:
             d.rectangle([0, h - 24, 2 * w, h], fill=(30, 30, 30))

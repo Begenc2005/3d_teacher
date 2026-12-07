@@ -283,7 +283,16 @@ namespace UmmanMekdep.Teacher.Tests
                             {
                                 LogDiagnostics(cam, go);
                             }
-                            Texture2D tex = RenderCamera(cam, w, h);
+                            List<GameObject> baked = BakeSkinning(go);
+                            Texture2D tex;
+                            try
+                            {
+                                tex = RenderCamera(cam, w, h);
+                            }
+                            finally
+                            {
+                                UnbakeSkinning(go, baked);
+                            }
                             bool detail = HasDetail(tex);
                             anyDetail |= detail;
                             string name = $"{who}_{clipName}_{device}";
@@ -399,6 +408,52 @@ namespace UmmanMekdep.Teacher.Tests
             clip.SampleAnimation(animator.gameObject, time);
             return Moved() ? "sampleanimation" : "değişmedi";
         }
+
+        /// <summary>
+        /// Düzenleme modunda AnimationMode ile örneklenen pozda bazı SkinnedMeshRenderer'lar eski deriyle çiziliyor
+        /// (CI'da: kollar idle'da, yalnız baş ağı dönük). Çizimden önce her deri CPU'da pişirilir (BakeMesh) ve geçici
+        /// MeshRenderer ile çizilir; asıl renderer'lar kapatılır.
+        /// </summary>
+        private static List<GameObject> BakeSkinning(GameObject model)
+        {
+            var temps = new List<GameObject>();
+            foreach (SkinnedMeshRenderer smr in model.GetComponentsInChildren<SkinnedMeshRenderer>())
+            {
+                if (!smr.enabled)
+                {
+                    continue;
+                }
+                var mesh = new Mesh { name = smr.name + "_baked" };
+                smr.BakeMesh(mesh, true);
+                var t = new GameObject(smr.name + "_baked") { hideFlags = HideFlags.DontSave };
+                t.transform.SetPositionAndRotation(smr.transform.position, smr.transform.rotation);
+                t.AddComponent<MeshFilter>().sharedMesh = mesh;
+                t.AddComponent<MeshRenderer>().sharedMaterials = smr.sharedMaterials;
+                smr.enabled = false;
+                Disabled.Add(smr);
+                temps.Add(t);
+            }
+            return temps;
+        }
+
+        private static void UnbakeSkinning(GameObject model, List<GameObject> temps)
+        {
+            foreach (GameObject t in temps)
+            {
+                Object.DestroyImmediate(t.GetComponent<MeshFilter>().sharedMesh);
+                Object.DestroyImmediate(t);
+            }
+            foreach (SkinnedMeshRenderer smr in Disabled)
+            {
+                if (smr != null)
+                {
+                    smr.enabled = true;
+                }
+            }
+            Disabled.Clear();
+        }
+
+        private static readonly List<SkinnedMeshRenderer> Disabled = new List<SkinnedMeshRenderer>();
 
         private static void StopSampling()
         {

@@ -29,8 +29,8 @@ HEART_R = dict(pos=(0.075, -0.24, 0.17), fwd=(0.75, 0.15, 0.65), palm=(-0.1, 1.0
 HEART_VIA = dict(pos=(-0.08, -0.30, -0.06), fwd=(0.45, -0.45, 0.75), palm=(0.1, 0.9, 0.2), pole=(-0.6, 0.1, -0.5),
                  fingers=0.4, space="chest")
 # Düşünme: sağ el avuç yukarı çeneyi altından tutar (parmaklar gevşek), baş hafif yukarı ve yana
-CHIN_R = dict(pos=(0.0, -0.215, 0.29), fwd=(0.25, 0.25, 0.93), palm=(0.0, 1.0, -0.27), pole=(-0.3, -0.75, -0.6),
-              fingers=0.5, space="chest")   # el çenenin önünde dik, avuç yüze dönük; parmak uçları çenede, ağız açık kalır
+CHIN_R = dict(pos=(0.0, -0.215, 0.31), fwd=(0.2, 0.25, 0.95), palm=(0.0, 1.0, -0.27), pole=(-0.3, -0.75, -0.6),
+              fingers=3.2, space="chest")   # gevşek yumruk çenenin altında (düşünme); parmak yok ağız önünde
 CHIN_VIA = dict(pos=(-0.10, -0.30, 0.02), fwd=(0.2, -0.6, 0.75), palm=(0.2, 0.9, 0.1), pole=(-0.5, 0.1, -0.6),
                 fingers=0.8, space="chest")
 
