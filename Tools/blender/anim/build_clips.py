@@ -498,6 +498,8 @@ def _torso_proxy():
 
 
 T_VERTS, T_POLYS, T_BONES = _torso_proxy()
+# boyun yüzleri: el (ön kol değil) çeneye/yakaya dokunabilir (think: el çenenin altında); el yalnız gövdeden itilir
+T_NECK = np.array([all(T_BONES[i].endswith("Neck") for i in poly) for poly in T_POLYS])
 T_GROUPS = {}
 for _i, _b in enumerate(T_BONES):
     T_GROUPS.setdefault(_b, []).append(_i)
@@ -516,14 +518,14 @@ def torso_bvh(W, Pz):
 def penetration(W, Pz, bvh, side):
     """Avuç merkezinin itilmesi gereken vektör (dünya), en kötü örnek noktaya göre."""
     E, Wr = Pz[P + side + "ForeArm"], Pz[P + side + "Hand"]
-    pts = [(E + (Wr - E) * t, r, t) for t, r in ARM_RADII]
+    pts = [(E + (Wr - E) * t, r, t, False) for t, r in ARM_RADII]
     for h, r in HAND_RADII:
         n = P + side + h
-        pts.append((Pz[n] + W[n].col[1] * 0.01, r, 1.0))
+        pts.append((Pz[n] + W[n].col[1] * 0.01, r, 1.0, True))
     best = Vector((0, 0, 0))
-    for p, r, t in pts:
-        loc, nrm, _, _ = bvh.find_nearest(p, r + 0.06)
-        if loc is None:
+    for p, r, t, is_hand in pts:
+        loc, nrm, idx, _ = bvh.find_nearest(p, r + 0.06)
+        if loc is None or (is_hand and T_NECK[idx]):
             continue
         out = loc - Vector((0.0, 0.0, loc.z))
         if nrm.dot(out) <= 0.0:

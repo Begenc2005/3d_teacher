@@ -149,6 +149,9 @@ namespace UmmanMekdep.Teacher.Editor
             mi.globalScale = 1f;
             mi.useFileScale = true;
             mi.bakeAxisConversion = false;
+            // Yalnız iskelet içeren FBX'te tek kök düğüm ("Armature", -90° X dönüşü) varlık köküne katlanmasın:
+            // katlanırsa Humanoid iskeleti modeldekiyle aynı uzayda olmaz ve poz yatık/100 kat ölçekli çıkar.
+            mi.preserveHierarchy = true;
             mi.importBlendShapes = true; // greet/praise gülümseme eğrileri (Head blendshape'leri)
             mi.importVisibility = false;
             mi.importCameras = false;
@@ -279,6 +282,11 @@ namespace UmmanMekdep.Teacher.Editor
                     continue;
                 }
                 bool changed = EnsureHumanoidMapping(mi, model);
+                if (anim && !mi.preserveHierarchy)
+                {
+                    mi.preserveHierarchy = true; // eski içe aktarma: kök "Armature" katlanmış (poz yatık çıkar)
+                    changed = true;
+                }
                 if (!anim)
                 {
                     changed |= EnsureMaterials(mi, path);
@@ -307,6 +315,11 @@ namespace UmmanMekdep.Teacher.Editor
                 }
 
                 bool changed = EnsureHumanoidMapping(mi, model);
+                if (anim && !mi.preserveHierarchy)
+                {
+                    mi.preserveHierarchy = true; // eski içe aktarma: kök "Armature" katlanmış (poz yatık çıkar)
+                    changed = true;
+                }
                 if (!anim)
                 {
                     changed |= EnsureMaterials(mi, path);

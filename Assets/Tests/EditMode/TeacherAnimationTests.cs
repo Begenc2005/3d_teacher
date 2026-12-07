@@ -78,8 +78,12 @@ namespace UmmanMekdep.Teacher.Tests
             {
                 AnimationClip clip = TeacherAnimationSetup.LoadClip(name);
                 Assert.IsNotNull(clip, name);
-                var shapes = AnimationUtility.GetCurveBindings(clip)
-                    .Where(b => b.propertyName.StartsWith("blendShape.")).Select(b => b.propertyName).ToList();
+                var bindings = AnimationUtility.GetCurveBindings(clip)
+                    .Where(b => b.propertyName.StartsWith("blendShape.")).ToList();
+                // Modeldeki yüz ağı kök düzeyinde "Head": eğri yolu aynı olmalı ki blendshape'e bağlansın.
+                Assert.IsTrue(bindings.All(b => b.path == "Head" && b.type == typeof(SkinnedMeshRenderer)),
+                    name + ": gülümseme eğrisi yolu 'Head' değil: " + string.Join(", ", bindings.Select(b => b.path)));
+                var shapes = bindings.Select(b => b.propertyName).ToList();
                 bool smile = name == TeacherNames.Greet || name == TeacherNames.Praise;
                 if (smile)
                 {
@@ -137,6 +141,49 @@ namespace UmmanMekdep.Teacher.Tests
             Assert.IsNotNull(teacher.GetComponent<FaceMoodController>());
             Camera cam = Object.FindFirstObjectByType<Camera>();
             Assert.IsNotNull(cam.GetComponent<TeacherFraming>(), "Kamerada TeacherFraming yok");
+        }
+
+        /// <summary>
+        /// Her klip iki öğretmeni de dik tutar: kalça ≈1 m, baş kalçanın üstünde, eller göğüs önünde makul bir
+        /// bölgede. (Yalnız iskelet içeren FBX'te kök "Armature" katlanırsa Humanoid poz yatık/100 kat çıkar.)
+        /// </summary>
+        [TestCaseSource(nameof(Clips))]
+        public void Clip_PosesBothTeachersUpright(string name)
+        {
+            AnimationClip clip = TeacherAnimationSetup.LoadClip(name);
+            Assert.IsNotNull(clip);
+            var importer = (ModelImporter)AssetImporter.GetAtPath(TeacherAnimationSetup.ClipPath(name));
+            Assert.IsTrue(importer.preserveHierarchy, name + ": preserveHierarchy kapalı");
+            foreach (string model in new[] { TeacherAnimationSetup.MaleModelPath, TeacherAnimationSetup.FemaleModelPath })
+            {
+                var go = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(model));
+                try
+                {
+                    var animator = go.GetComponent<Animator>();
+                    Assert.IsNotNull(animator);
+                    Assert.IsTrue(animator.isHuman, model + ": Humanoid değil");
+                    foreach (float t in new[] { 0f, clip.length * 0.5f })
+                    {
+                        SamplePose(animator, clip, t);
+                        Vector3 hips = animator.GetBoneTransform(HumanBodyBones.Hips).position;
+                        Vector3 head = animator.GetBoneTransform(HumanBodyBones.Head).position;
+                        string at = $"{name} / {Path.GetFileNameWithoutExtension(model)} t={t:0.00}";
+                        Assert.That(hips.y, Is.InRange(0.85f, 1.25f), at + ": kalça yüksekliği " + hips);
+                        Assert.That(Mathf.Abs(hips.x) + Mathf.Abs(hips.z), Is.LessThan(0.15f), at + ": kalça kaymış " + hips);
+                        Assert.That(head.y - hips.y, Is.InRange(0.45f, 0.75f), at + ": baş kalçanın üstünde değil");
+                        foreach (HumanBodyBones hb in new[] { HumanBodyBones.LeftHand, HumanBodyBones.RightHand })
+                        {
+                            Vector3 h = animator.GetBoneTransform(hb).position;
+                            Assert.That(h.y, Is.InRange(0.65f, 1.75f), at + ": " + hb + " " + h);
+                            Assert.That(Mathf.Abs(h.x), Is.LessThan(0.6f), at + ": " + hb + " " + h);
+                        }
+                    }
+                }
+                finally
+                {
+                    Object.DestroyImmediate(go);
+                }
+            }
         }
 
         /// <summary>Kadraj hesabı framing.py ile aynı (telefon: genişlik bağlayıcı).</summary>

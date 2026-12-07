@@ -100,7 +100,7 @@ def meta_text(guid, hd):
          "    importPhysicalCameras: 0", "    importVisibility: 0", "    importBlendShapes: 1",
          "    importCameras: 0", "    importLights: 0", "    nodeNameCollisionStrategy: 0",
          "    fileIdsGeneration: 1", "    swapUVChannels: 0", "    generateSecondaryUV: 0", "    useFileUnits: 1",
-         "    keepQuads: 0", "    weldVertices: 1", "    bakeAxisConversion: 0", "    preserveHierarchy: 0",
+         "    keepQuads: 0", "    weldVertices: 1", "    bakeAxisConversion: 0", "    preserveHierarchy: 1",
          "    skinWeightsMode: 0", "    maxBonesPerVertex: 4", "    minBoneWeight: 0.001", "    optimizeBones: 1",
          "    meshOptimizationFlags: -1", "    indexFormat: 1", "    useFileScale: 1",
          "    strictVertexDataChecks: 0",
