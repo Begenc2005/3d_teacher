@@ -19,7 +19,9 @@ def main(log, out):
             m = PAT.search(line)
             if m:
                 path, i, n, data = m.group(1), int(m.group(2)), int(m.group(3)), m.group(4)
-                parts.setdefault(path, [n, {}])[1][i] = data
+                got = parts.setdefault(path, [n, {}])[1]
+                if len(data) > len(got.get(i, "")):   # satır iki kez yazılır (konsol + XML); kesik kopya kazanmasın
+                    got[i] = data
     for path, (n, chunks) in sorted(parts.items()):
         if len(chunks) != n:
             print("EKSİK %s: %d/%d parça" % (path, len(chunks), n))
@@ -29,8 +31,13 @@ def main(log, out):
             continue
         dst = os.path.join(out, path)
         os.makedirs(os.path.dirname(dst), exist_ok=True)
+        try:
+            data = base64.b64decode("".join(chunks[k] for k in range(1, n + 1)))
+        except ValueError as e:
+            print("BOZUK %s: %s" % (path, e))
+            continue
         with open(dst, "wb") as f:
-            f.write(base64.b64decode("".join(chunks[k] for k in range(1, n + 1))))
+            f.write(data)
         print("%s (%d bayt)" % (dst, os.path.getsize(dst)))
 
 

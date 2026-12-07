@@ -63,7 +63,8 @@ Koddaki adların tek kaynağı: [`TeacherNames.cs`](Assets/Scripts/Teacher/Teach
 | `Assets/Animations/Teacher/*.fbx.meta` | Açık Mixamo → Humanoid eşlemesi ve iskelet: ilk içe aktarmada da doğru avatar (eski "LeftUpperLeg not found" hatası yok). `preserveHierarchy` açık: yalnız iskelet içeren FBX'te kök `Armature` katlanmaz (katlanırsa poz yatık ve 100 kat ölçekli çıkar) |
 | `Assets/Animations/Teacher/Teacher.controller`, `TeacherUpperBody.mask` | GestureController yapısı: taban katman `idle_breathe`, `Gestures` katmanı (üst gövde maskesi) 11 jest + boş `None` |
 | `Tools/blender/anim/` | Rocketbox (MIT) retarget + elle IK klipleri, kadraj/çakışma denetimi, FBX dışa aktarma, önizleme ([README](Tools/blender/README.md#jest-klipleri-faz-2)) |
-| `docs/previews/faz2/` | Kontak sayfası (iki öğretmen, telefon/tablet pencereleri), klip başına MP4, birleşik video |
+| `docs/previews/faz2/` | Blender önizlemesi: kontak sayfası (iki öğretmen, telefon/tablet pencereleri), klip başına MP4, birleşik video |
+| `docs/previews/faz2/unity_kontak.jpg`, `unity/` | CI'daki Unity'den (URP, TeacherDemo sahnesi, TeacherFraming) iki öğretmen × 4 poz × telefon/tablet |
 
 - `idle_breathe`, `talk_1..3`, `listen` (Rocketbox hareket yakalama) ve `greet` (sağ el göğse + baş eğme),
   `point_board` (gövde izleyiciye göre sola döner, açık avuç tahtayı gösterir; parmakla işaret yok), `explain`
