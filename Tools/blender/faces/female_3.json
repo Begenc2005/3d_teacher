@@ -2,7 +2,7 @@
   "id": "female_3",
   "label": "Kadın 3",
   "character": "female",
-  "summary": "Avrupa/İran yönü daha belirgin: uzun oval yüz, iri badem göz, hafif kemerli ince burun, belirgin yay dudak, yüksek kavisli kaş.",
+  "summary": "Avrupa/İran yönü daha belirgin: uzun oval yüz, iri badem göz, hafif kemerli ince burun, belirgin yay dudak, yumuşak, hafif kavisli kaş.",
   "macro": {
     "age": 0.56,
     "weight": 0.47,
@@ -20,7 +20,7 @@
     "l-cheek-bones-decr": 0.0,
     "r-cheek-bones-decr": 0.0,
     "chin-bones-decr": 0.15,
-    "eyebrows-trans-up": 0.3,
+    "eyebrows-trans-up": 0.0,
     "mouth-angles-up": 0.75,
     "head-oval": 0.45,
     "head-round": 0.0,
@@ -43,7 +43,9 @@
     "mouth-cupidsbow-incr": 0.4,
     "mouth-upperlip-volume-incr": 0.25,
     "mouth-lowerlip-volume-incr": 0.35,
-    "eyebrows-angle-up": 0.4
+    "eyebrows-angle-up": 0.12,
+    "eyebrows-trans-down": 0.12,
+    "eyebrows-angle-down": 0.0
   },
   "skin": {
     "source": "onlytheghosts_young_eurasian_female.mhmat"
@@ -56,7 +58,7 @@
     "blush": 0.15,
     "age_lines": 0.35,
     "iris_color": "#5a3720",
-    "brow_color": "#1a120e",
-    "brow_density": 2.4
+    "brow_color": "#2e2017",
+    "brow_density": 1.7
   }
 }

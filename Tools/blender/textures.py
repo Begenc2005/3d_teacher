@@ -324,6 +324,23 @@ def suit_part(src_dir, size):
     hgt = np.where(tie_m, 0.5 * np.sin(xx * 1.6) * np.sin(yy * 1.6), 0.0)
     tn = normal_from_height(hgt, 0.15)
     nrm = np.where(tie_m[..., None], tn, nrm)
+    # Ceket kumaşı: düz lacivert yün (ince çizgiler arka orta dikişte kırık çizgi gibi görünüyordu) ve UV adası
+    # kenarı taşma payı: kaynakta ada kenarında açık mavi fon + eğik normal şeridi vardı; Unity'de küçük mip
+    # seviyelerinde dikişte ince koyu çizgi olarak görünüyordu. Adalar 12 px dışa lacivertle genişletilir.
+    navy = np.array([0.102, 0.129, 0.208], np.float32)
+    core = np.all(np.abs(col[..., :3] - navy) < 0.03, -1)
+
+    def morph(m, filt, n):
+        return np.asarray(Image.fromarray((m * 255).astype(np.uint8)).filter(filt(n))) > 0
+
+    island = morph(morph(core, ImageFilter.MaxFilter, 5), ImageFilter.MinFilter, 5)
+    keep = tie_m | shirt_m | (col[..., :3].max(-1) < 0.09)          # kravat, gömlek, düğmeler
+    pad = morph(island, ImageFilter.MaxFilter, 25) & ~keep
+    wool = pad | (island & ~keep)
+    weave = fbm(h, w, 2, 2, 23) - 0.5
+    col[..., :3] = np.where(wool[..., None], np.clip(navy * (1.0 + 0.06 * weave[..., None]), 0, 1), col[..., :3])
+    nrm = np.where(wool[..., None], normal_from_height(weave, 0.12), nrm)
+    ms[..., 3] = np.where(wool, 0.16, ms[..., 3])
     col[..., 3] = 1.0
     return Part(col, nrm, ms)
 
