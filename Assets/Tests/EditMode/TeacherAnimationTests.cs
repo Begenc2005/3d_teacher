@@ -1,0 +1,298 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using NUnit.Framework;
+using UmmanMekdep.Teacher.Editor;
+using UnityEditor;
+using UnityEditor.Animations;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Animations;
+using UnityEngine.Playables;
+using UnityEngine.SceneManagement;
+
+namespace UmmanMekdep.Teacher.Tests
+{
+    /// <summary>
+    /// Jest klipleri (kılavuz bölüm 6), Animator Controller (GestureController yapısı) ve TeacherDemo sahnesi.
+    /// Son test demo sahnesinden URP ekran görüntüleri alır: artifacts/renders/*.png (CI artefaktı), kurulumun
+    /// ürettiği dosyaları da artifacts/generated altına kopyalar.
+    /// </summary>
+    public class TeacherAnimationTests
+    {
+        /// <summary>Kılavuz bölüm 6'daki süreler (sn): en az, en çok.</summary>
+        private static readonly Dictionary<string, (float min, float max)> Durations = new Dictionary<string, (float, float)>
+        {
+            { TeacherNames.IdleBreathe, (4f, 5f) },
+            { TeacherNames.Talk1, (3f, 4f) },
+            { TeacherNames.Talk2, (3f, 4f) },
+            { TeacherNames.Talk3, (3f, 4f) },
+            { TeacherNames.Listen, (2.9f, 3.1f) },
+            { TeacherNames.Greet, (1.9f, 2.1f) },
+            { TeacherNames.PointBoard, (2f, 3f) },
+            { TeacherNames.Explain, (2f, 3f) },
+            { TeacherNames.Think, (1.9f, 2.1f) },
+            { TeacherNames.Nod, (0.9f, 1.1f) },
+            { TeacherNames.Praise, (1.9f, 2.1f) },
+            { TeacherNames.Encourage, (1.9f, 2.1f) },
+        };
+
+        [OneTimeSetUp]
+        public void Setup()
+        {
+            TeacherModelPostprocessor.VerifyAll();
+            TeacherAnimationSetup.EnsureAll();
+        }
+
+        public static IEnumerable<string> Clips() => TeacherNames.AllClips;
+
+        [TestCaseSource(nameof(Clips))]
+        public void Clip_IsHumanoid_NamedAndTimed(string name)
+        {
+            string path = TeacherAnimationSetup.ClipPath(name);
+            var importer = AssetImporter.GetAtPath(path) as ModelImporter;
+            Assert.IsNotNull(importer, "Klip yok: " + path + " (Git LFS çekildi mi?)");
+            Assert.AreEqual(ModelImporterAnimationType.Human, importer.animationType, name + ": Humanoid değil");
+            Assert.IsTrue(TeacherModelPostprocessor.HasExplicitMapping(importer.humanDescription),
+                name + ": .meta açık Humanoid eşlemesini taşımıyor (ilk içe aktarmada otomatik eşleme hatası)");
+
+            AnimationClip clip = TeacherAnimationSetup.LoadClip(name);
+            Assert.IsNotNull(clip, name + ": FBX içinde klip yok");
+            Assert.AreEqual(name, clip.name);
+            Assert.IsTrue(clip.humanMotion, name + ": Humanoid kas eğrileri yok");
+            Assert.AreEqual(30f, clip.frameRate, 0.01f, name + ": 30 fps değil");
+            (float min, float max) = Durations[name];
+            Assert.That(clip.length, Is.InRange(min - 0.05f, max + 0.05f), name + ": süre kılavuz dışında");
+            Assert.AreEqual(TeacherNames.IsLoopingClip(name), clip.isLooping, name + ": döngü ayarı");
+
+            var avatar = AssetDatabase.LoadAllAssetsAtPath(path).OfType<Avatar>().FirstOrDefault();
+            Assert.IsNotNull(avatar, name + ": avatar yok");
+            Assert.IsTrue(avatar.isValid && avatar.isHuman, name + ": avatar geçersiz");
+        }
+
+        [Test]
+        public void SmileCurves_OnlyInGreetAndPraise()
+        {
+            foreach (string name in TeacherNames.AllClips)
+            {
+                AnimationClip clip = TeacherAnimationSetup.LoadClip(name);
+                Assert.IsNotNull(clip, name);
+                var shapes = AnimationUtility.GetCurveBindings(clip)
+                    .Where(b => b.propertyName.StartsWith("blendShape.")).Select(b => b.propertyName).ToList();
+                bool smile = name == TeacherNames.Greet || name == TeacherNames.Praise;
+                if (smile)
+                {
+                    CollectionAssert.Contains(shapes, "blendShape." + TeacherNames.MouthSmileLeft, name);
+                    CollectionAssert.Contains(shapes, "blendShape." + TeacherNames.MouthSmileRight, name);
+                }
+                // Kılavuz: ağız, gözler ve göz kırpma klipte yok (yalnız greet/praise gülümsemesi).
+                Assert.IsTrue(shapes.All(s => s.Contains("mouthSmile")), name + ": izin verilmeyen blendshape eğrisi: "
+                                                                          + string.Join(", ", shapes));
+                Assert.IsTrue(smile || shapes.Count == 0, name + ": gülümseme yalnız greet/praise'te olmalı");
+            }
+        }
+
+        [Test]
+        public void Controller_MatchesGestureController()
+        {
+            var ac = AssetDatabase.LoadAssetAtPath<AnimatorController>(TeacherAnimationSetup.ControllerPath);
+            Assert.IsNotNull(ac, "Controller yok: " + TeacherAnimationSetup.ControllerPath);
+            Assert.AreEqual(2, ac.layers.Length);
+            Assert.AreEqual(TeacherNames.BaseLayer, ac.layers[0].name);
+            Assert.AreEqual(TeacherNames.GestureLayer, ac.layers[1].name);
+
+            AnimatorStateMachine baseSm = ac.layers[0].stateMachine;
+            Assert.AreEqual(TeacherNames.IdleBreathe, baseSm.defaultState.name);
+            Assert.AreEqual(TeacherAnimationSetup.LoadClip(TeacherNames.IdleBreathe), baseSm.defaultState.motion);
+
+            AnimatorControllerLayer g = ac.layers[1];
+            Assert.AreEqual(AnimatorLayerBlendingMode.Override, g.blendingMode);
+            Assert.IsNotNull(g.avatarMask, "Jest katmanında üst gövde maskesi yok");
+            Assert.IsFalse(g.avatarMask.GetHumanoidBodyPartActive(AvatarMaskBodyPart.LeftLeg));
+            Assert.IsTrue(g.avatarMask.GetHumanoidBodyPartActive(AvatarMaskBodyPart.RightArm));
+            var states = g.stateMachine.states.Select(s => s.state).ToDictionary(s => s.name);
+            foreach (string clip in TeacherNames.AllClips.Where(c => c != TeacherNames.IdleBreathe))
+            {
+                Assert.IsTrue(states.ContainsKey(clip), "Jest katmanında durum yok: " + clip);
+                Assert.AreEqual(TeacherAnimationSetup.LoadClip(clip), states[clip].motion, clip);
+            }
+        }
+
+        [Test]
+        public void DemoScene_HasAnimatedTeacher()
+        {
+            Scene scene = EditorSceneManager.OpenScene(ProjectSetup.DemoScenePath, OpenSceneMode.Single);
+            GameObject teacher = scene.GetRootGameObjects().FirstOrDefault(g => g.name == "Teacher");
+            Assert.IsNotNull(teacher);
+            Animator animator = teacher.GetComponentInChildren<Animator>();
+            Assert.IsNotNull(animator, "Sahnede öğretmen modeli yok");
+            Assert.IsNotNull(animator.avatar);
+            Assert.IsTrue(animator.avatar.isHuman);
+            Assert.AreEqual(TeacherAnimationSetup.ControllerPath,
+                AssetDatabase.GetAssetPath(animator.runtimeAnimatorController));
+            Assert.IsNotNull(teacher.GetComponent<GestureController>());
+            Assert.IsNotNull(teacher.GetComponent<TeacherPacketPlayer>());
+            Assert.IsNotNull(teacher.GetComponent<TeacherDemo>());
+            Assert.IsNotNull(teacher.GetComponent<FaceMoodController>());
+            Camera cam = Object.FindFirstObjectByType<Camera>();
+            Assert.IsNotNull(cam.GetComponent<TeacherFraming>(), "Kamerada TeacherFraming yok");
+        }
+
+        /// <summary>Kadraj hesabı framing.py ile aynı (telefon: genişlik bağlayıcı).</summary>
+        [Test]
+        public void Framing_MatchesBlenderDefinition()
+        {
+            TeacherFraming.Region(1f / 1.85f, TeacherFraming.DefaultTop, TeacherFraming.DefaultBottom,
+                TeacherFraming.DefaultHalfWidth, out float z0, out float z1, out float hw);
+            Assert.AreEqual(0.841f, z0, 0.002f);
+            Assert.AreEqual(1.84f, z1, 1e-4f);
+            Assert.AreEqual(0.27f, hw, 1e-4f);
+            TeacherFraming.Solve(3f / 4f, 1.55f, 27f, 1.84f, 0.98f, 0.27f, out Vector3 pos, out Vector3 target);
+            Assert.AreEqual(1.791f, pos.z, 0.002f);
+            Assert.AreEqual(1.41f, target.y, 0.002f);
+        }
+
+        // ------------------------------------------------------------------ CI ekran görüntüsü
+
+        private static readonly (string clip, float time)[] Poses =
+        {
+            (TeacherNames.IdleBreathe, 0f),
+            (TeacherNames.Greet, 1.0f),
+            (TeacherNames.PointBoard, 1.1f),
+            (TeacherNames.Explain, 1.3f),
+        };
+
+        private static string OutDir(string sub)
+        {
+            string dir = Path.Combine(Directory.GetCurrentDirectory(), "artifacts", sub);
+            Directory.CreateDirectory(dir);
+            return dir;
+        }
+
+        [Test]
+        public void Render_DemoScreenshots()
+        {
+            CopyGeneratedAssets();
+
+            bool async = ShaderUtil.allowAsyncCompilation;
+            ShaderUtil.allowAsyncCompilation = false; // yer tutucu (camgöbeği) gölgelendirici olmasın
+            try
+            {
+                Scene scene = EditorSceneManager.OpenScene(ProjectSetup.DemoScenePath, OpenSceneMode.Single);
+                Camera cam = Object.FindFirstObjectByType<Camera>();
+                Assert.IsNotNull(cam);
+                var framing = cam.GetComponent<TeacherFraming>();
+                int written = 0;
+                bool anyDetail = false;
+                foreach (string model in new[] { TeacherAnimationSetup.MaleModelPath, TeacherAnimationSetup.FemaleModelPath })
+                {
+                    GameObject go = TeacherAnimationSetup.SwapDemoModel(scene, model);
+                    var animator = go.GetComponent<Animator>();
+                    string who = Path.GetFileNameWithoutExtension(model).Replace("_LOD0", "");
+                    foreach ((string clipName, float t) in Poses)
+                    {
+                        SamplePose(animator, TeacherAnimationSetup.LoadClip(clipName), t);
+                        foreach ((string device, int w, int h) in new[] { ("telefon", 370, 684), ("tablet", 600, 800) })
+                        {
+                            if (framing != null)
+                            {
+                                framing.ApplyForAspect((float)w / h);
+                            }
+                            Texture2D tex = RenderCamera(cam, w, h);
+                            anyDetail |= HasDetail(tex);
+                            File.WriteAllBytes(Path.Combine(OutDir("renders"), $"{who}_{clipName}_{device}.png"),
+                                tex.EncodeToPNG());
+                            Object.DestroyImmediate(tex);
+                            written++;
+                        }
+                    }
+                }
+                Assert.Greater(written, 0);
+                if (!anyDetail)
+                {
+                    Assert.Inconclusive("Görüntüler tek renk: bu makinede GPU çizimi yok olabilir.");
+                }
+            }
+            finally
+            {
+                ShaderUtil.allowAsyncCompilation = async;
+                EditorSceneManager.OpenScene(ProjectSetup.DemoScenePath, OpenSceneMode.Single); // kaydetmeden geri al
+            }
+        }
+
+        /// <summary>Humanoid klibi düzenleme modunda bir zamanda örnekler (Playables).</summary>
+        private static void SamplePose(Animator animator, AnimationClip clip, float time)
+        {
+            PlayableGraph graph = PlayableGraph.Create("TeacherPose");
+            try
+            {
+                var output = AnimationPlayableOutput.Create(graph, "pose", animator);
+                var playable = AnimationClipPlayable.Create(graph, clip);
+                playable.SetApplyFootIK(false);
+                playable.SetTime(time);
+                playable.SetTime(time);
+                output.SetSourcePlayable(playable);
+                graph.Evaluate();
+            }
+            finally
+            {
+                graph.Destroy();
+            }
+        }
+
+        private static Texture2D RenderCamera(Camera cam, int w, int h)
+        {
+            var rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
+            RenderTexture prevTarget = cam.targetTexture;
+            RenderTexture prevActive = RenderTexture.active;
+            try
+            {
+                cam.targetTexture = rt;
+                cam.aspect = (float)w / h;
+                cam.Render();
+                cam.Render(); // ilk karede gölge/ışık önbellekleri boş olabilir
+                RenderTexture.active = rt;
+                var tex = new Texture2D(w, h, TextureFormat.RGB24, false);
+                tex.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+                tex.Apply();
+                return tex;
+            }
+            finally
+            {
+                cam.targetTexture = prevTarget;
+                cam.ResetAspect();
+                RenderTexture.active = prevActive;
+                Object.DestroyImmediate(rt);
+            }
+        }
+
+        private static bool HasDetail(Texture2D tex)
+        {
+            Color32[] px = tex.GetPixels32();
+            Color32 first = px[0];
+            int differ = px.Count(p => System.Math.Abs(p.r - first.r) + System.Math.Abs(p.g - first.g) +
+                                       System.Math.Abs(p.b - first.b) > 30);
+            return differ > px.Length / 20;
+        }
+
+        /// <summary>Kurulumun ürettiği controller/maske/sahne: CI'da artefakt olarak indirilip depoya eklenir.</summary>
+        private static void CopyGeneratedAssets()
+        {
+            string root = Directory.GetCurrentDirectory();
+            foreach (string asset in TeacherAnimationSetup.GeneratedAssets())
+            {
+                foreach (string f in new[] { asset, asset + ".meta" })
+                {
+                    string src = Path.Combine(root, f);
+                    if (!File.Exists(src))
+                    {
+                        continue;
+                    }
+                    string dst = Path.Combine(OutDir("generated"), f);
+                    Directory.CreateDirectory(Path.GetDirectoryName(dst));
+                    File.Copy(src, dst, true);
+                }
+            }
+        }
+    }
+}

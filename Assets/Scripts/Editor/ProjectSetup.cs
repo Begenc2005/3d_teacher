@@ -32,6 +32,7 @@ namespace UmmanMekdep.Teacher.Editor
             EnsureUrp();
             ConfigurePlayer();
             EnsureDemoScene();
+            TeacherAnimationSetup.EnsureAll();
             AssetDatabase.SaveAssets();
             Debug.Log("[ProjectSetup] Kurulum tamam. Assets/Settings, Assets/Scenes ve ProjectSettings değişikliklerini commit edin.");
         }
