@@ -3,7 +3,8 @@ deriden/kıyafetten içeri giren köşelerini ve kumaşın dışına çıkan der
 
 blender -b Art/Variants/C/<yüz>/TeacherFemale/TeacherFemale.blend -P check_scarf.py -- [--strict]
 
-Ölçüt: kumaş köşesi, en yakın deri/kıyafet yüzeyinin 1 mm'den fazla içindeyse "giriyor";
+Ölçüt: kumaş köşesi, en yakın deri/kıyafet yüzeyinin 1 mm'den fazla içindeyse ve baş ekseninden dışa doğru
+3 cm içinde aynı nesnenin dışa bakan yüzeyi varsa "giriyor";
 deri/kıyafet köşesinden kendi normalinin tersine 2 cm içinde kumaş varsa ve baş ekseninden köşeye giden ışın
 kumaşı kesiyorsa (köşe kumaşın dışında) "çıkıyor".
 --strict: herhangi bir pozda sayı > 0 ise çıkış kodu 1.
@@ -84,6 +85,17 @@ def check(scarf, others, head_bone):
             if radial.length > 1e-6 and nor.dot(radial.normalized()) < 0.2:
                 continue
             h = (p - loc).dot(nor)
+            # radyal doğrulama: köşenin gerçekten bir yüzeyin altında olması için baş ekseninden dışa doğru
+            # 3 cm içinde aynı nesnenin dışa bakan bir yüzeyi olmalı (kumaş altında silinmiş derinin kenarındaki
+            # arka yüzler, ör. kulak kalıntısı, yoksa yanlış alarm verir; yalnızca baş için)
+            # açık yüzeyler (saç kartları, silinmiş deri kenarı): en yakın nokta yüzün kenarındaysa (uzaklık
+            # normal yöndeki derinlikten çok büyük) köşe o yüzün altında değildir
+            if h < -TOL and dist > 1.5 * abs(h) + 0.001:
+                continue
+            if h < -TOL and radial.length > 1e-6 and o.name.startswith("Head"):
+                l2, n2, i2, d2 = ot.ray_cast(p, radial.normalized(), 0.03)
+                if l2 is None or n2.dot(radial.normalized()) <= 0.0:
+                    continue
             if h < -TOL:
                 inside += 1
                 worst = max(worst, -h)

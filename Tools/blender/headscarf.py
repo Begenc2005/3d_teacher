@@ -331,13 +331,7 @@ def _build_cap(skin, rig, outfit, extra_hull, extra_body):
     def push():
         for i in range(NB_RING):
             for j in range(NSIG):
-                p = Vector(grid[i, j])
-                loc, nor, idx, dist = body.find_nearest(p, need + 0.03)
-                if loc is None:
-                    continue
-                h = (p - loc).dot(nor)
-                if h < need:
-                    grid[i, j] = np.array(p + nor * (need - h))
+                grid[i, j] = np.array(_clear_point(Vector(grid[i, j]), body, O, need))
     for it in range(4):
         push()
         if it < 3:
@@ -593,6 +587,84 @@ def add_scarf_bones(rig, head_obj):
         mk("Scarf_Tail%s2" % side, b, c, "Scarf_Tail%s1" % side)
 
 
+def _bulge_over_protrusions(cap, skin, O, need=THICK + 0.0015, R=0.015, iters=6):
+    """Kumaş ızgarası seyrek (kenar halkası ~1 cm): kulak kepçesi gibi sivri çıkıntılar köşeler arasından kumaş
+    yüzeyine taşabilir (Ş2'de kulak memesinin üstü kumaş kenarına değiyordu). Kumaşın altında kalan her deri
+    köşesi (tüm yüz şekillerinde) için baş merkezinden köşeye giden ışın kumaşı köşenin need ötesinden önce
+    kesiyorsa, çevredeki kumaş köşeleri radyal olarak yumuşak bir düşüşle (R) dışa itilir."""
+    from mathutils.kdtree import KDTree
+    kb = skin.data.shape_keys.key_blocks
+    mw = np.array(skin.matrix_world)
+    pts = np.concatenate([G.coords(skin, k.name) @ mw[:3, :3].T + mw[:3, 3] for k in kb])
+    pts = pts[pts[:, 2] > O.z - 0.09]
+    cmw, cinv = cap.matrix_world, cap.matrix_world.inverted()
+    total = 0
+    for _ in range(iters):
+        cw = G.world_coords(cap)
+        tree = _bvh_from_points_meshes([(cap, cw)])
+        push = np.zeros(len(cw))
+        kd = KDTree(len(cw))
+        for i, c in enumerate(cw):
+            kd.insert(Vector(c), i)
+        kd.balance()
+        hits = 0
+        for p in pts:
+            pv = Vector(p)
+            dvec = pv - O
+            L = dvec.length
+            if tree.find_nearest(pv, need + 0.01)[0] is None:
+                continue
+            loc, nor, idx, dist = tree.ray_cast(O, dvec / L, L + need)
+            if loc is None:
+                continue
+            delta = L + need - dist
+            if delta <= 0:
+                continue
+            hits += 1
+            near = kd.find_range(loc, R)
+            fs = [(1.0 - (dd / R) ** 2) ** 2 for (_, _, dd) in near]
+            fmax = max(fs, default=1.0)
+            for (co, i, dd), f in zip(near, fs):          # en yakın köşe tam delta: yüz ortası da kalkar
+                push[i] = max(push[i], delta * f / max(fmax, 0.3))
+        if not hits:
+            break
+        for i in np.nonzero(push > 1e-6)[0]:
+            v = cap.data.vertices[int(i)]
+            pw = cmw @ v.co
+            v.co = cinv @ (pw + (pw - O).normalized() * float(push[i]))
+        total += hits
+    print("başörtüsü: çıkıntı üstünde dışa itilen kumaş (deri köşesi sayısı, toplam):", total)
+
+
+def _radial(p, O):
+    """Baş merkezinden (boyun/omuz hizasında yatay) dışa doğru birim yön."""
+    r = p - O
+    if p.z < O.z - 0.06:
+        r.z = 0.0
+    return r.normalized() if r.length > 1e-6 else Vector((0, 0, 1))
+
+
+def _clear_point(p, tree, O, need):
+    """p'yi deri/kıyafet yüzeyinin en az need dışına taşır. İki ölçüt:
+    1) en yakın yüzün normali yönünde (alında ışın teğete yakın olduğunda gerekli); yalnızca normali dışa bakan
+       yüzler: kulak gibi ince kabuklarda en yakın yüz başa bakan arka yüz olabilir, ona göre itmek noktayı
+       kulağın İÇİNE çekerdi (Ş2'de kulak memesinin üstü kumaştan taşıyordu);
+    2) radyal: aynı radyal doğrultudaki en dış yüzeyin (kulak kepçesi dahil) en az need dışında."""
+    rad = _radial(p, O)
+    loc, nor, idx, dist = tree.find_nearest(p, need + 0.03)
+    if loc is not None and nor.dot(rad) >= 0.2:
+        h = (p - loc).dot(nor)
+        if h < need:
+            p = p + nor * (need - h)
+    far = 0.03
+    loc, nor, idx, dist = tree.ray_cast(p + rad * far, -rad, far + need)
+    if loc is not None and nor.dot(rad) > 0.0:
+        h = dist - far                                   # p'nin en dış yüzeyden radyal yüksekliği
+        if h < need:
+            p = loc + rad * need
+    return p
+
+
 def _push_out(obj, tree, need):
     """Nesnenin köşelerini en yakın gövde yüzeyinden en az need uzaklığa iter (normal yönünde)."""
     mw = obj.matrix_world
@@ -692,7 +764,8 @@ def _hair_cap(skin, rig, scarf, O):
     """Başörtüsünün açık bıraktığı ön saç (ör. Ş2): saç çizgisinin (HAIRLINE) üstündeki deri (kulaklar hariç),
     başörtüsü kenarından görünen kısmı + kenarın 2 halka altı, deriden 1,5-2,5 mm dışarı alınmış ince kabuk ("Hair").
     Dokusu prosedürel (textures.haircap_part): ortadan ayrılmış, geriye taranmış koyu saç; saç çizgisi alfa
-    kesimli yumuşak kenar. UV: u = azimut (ön orta 0,5), v = saç çizgisinden geriye (m) * HAIR_V_PER_M."""
+    kesimli yumuşak kenar. UV: u = azimut (ön orta 0,5), v = HAIR_V_OFF + saç çizgisinden geriye (m) * HAIR_V_PER_M.
+    Üstüne _hair_cards tutam kartları eklenir (aynı nesne ve materyal)."""
     ge = skin.vertex_groups["ears"].index
     n = len(skin.data.vertices)
     we = np.zeros(n)
@@ -737,7 +810,8 @@ def _hair_cap(skin, rig, scarf, O):
     el = np.degrees(np.arcsin(d[:, 2] / np.linalg.norm(d, axis=1)))
     hl_at = _hairline_el(az)
     rr = np.linalg.norm(d, axis=1)
-    back_m = np.maximum(np.radians(el - hl_at) * rr, -0.003)        # saç çizgisinden uzaklık (m; altı negatif)
+    # saç çizgisinden uzaklık (m; altı negatif); UV'de saç çizgisinin 12 mm altına kadar yer var (yumuşak geçiş)
+    back_m = np.clip(np.radians(el - hl_at) * rr, -0.0125, (S.HAIR_CARD_V0 - 0.01 - S.HAIR_V_OFF) / S.HAIR_V_PER_M)
     # kabuk: normal yönünde 1,5 mm + geriye doğru 1 mm hacim (başörtüsü kenarı ≥ 5,5 mm dışarıda)
     stree = _bvh_from_points_meshes([(scarf, G.world_coords(scarf))])
     for v in cap.data.vertices:
@@ -749,7 +823,7 @@ def _hair_cap(skin, rig, scarf, O):
     for p in cap.data.polygons:
         for li in p.loop_indices:
             vi = cap.data.loops[li].vertex_index
-            uvl[li].uv = (0.5 + az[vi] / 240.0, 0.02 + back_m[vi] * S.HAIR_V_PER_M)
+            uvl[li].uv = (0.5 + az[vi] / 240.0, S.HAIR_V_OFF + back_m[vi] * S.HAIR_V_PER_M)
     mat = bpy.data.materials.new("HairCap")
     mat.use_nodes = True
     cap.data.materials.clear()
@@ -762,7 +836,156 @@ def _hair_cap(skin, rig, scarf, O):
     cap.modifiers.new("Armature", 'ARMATURE').object = rig
     cap.parent = rig
     print("saç kabuğu: %d yüz, saç çizgisinden en derin %.3f m" % (len(cap.data.polygons), back_m.max()))
+    cards = _hair_cards(skin, scarf, O, rig, mat, cap.data.uv_layers[0].name)
+    if cards is not None:
+        cap = G.join(cap, [cards])
+        cap.name = "Hair"
+        cap.data.name = "Hair"
     return cap
+
+
+def _hair_flow(az):
+    """Taranma yönü (derece; 0 = saç çizgisinden dik geriye, + = ayrımdan uzağa), S.HAIR_FLOW."""
+    f = np.array(S.HAIR_FLOW)
+    return float(np.interp(abs(az), f[:, 0], f[:, 1]))
+
+
+def _hairline_roots(spacing_m, r_head, az_max=50.5, phase=0.0):
+    """Saç çizgisi (HAIRLINE, ön kısım: azimut 0..az_max) boyunca eşit yay aralıklı kök noktaları (az, el), iki yan."""
+    h = [p for p in HAIRLINE if p[0] <= az_max + 1e-6]
+    pts = np.array(h, float)
+    seg = np.hypot(np.diff(pts[:, 0]) * np.cos(np.radians(0.5 * (pts[1:, 1] + pts[:-1, 1]))), np.diff(pts[:, 1]))
+    L = np.concatenate([[0], np.cumsum(seg)])
+    step = math.degrees(spacing_m / r_head)
+    out = []
+    t = step * (0.5 + phase)
+    while t < L[-1]:
+        k = min(len(seg) - 1, np.searchsorted(L, t, side="right") - 1)
+        f = (t - L[k]) / max(seg[k], 1e-9)
+        a, e = pts[k] + (pts[k + 1] - pts[k]) * f
+        out += [(a, e), (-a, e)]
+        t += step
+    return out
+
+
+def _hair_cards(skin, scarf, O, rig, mat, uv_name):
+    """Ön saç tutam kartları (alfa kesimli, kılavuz: saç = kartlar). Kökler saç çizgisi boyunca, kartlar taranma
+    yönünde (S.HAIR_FLOW: ortada ayrımdan hafif yana, şakakta geriye) başa yaslanarak ilerler ve başörtüsü
+    kenarının ~9 mm altında biter. İki kat: alt kat (geniş, deriye yakın; LOD0 + LOD1) ve üst kat (dar, kökü
+    saç çizgisinin biraz gerisinde, daha kabarık; yalnızca LOD0: yüz özniteliği lod0_only = 1).
+    Kart: 3 köşe enine (orta sırt hafif kabarık) x 5 sıra boyuna = 16 üçgen. Kumaşın iç yüzeyinin en az
+    1 mm altında kalır. UV: tutam karosu (textures.haircap_part, v >= HAIR_CARD_V0)."""
+    co = G.world_coords(skin)
+    stree = _bvh_from_points_meshes([(skin, co)], zmin=O.z - 0.10)
+    ctree = _bvh_from_points_meshes([(scarf, G.world_coords(scarf))])
+    rng = np.random.default_rng(31)
+
+    def r_skin(d):
+        loc, nor, idx, dist = stree.ray_cast(O + d * 0.25, -d, 0.25)
+        return 0.25 - dist if loc is not None else None
+
+    def r_cloth(d):
+        loc, nor, idx, dist = ctree.ray_cast(O, d, 0.25)
+        return dist if loc is not None else None
+
+    r_head = 0.095
+    n_t = S.HAIR_CARD_TILES
+    v0, v1 = S.HAIR_CARD_V0 + 0.02, 0.98
+    rows_t = (0.0, 0.18, 0.42, 0.70, 1.0)
+    bm = bmesh.new()
+    lod_layer = bm.faces.layers.int.new("lod0_only")
+    uvl = bm.loops.layers.uv.new(uv_name)
+    made = [0, 0]
+    for layer, (spacing, wmin, wmax, lift_max, drop) in enumerate(((0.0055, 0.010, 0.013, 0.0012, (0.3, 1.0)),
+                                                                     (0.0060, 0.006, 0.009, 0.0020, (-1.6, -0.4)))):
+        for (a0, e0) in _hairline_roots(spacing, r_head, phase=0.5 * layer):
+            a0 += rng.normal(0, 0.6)
+            e = e0 - rng.uniform(*drop)                     # kök: saç çizgisinin biraz altı (alt kat) / gerisi (üst kat)
+            a = a0
+            sgn = 1.0 if a0 >= 0 else -1.0
+            # yol: taranma yönünde adım adım; kumaşın altına girince ~9 mm daha
+            path = [(a, e)]
+            under_len, total = 0.0, 0.0
+            step = 1.2
+            jitter = rng.normal(0, 4.0)
+            while total < 40.0 and under_len < 5.5:
+                phi = math.radians(_hair_flow(a) + jitter)
+                e2 = e + math.cos(phi) * step
+                a2 = a + sgn * math.sin(phi) * step / max(0.2, math.cos(math.radians(e)))
+                a, e = a2, e2
+                path.append((a, e))
+                total += step
+                if r_cloth(_sph(a, e)) is not None:
+                    under_len += step
+            if len(path) < 4 or under_len == 0.0:
+                continue
+            PP = np.array(path)
+            cum = np.concatenate([[0], np.cumsum(np.hypot(np.diff(PP[:, 0]) * np.cos(np.radians(PP[1:, 1])),
+                                                           np.diff(PP[:, 1])))])
+            w0 = rng.uniform(wmin, wmax)
+            tile = int(rng.integers(0, n_t))
+            flip = rng.random() < 0.5
+            verts = []
+            ok = True
+            for t in rows_t:
+                tt = t * cum[-1]
+                k = min(len(cum) - 2, np.searchsorted(cum, tt, side="right") - 1)
+                f = (tt - cum[k]) / max(cum[k + 1] - cum[k], 1e-9)
+                ca, ce = PP[k] + (PP[k + 1] - PP[k]) * f
+                k2 = min(k + 1, len(PP) - 1)
+                d = _sph(ca, ce)
+                fwd = (_sph(*PP[k2]) - _sph(*PP[k])).normalized()
+                side = d.cross(fwd).normalized()
+                w = w0 * (0.75 + 0.5 * math.sin(math.pi * min(1.0, t * 1.4))) * (1.0 - 0.3 * t)
+                lift = 0.0002 + lift_max * _smoothstep(0.0, 0.55, t)
+                row = []
+                for s_ in (0.0, 0.5, 1.0):
+                    c = O + d * r_head
+                    dd = (c + side * ((s_ - 0.5) * w) - O).normalized()
+                    rs = r_skin(dd)
+                    if rs is None:
+                        ok = False
+                        break
+                    rr = rs + 0.0016 + lift + (0.0005 * t if s_ == 0.5 else 0.0)
+                    rc = r_cloth(dd)
+                    if rc is not None:
+                        rr = min(rr, rc - THICK - 0.001)
+                    rr = max(rr, rs + 0.0009)
+                    su = (1.0 - s_) if flip else s_
+                    row.append((bm.verts.new(O + dd * rr), ((tile + 0.02 + 0.96 * su) / n_t, v0 + t * (v1 - v0))))
+                if not ok:
+                    break
+                verts.append(row)
+            if not ok:
+                continue
+            for i in range(len(rows_t) - 1):
+                for j in range(2):
+                    quad = [verts[i][j], verts[i][j + 1], verts[i + 1][j + 1], verts[i + 1][j]]
+                    f = bm.faces.new([q[0] for q in quad])
+                    # normal dışarı (baş merkezinden uzağa)
+                    cen = sum((q[0].co for q in quad), Vector()) / 4
+                    f.normal_update()
+                    if f.normal.dot(cen - O) < 0:
+                        f.normal_flip()
+                    for lp in f.loops:
+                        lp[uvl].uv = next(q[1] for q in quad if q[0] is lp.vert)
+                    f[lod_layer] = layer
+                    f.smooth = True
+            made[layer] += 1
+    if not bm.faces:
+        bm.free()
+        return None
+    me = bpy.data.meshes.new("HairCards")
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new("HairCards", me)
+    bpy.context.scene.collection.objects.link(ob)
+    me.materials.append(mat)
+    ob.vertex_groups.new(name=P + "Head").add(list(range(len(me.vertices))), 1.0, 'REPLACE')
+    ob.modifiers.new("Armature", 'ARMATURE').object = rig
+    ob.parent = rig
+    print("saç kartları: alt kat %d, üst kat %d (%d üçgen)" % (made[0], made[1], 2 * len(me.polygons)))
+    return ob
 
 
 def build(skin, rig):
@@ -775,6 +998,7 @@ def build(skin, rig):
             bpy.data.objects.remove(bpy.data.objects[name])
     ear = _earrings(skin, rig, eye)
     cap, body_tree, knot = _build_cap(skin, rig, outfit, [ear] if cfg.get("earring_hull") else [], [ear])
+    _bulge_over_protrusions(cap, skin, O)
     nbz = _bone_head(rig, P + "Neck").z
     _copy_weights(cap, [skin, outfit], grid_shape=(NB_RING, NSIG), below=(nbz - 0.02, [outfit]))
 
@@ -897,18 +1121,96 @@ def final_clearance(min_gap=0.0015):
     moved = 0
     mw = scarf.matrix_world
     inv = mw.inverted()
+    O = _frame(bpy.data.objects["Armature"])[0]
     for _ in range(2):
         for tree in trees:                      # nesne başına: yaka ile boyun arasına düşen köşe de yakalanır
             for v in scarf.data.vertices:
                 p = mw @ v.co
-                loc, nor, idx, dist = tree.find_nearest(p, 0.03)
-                if loc is None:
-                    continue
-                h = (p - loc).dot(nor)
-                if h < min_gap:
-                    v.co = inv @ (p + nor * (min_gap - h))
+                q = _clear_point(p, tree, O, min_gap)
+                if (q - p).length > 1e-7:
+                    v.co = inv @ q
                     moved += 1
     print("başörtüsü son açıklık geçişi: itilen köşe", moved)
+    hair = bpy.data.objects.get("Hair")
+    if hair is not None:
+        _clamp_under_scarf(hair, scarf, O, trees)
+
+
+def _clamp_under_scarf(hair, scarf, O, skin_trees, gap=0.0012, min_skin=0.0008):
+    """Saç (kabuk + kartlar) kumaşın iç yüzeyinin en az gap altında kalır: baş merkezinden saç köşesine giden
+    ışın kumaşı köşeden önce (gap payıyla) kesiyorsa köşe içeri çekilir (deriden en az min_skin dışarıda)."""
+    st = _bvh_from_points_meshes([(scarf, G.world_coords(scarf))])
+    mw, inv = hair.matrix_world, hair.matrix_world.inverted()
+    n = 0
+    for v in hair.data.vertices:
+        p = mw @ v.co
+        d = p - O
+        L = d.length
+        loc, nor, idx, dist = st.ray_cast(O, d / L, L + gap)
+        if loc is None:
+            continue
+        target = dist - gap
+        if target >= L:
+            continue
+        # deriye göre alt sınır (radyal en dış deri)
+        floor = 0.0
+        for t in skin_trees:
+            l2, n2, i2, d2 = t.ray_cast(O + d / L * (L + 0.03), -d / L, 0.06)
+            if l2 is not None:
+                floor = max(floor, (L + 0.03 - d2) + min_skin)
+        v.co = inv @ (O + d / L * max(target, floor))
+        n += 1
+    # kumaş kenarı (kıvrık iç yüz) saç kartının yüzünün altında kalabilir: kenar köşesinin üstündeki saç
+    # köşeleri içeri çekilir (en yakın yüzey ölçütü, check_scarf ile aynı)
+    from mathutils.kdtree import KDTree
+    sw = G.world_coords(scarf)
+    for _ in range(3):
+        hw = G.world_coords(hair)
+        ht = _bvh_from_points_meshes([(hair, hw)])
+        kd = KDTree(len(hw))
+        for i, c in enumerate(hw):
+            kd.insert(Vector(c), i)
+        kd.balance()
+        pull = np.zeros(len(hw))
+        for c in sw:
+            p = Vector(c)
+            loc, nor, idx, dist = ht.find_nearest(p, 0.004)
+            if loc is None or nor.dot(_radial(p, O)) < 0.2:
+                continue
+            h = (p - loc).dot(nor)
+            if h >= 0.0004:
+                continue
+            for (_, i, dd) in kd.find_range(loc, 0.006):
+                pull[i] = max(pull[i], (0.0004 - h + 0.0004) * (1.0 - dd / 0.006))
+        if not pull.any():
+            break
+        for i in np.nonzero(pull > 0)[0]:
+            v = hair.data.vertices[int(i)]
+            p = mw @ v.co
+            d = (p - O)
+            L = d.length
+            floor = 0.0
+            for t in skin_trees:
+                l2, n2, i2, d2 = t.ray_cast(O + d / L * (L + 0.03), -d / L, 0.06)
+                if l2 is not None:
+                    floor = max(floor, (L + 0.03 - d2) + min_skin)
+            v.co = inv @ (O + d / L * max(L - float(pull[i]), floor))
+            n += 1
+    print("saç: kumaşın altına çekilen köşe", n)
+    # deriye en yakın sınırda (saç deriden en az min_skin) kalan saçın üstündeki kumaş kenarı dışa itilir
+    ht = _bvh_from_points_meshes([(hair, G.world_coords(hair))])
+    smw, sinv = scarf.matrix_world, scarf.matrix_world.inverted()
+    m = 0
+    for v in scarf.data.vertices:
+        p = smw @ v.co
+        loc, nor, idx, dist = ht.find_nearest(p, 0.004)
+        if loc is None or nor.dot(_radial(p, O)) < 0.2:
+            continue
+        h = (p - loc).dot(nor)
+        if h < 0.0004:
+            v.co = sinv @ (p + nor * (0.0004 - h))
+            m += 1
+    print("başörtüsü: saçın dışına itilen kenar köşesi", m)
 
 
 def _torus(bm, major, minor, center, seg=14, ring=6):

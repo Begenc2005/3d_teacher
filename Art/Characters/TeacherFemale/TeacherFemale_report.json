@@ -3,7 +3,7 @@
  "bones": 61,
  "lods": {
   "LOD0": {
-   "tris": 21261,
+   "tris": 24578,
    "materials": [
     "TeacherFemale_LOD0_Cards",
     "TeacherFemale_LOD0_Cloth",
@@ -12,7 +12,7 @@
    ],
    "meshes": {
     "Body": {
-     "tris": 2610,
+     "tris": 2611,
      "materials": [
       "TeacherFemale_LOD0_Skin"
      ],
@@ -35,8 +35,16 @@
      "shapes": [],
      "max_influences": 1
     },
+    "Hair": {
+     "tris": 1480,
+     "materials": [
+      "TeacherFemale_LOD0_Cards"
+     ],
+     "shapes": [],
+     "max_influences": 1
+    },
     "Head": {
-     "tris": 11355,
+     "tris": 11718,
      "materials": [
       "TeacherFemale_LOD0_Skin",
       "TeacherFemale_LOD0_Cards",
@@ -75,7 +83,7 @@
      "max_influences": 4
     },
     "Headscarf": {
-     "tris": 3976,
+     "tris": 5440,
      "materials": [
       "TeacherFemale_LOD0_Cloth"
      ],
@@ -83,7 +91,7 @@
      "max_influences": 4
     },
     "Outfit": {
-     "tris": 2186,
+     "tris": 2195,
      "materials": [
       "TeacherFemale_LOD0_Cloth"
      ],
@@ -93,7 +101,7 @@
    }
   },
   "LOD1": {
-   "tris": 9000,
+   "tris": 9873,
    "materials": [
     "TeacherFemale_LOD1_Cards",
     "TeacherFemale_LOD1_Cloth",
@@ -101,7 +109,7 @@
    ],
    "meshes": {
     "Body": {
-     "tris": 800,
+     "tris": 799,
      "materials": [
       "TeacherFemale_LOD1_SkinMisc"
      ],
@@ -124,8 +132,16 @@
      "shapes": [],
      "max_influences": 1
     },
+    "Hair": {
+     "tris": 872,
+     "materials": [
+      "TeacherFemale_LOD1_Cards"
+     ],
+     "shapes": [],
+     "max_influences": 1
+    },
     "Head": {
-     "tris": 3934,
+     "tris": 3927,
      "materials": [
       "TeacherFemale_LOD1_SkinMisc",
       "TeacherFemale_LOD1_Cards"
@@ -171,7 +187,7 @@
      "max_influences": 4
     },
     "Outfit": {
-     "tris": 2186,
+     "tris": 2195,
      "materials": [
       "TeacherFemale_LOD1_Cloth"
      ],

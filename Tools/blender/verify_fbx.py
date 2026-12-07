@@ -27,6 +27,8 @@ def model_dir(who):
     if who in FACE_OF:
         return os.path.join(S.repo_root(), "Art", "Variants", S.STYLES[S.STYLE]["code"], FACE_OF[who],
                             S.CHARACTERS[who]["unity_name"])
+    if not os.environ.get("TEACHER_STYLE"):          # varsayılan: Unity'nin gördüğü set
+        return os.path.join(S.repo_root(), "Assets", "Characters", S.CHARACTERS[who]["unity_name"])
     return S.model_dir(who)
 
 

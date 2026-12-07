@@ -76,6 +76,10 @@ Tools/blender/make_speech_videos.sh --style mid --face female_1
 ```
 
 ```bash
+TEACHER_PREVIEWS_DIR=docs/previews/final TEACHER_SCARF=s2 Tools/blender/make_speech_videos.sh --style mid --face female_3   # son karakter
+```
+
+```bash
 blender -b Art/Variants/C/female_1/TeacherFemale/TeacherFemale.blend -P Tools/blender/check_scarf.py   # başörtüsü çakışma (sayısal)
 ```
 
@@ -91,7 +95,7 @@ Tools/blender/promote_variant.sh C male_2 female_1   # C: seçilen erkek ve kad�
 Tools/blender/promote_variant.sh C male_1 female_3 s2   # C + başörtüsü stili (Art/Variants/C/female_3/s2/)
 ```
 
-Varyant çıktıları `Art/Variants/<A|B>/<Ad>/` ya da `Art/Variants/C/<yüz>/<Ad>/` (FBX, Textures/, .blend)
+Varyant çıktıları (A/B dosyaları artık depoda değil; yeniden üretilebilir) `Art/Variants/<A|B>/<Ad>/` ya da `Art/Variants/C/<yüz>/<Ad>/` (FBX, Textures/, .blend)
 ve `docs/previews/<A|B>/`, `docs/previews/C/<yüz>/` altına gider; Unity ve CI yalnızca `Assets/Characters`
 setini görür. `Art/Variants/C/` git'e girmez (.gitignore): yüz varyasyonları yalnızca
 `Tools/blender/faces/*.json` ve önizlemelerle saklanır, seçilen yüz yeniden üretilip taşınır.
@@ -110,8 +114,12 @@ Türkmen ýaglyk: başı ve saçı örter, ensede bağlanır; çene ve boyun aç
 Ş3 hacimli şal) aynı üretici (`headscarf.py`) ve aynı dokuyla, yalnızca parametreleri farklı; ayrıntı
 [`scarves/README.md`](scarves/README.md). `--scarf <id>` verilince kadın çıktıları
 `Art/Variants/C/<yüz>/<stil>/` ve `docs/previews/C/basortusu/<stil>/` altına gider; verilmezse varsayılan
-stil (`teacher_spec.DEFAULT_SCARF`) eski yollara üretilir. Ş2'de görünen ön saç, MakeHuman `scalp` bölgesinden
-üretilen ince bir saç kabuğudur (`Hair`, Cards materyali, prosedürel doku); örtülü stillerde kadında saç nesnesi yoktur.
+stil (`teacher_spec.DEFAULT_SCARF`) eski yollara üretilir. Ş2'de görünen ön saç (`Hair`, Cards materyali, alfa kesimli,
+prosedürel doku) iki parçadır: deriden üretilen ince saç kabuğu (taranma yönünde teller; saç çizgisinin 0–9 mm altına
+seyrelen ince tüyler: yumuşak saç çizgisi) ve üstünde saç çizgisi boyunca dizilmiş tutam kartları (iki kat, 16 üçgen/kart;
+üst kat yalnızca LOD0: yüz özniteliği `lod0_only`). Kartlar taranma yönünde (`teacher_spec.HAIR_FLOW`) başa yaslanır ve
+başörtüsü kenarının altına girer; kumaşın iç yüzeyinin altında kalmaları B aşamasının sonunda zorlanır.
+Örtülü stillerde kadında saç nesnesi yoktur.
 
 ### Yüz varyasyonları (`faces/*.json`, yalnızca C)
 

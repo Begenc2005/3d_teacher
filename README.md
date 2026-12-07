@@ -51,12 +51,14 @@ Koddaki adların tek kaynağı: [`TeacherNames.cs`](Assets/Scripts/Teacher/Teach
   `greet`, `point_board`, `explain`, `think`, `nod`, `praise`, `encourage`. Durum adları = klip adları.
   Geçiş (transition) çizmek gerekmez; `GestureController` CrossFade ve katman ağırlığını kendisi yönetir.
 
-### Görünüm varyantları (Faz 1 düzeltme turu, seçim bekliyor)
+### Seçilen görünüm (Faz 1)
 
-`Art/Variants/A` (gerçekçi-yumuşak) ve `Art/Variants/B` (yarı stilize): FBX, dokular, .blend.
-Önizlemeler `docs/previews/A`, `docs/previews/B`, karşılaştırma `docs/previews/compare_*.png`,
-konuşma videoları `docs/previews/<A|B>/*_speech.mp4`. Seçilen varyant
-`Tools/blender/promote_variant.sh A|B` ile `Assets/Characters`'a taşınır.
+C "orta" stil, **Erkek 1** (`male_1`) ve **Kadın 3** (`female_3`) + başörtüsü **Ş2** (`s2`), tek komutla
+üretilip taşınır:
+`Tools/blender/build_all.sh --style mid --face male_1` · `--face female_3 --scarf s2` ·
+`Tools/blender/promote_variant.sh C male_1 female_3 s2`.
+Son önizlemeler ve konuşma videoları: `docs/previews/final/`. Eski A/B varyantlarının dosyaları depodan
+kaldırıldı (git geçmişinde duruyor); önizlemeleri `docs/previews/A`, `B`, `C` altında.
 Fonem → vizem eşlemesi (sunucu için): [`Tools/visemes`](Tools/visemes/README.md).
 
 ### Öğretmen modelleri (Faz 1)

@@ -40,9 +40,14 @@ küçük açı farkları büyük mesafeye karşılık gelir (ör. kulak arkasın
 | `tails` | Uçlar (başörtüsünün köşeleri): `length`, `w0` (düğümde), `w1` (en geniş) (m) |
 | `band_m` | Kenar şeridi (nakış) genişliği (m) |
 | `ring` | Kenar halkasındaki köşe sayısı (varsayılan 96; döküm kıvrımı çoksa artırılır) |
-| `hair_visible` | Ön saç görünür mü (Ş2): `true` ise saç çizgisinin (`headscarf.HAIRLINE`) üstündeki deriden saç kabuğu (`Hair`) üretilir |
+| `hair_visible` | Ön saç görünür mü (Ş2): `true` ise saç çizgisinin (`headscarf.HAIRLINE`) üstündeki deriden saç kabuğu ve üstüne alfa kesimli tutam kartları (`Hair`) üretilir |
 | `earring_hull` | Küpeler kumaşın altında kalıyorsa `true` (kumaş küpelerin üstünden geçer) |
 | `label`, `name`, `summary` | Seçim görselindeki etiket ve tek satırlık açıklama |
 
 Kemikler her stilde aynıdır (`Scarf_Knot`, `Scarf_Tail{L,R}{1,2}`; iki karakterde tek iskelet).
 Çakışma kontrolü: `blender -b <TeacherFemale.blend> -P Tools/blender/check_scarf.py`.
+
+Kumaş ızgarası seyrek olduğundan (kenar halkası ~1 cm) kulak gibi çıkıntılar köşeler arasından kumaşa taşabilir:
+`headscarf._bulge_over_protrusions` kumaşın altındaki her deri köşesi için (tüm yüz şekilleri) kumaşı yerel olarak
+dışa şişirir. Kumaşı deriden iten geçişler yalnızca dışa bakan yüzleri ve radyal en dış yüzeyi dikkate alır
+(ince kulak kabuğunun arka yüzü kumaşı kulağın içine çekmesin).

@@ -648,39 +648,182 @@ def scarf_part(region_px, edge_len=0.55):
     return Part(color, normal_from_height(hgt, 0.8), ms)
 
 
+def _hair_flow_deg(az_abs):
+    """Saçın taranma yönü (derece): 0 = saç çizgisinden dik geriye, + = ayrımdan uzağa (yana-geriye).
+    headscarf._hair_flow ile aynı tablo (S.HAIR_FLOW)."""
+    f = np.array(S.HAIR_FLOW)
+    return np.interp(np.abs(az_abs), f[:, 0], f[:, 1])
+
+
+def _strand_layer(Wp, Hp, strands, ss=2):
+    """Telleri (piksel uzayında çoklu çizgi, genişlik, renk) süper örneklemeli çizer.
+    Dönüş: renk (H, W, 3), kaplama (H, W) 0..1."""
+    from PIL import ImageDraw
+    cov = Image.new("L", (Wp * ss, Hp * ss), 0)
+    col = Image.new("RGB", (Wp * ss, Hp * ss), (0, 0, 0))
+    dc, dk = ImageDraw.Draw(cov), ImageDraw.Draw(col)
+    for pts, width, c in strands:
+        q = [(x * ss, y * ss) for x, y in pts]
+        w = max(1, int(round(width * ss)))
+        dk.line(q, fill=tuple(int(255 * min(1.0, max(0.0, k))) for k in c), width=w, joint="curve")
+        dc.line(q, fill=255, width=w, joint="curve")
+    cov = cov.resize((Wp, Hp), Image.BOX)
+    col = col.resize((Wp, Hp), Image.BOX)
+    k = np.asarray(cov).astype(np.float32) / 255.0
+    c = np.asarray(col).astype(np.float32) / 255.0
+    return c / np.maximum(k[..., None], 1e-3), k
+
+
 def haircap_part(region_px):
-    """Açık ön saç (saç kabuğu, kadın): koyu kahve-siyah, geriye taranmış teller; saç çizgisinde alfa
-    kesimli düzensiz kenar, ortada ince ayrım çizgisi. UV: u = 0,5 + azimut/240°, v = 0,02 + geriye
-    uzaklık (m) * S.HAIR_V_PER_M (bkz. headscarf._hair_cap)."""
+    """Açık ön saç (kadın, Ş2): parçanın kendi 0..1 alanında iki bölge (bkz. headscarf._hair_cap/_hair_cards).
+
+    v < S.HAIR_CARD_V0: saç kabuğu. u = 0,5 + azimut/240°, v = HAIR_V_OFF + saç çizgisinden geriye (m) * HAIR_V_PER_M.
+      Teller taranma yönünde (ayrımdan yana-geriye); saç çizgisinde yumuşak geçiş: çizginin 0-9 mm altına
+      seyrelen ince kısa teller (alfa kesimli), kök bölgesinde tel rengi tene doğru açılır (kısmi örtü izlenimi).
+    v >= S.HAIR_CARD_V0: S.HAIR_CARD_TILES tutam karosu (kartlar). u = karo + enine 0..1, v = kökten uca.
+      Her karo bir tutam: kökte seyrek başlayan, uca doğru 2-3 alt tutama toplanan teller; kenarlar düzensiz.
+    Renk: kaş renginden koyu kahve-siyah; tel başına ton farkı ve geniş, yumuşak bir parlaklık bandı."""
     (x0, y0, x1, y1) = region_px
     W, H = x1 - x0, y1 - y0
-    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
-    u = (xx + 0.5) / W
-    v = 1.0 - (yy + 0.5) / H
-    back_m = (v - 0.02) / S.HAIR_V_PER_M
+    r = np.random.default_rng(20261207)
     base = hexc(S.LOOK.get("brow_color", "#1a120e")) if S.LOOK else hexc("#1a120e")
-    r = np.random.default_rng(7)
-    # teller: v boyunca uzun, u boyunca ince gürültü (tel demetleri)
-    def streaks(nu, nv, seed):
-        g = np.random.default_rng(seed).random((nv, nu)).astype(np.float32)
-        return np.asarray(Image.fromarray((g * 255).astype(np.uint8)).resize((W, H), Image.BICUBIC)).astype(np.float32) / 255.0
-    s1 = streaks(W // 3, 6, 11)
-    s2 = streaks(W // 9, 4, 12)
-    hl = 0.55 * s1 + 0.45 * s2
-    col = base[None, None, :] * (0.75 + 0.6 * hl[..., None]) + np.array([0.035, 0.022, 0.012]) * hl[..., None]
-    # ortadan ayrım: u = 0,5 çevresinde ince, hafif açık çizgi (deri tonu sezilir)
-    part = np.exp(-((u - 0.5) / 0.0035) ** 2) * (back_m > 0.004)
-    col = col * (1 - 0.35 * part[..., None]) + hexc("#6b4a3a") * 0.35 * part[..., None]
-    # saç çizgisi: 2-6 mm düzensiz alfa kenarı (ince tel uçları)
-    fr = 0.002 + 0.004 * streaks(W // 2, 1, 13)
-    alpha = np.clip((back_m - fr) / 0.0015, 0, 1)
-    alpha = np.where(alpha > 0.5, 1.0, 0.0).astype(np.float32)
-    color = np.concatenate([np.clip(col, 0, 1), alpha[..., None]], -1)
-    hgt = 0.6 * s1 + 0.4 * s2
+    base = 0.85 * base + 0.15 * hexc("#3a2418")              # biraz sıcak kahve (düz siyah plastik durur)
+    skin = hexc(S.LOOK.get("skin_tone", "#a97a59")) if S.LOOK else hexc("#a97a59")
+    hi = hexc("#4a3428")
+    color = np.zeros((H, W, 4), np.float32)
+    color[..., :3] = base
+    hgt = np.zeros((H, W), np.float32)
+    smooth = np.full((H, W), 0.3, np.float32)
+    lod_scale = W / 2048.0                                    # LOD1'de doku yarı boyutta: teller en az 1 px
+    min_w = 1.0
+
+    def strand_color(shade, sheen):
+        return np.clip(base * shade + hi * sheen, 0, 1)
+
+    # ---------------------------------------------------------------- kabuk (v < HAIR_CARD_V0)
+    vsplit = int(round(H * (1.0 - S.HAIR_CARD_V0)))        # piksel satırı: üstü kartlar, altı kabuk
+    Hs = H - vsplit
+    r_head = 0.095
+    px_per_m_x = W / (math.radians(240.0) * r_head)
+    px_per_m_y = H * S.HAIR_V_PER_M
+
+    def shell_px(x_m, back_m):                                # (yanal m, geriye m) -> kabuk karosunda piksel
+        u = 0.5 + x_m / (math.radians(240.0) * r_head)
+        v = S.HAIR_V_OFF + back_m * S.HAIR_V_PER_M
+        return u * W, Hs - v * H                              # karonun alt kenarı v=0
+
+    yy, xx = np.mgrid[0:Hs, 0:W].astype(np.float32)
+    u = (xx + 0.5) / W
+    v = (Hs - yy - 0.5) / H
+    back_m = (v - S.HAIR_V_OFF) / S.HAIR_V_PER_M
+    x_m = (u - 0.5) * math.radians(240.0) * r_head
+    az = (u - 0.5) * 240.0
+    th = np.radians(_hair_flow_deg(az)) * np.sign(az)
+    # akış boyunca hizalı tel gürültüsü: koordinat = yanal - tan(akış) * geriye
+    xs = x_m - np.tan(th) * np.maximum(back_m, 0)
+
+    def streak(period_m, seed, along_m=0.03):
+        g = np.random.default_rng(seed)
+        n = 4096
+        tab = g.random(n).astype(np.float32)
+        k = (xs / period_m) % n
+        i0 = np.floor(k).astype(int) % n
+        f = k - np.floor(k)
+        f = f * f * (3 - 2 * f)
+        a = tab[i0] * (1 - f) + tab[(i0 + 1) % n] * f
+        # boyuna yavaş değişim
+        ph = g.random() * 6.28
+        return a * (0.8 + 0.2 * np.sin(back_m / along_m * 6.28 + ph + tab[i0] * 6.28))
+    fine = streak(0.00035, 1)
+    mid = streak(0.0012, 2)
+    coarse = streak(0.004, 3)
+    shade = 0.78 + 0.40 * (0.45 * fine + 0.35 * mid + 0.20 * coarse)
+    # geniş parlaklık bandı (anizotropik yansıma izlenimi): saç çizgisinin ~1 cm gerisinde
+    sheen = 0.28 * np.exp(-((back_m - 0.011) / 0.007) ** 2) * (0.5 + 0.5 * mid)
+    col = strand_color(shade[..., None], sheen[..., None])
+    # ortadan ayrım: ince, hafif açık çizgi (deri sezilir)
+    part = np.exp(-((x_m) / 0.0006) ** 2) * (back_m > 0.002)
+    col = col * (1 - 0.45 * part[..., None]) + skin * 0.45 * part[..., None]
+    # kök bölgesi (saç çizgisinin 0-5 mm gerisi): teller seyrek, ten sezilir -> renk tene doğru açılır
+    root = np.clip(1.0 - back_m / 0.005, 0, 1) ** 1.5
+    col = col * (1 - 0.12 * root[..., None]) + skin * 0.12 * root[..., None]
+    # temel alfa: düzensiz kenar, saç çizgisinin 0-3 mm gerisinde
+    edge = 0.0005 + 0.0025 * streak(0.0025, 4)
+    alpha = (back_m > edge).astype(np.float32)
+    _et = np.random.default_rng(5).random(400)
+
+    def edge_at(xm):                                          # kenar yaklaşık konumu (teller oradan başlar)
+        return 0.0005 + 0.0025 * float(np.interp(xm / 0.0025 % 399, np.arange(400), _et))
+    # yumuşak saç çizgisi: kenarın 9 mm altına uzanan, seyrelen ince kısa teller (bebek tüyleri dahil)
+    strands = []
+    n_str = int(4200 * max(lod_scale, 0.5))
+    for _ in range(n_str):
+        az0 = r.uniform(-62, 62)
+        depth = r.beta(1.0, 3.2) * 0.010                      # saç çizgisinin altına iniş (m), çoğu sığ
+        ln = r.uniform(0.002, 0.007) + 0.5 * depth
+        x0m = math.radians(az0) * r_head
+        b0 = -depth + edge_at(x0m)
+        ang = math.radians(float(_hair_flow_deg(abs(az0)))) * np.sign(az0) + r.normal(0, 0.22)
+        bend = r.normal(0, 0.35)
+        pts = []
+        for k in range(9):
+            t = k / 8
+            a2 = ang + bend * t
+            pts.append(shell_px(x0m + math.sin(a2) * ln * t, b0 + math.cos(a2) * ln * t))
+        w = max(min_w, r.uniform(0.8, 1.3) * lod_scale)
+        c = strand_color(r.uniform(0.75, 1.15), r.uniform(0, 0.12))
+        c = c * (1 - min(0.2, depth / 0.02)) + skin * min(0.2, depth / 0.02)   # alttakiler ince: ten hafif sezilir
+        strands.append((pts, w, c))
+    scol, scov = _strand_layer(W, Hs, strands)
+    m = scov > 0.42
+    col[m] = scol[m]
+    alpha = np.maximum(alpha, m.astype(np.float32))
+    color[vsplit:, :, :3] = col
+    color[vsplit:, :, 3] = alpha
+    hgt[vsplit:] = 0.5 * fine + 0.3 * mid + 0.2 * coarse + 0.3 * scov
+    smooth[vsplit:] = 0.26 + 0.18 * sheen / 0.35 * fine
+
+    # ---------------------------------------------------------------- tutam karoları (v >= HAIR_CARD_V0)
+    n_t = S.HAIR_CARD_TILES
+    tw = W // n_t
+    th_px = vsplit
+    pad = int(0.02 * H)
+    for k in range(n_t):
+        g = np.random.default_rng(100 + k)
+        strands = []
+        n_sub = g.integers(2, 4)
+        centers = np.sort(g.uniform(0.25, 0.75, n_sub))
+        n_s = int((120 + 40 * g.random()) * max(0.6, lod_scale))
+        for _ in range(n_s):
+            s0 = g.uniform(0.04, 0.96)
+            t0 = g.beta(1.2, 4.0) * 0.30                       # kökte seyrek başlangıç (yumuşak saç çizgisi)
+            c_t = centers[np.argmin(np.abs(centers - s0))]
+            pull = g.uniform(0.35, 0.75)
+            wave_a, wave_f, wave_p = g.uniform(0.005, 0.02), g.uniform(1.0, 2.5), g.uniform(0, 6.28)
+            pts = []
+            for i in range(13):
+                t = t0 + (1.0 - t0) * i / 12
+                s = s0 + (c_t - s0) * pull * (t ** 1.3) + wave_a * math.sin(wave_f * 6.28 * t + wave_p)
+                pts.append((k * tw + s * tw, th_px - pad - t * (th_px - 2 * pad)))
+            w = max(min_w, g.uniform(2.0, 4.0) * lod_scale * 2.0)
+            c = strand_color(g.uniform(0.8, 1.12), g.uniform(0.0, 0.15))
+            strands.append((pts, w, c))
+        scol, scov = _strand_layer(tw, th_px, [([(x - k * tw, y) for x, y in pts], w, c) for pts, w, c in strands])
+        m = scov > 0.42
+        tile = np.zeros((th_px, tw, 4), np.float32)
+        tile[..., :3] = scol
+        # tel boyunca parlaklık bandı (kartın ortası ~ kabuktaki bant)
+        tt = 1.0 - (np.arange(th_px, dtype=np.float32) + 0.5) / th_px
+        band = 0.18 * np.exp(-((tt - 0.40) / 0.15) ** 2)
+        tile[..., :3] = np.clip(tile[..., :3] + hi * band[:, None, None] * scov[..., None], 0, 1)
+        tile[..., 3] = m
+        color[:th_px, k * tw:(k + 1) * tw] = tile
+        hgt[:th_px, k * tw:(k + 1) * tw] = scov
+        smooth[:th_px, k * tw:(k + 1) * tw] = 0.25 + 0.15 * band[:, None] / 0.25
+    color[:th_px, n_t * tw:, 3] = 0.0
     ms = np.zeros((H, W, 4), np.float32)
-    ms[..., 3] = 0.22
-    del r
-    return Part(color, normal_from_height(hgt, 0.5), ms)
+    ms[..., 3] = smooth
+    return Part(color, normal_from_height(hgt, 0.6), ms)
 
 
 def silver_part(size):

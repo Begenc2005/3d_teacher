@@ -3,7 +3,7 @@
  "bones": 61,
  "lods": {
   "LOD0": {
-   "tris": 21315,
+   "tris": 23809,
    "materials": [
     "TeacherMale_LOD0_Cards",
     "TeacherMale_LOD0_Cloth",
@@ -12,7 +12,7 @@
    ],
    "meshes": {
     "Body": {
-     "tris": 2496,
+     "tris": 2493,
      "materials": [
       "TeacherMale_LOD0_Skin"
      ],
@@ -28,7 +28,7 @@
      "max_influences": 1
     },
     "Hair": {
-     "tris": 1050,
+     "tris": 3460,
      "materials": [
       "TeacherMale_LOD0_Cards"
      ],
@@ -36,7 +36,7 @@
      "max_influences": 4
     },
     "Head": {
-     "tris": 11024,
+     "tris": 11113,
      "materials": [
       "TeacherMale_LOD0_Skin",
       "TeacherMale_LOD0_Cards",
@@ -75,7 +75,7 @@
      "max_influences": 4
     },
     "Outfit": {
-     "tris": 6215,
+     "tris": 6213,
      "materials": [
       "TeacherMale_LOD0_Cloth"
      ],
@@ -85,7 +85,7 @@
    }
   },
   "LOD1": {
-   "tris": 8509,
+   "tris": 8755,
    "materials": [
     "TeacherMale_LOD1_Cards",
     "TeacherMale_LOD1_Cloth",
@@ -93,7 +93,7 @@
    ],
    "meshes": {
     "Body": {
-     "tris": 800,
+     "tris": 798,
      "materials": [
       "TeacherMale_LOD1_SkinMisc"
      ],
@@ -109,7 +109,7 @@
      "max_influences": 1
     },
     "Hair": {
-     "tris": 1050,
+     "tris": 1299,
      "materials": [
       "TeacherMale_LOD1_Cards"
      ],
@@ -117,7 +117,7 @@
      "max_influences": 4
     },
     "Head": {
-     "tris": 3939,
+     "tris": 3938,
      "materials": [
       "TeacherMale_LOD1_SkinMisc",
       "TeacherMale_LOD1_Cards"

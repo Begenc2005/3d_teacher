@@ -30,7 +30,7 @@ ART = S.variant_dir(WHO)  # Art/Variants/<A|B>/<Ad>
 os.makedirs(ART, exist_ok=True)
 
 # LOD1 hedef üçgen sayıları (nesne başına); toplam ≤ 10.000
-LOD1_TARGET = {"Head": 4300, "Body": 800, "Eyes": 420, "Outfit": 2300, "Hair": 1300,
+LOD1_TARGET = {"Head": 4300, "Body": 800, "Eyes": 420, "Outfit": 2300, "Hair": 1300,   # kadın saç kartları: ~800
                "Headscarf": 1500, "Earrings": 160}
 
 
@@ -182,7 +182,21 @@ def decimate_lod1(src, dst, target):
     dst.modifiers.new("Armature", 'ARMATURE').object = RIG
 
 
+def drop_lod0_only(obj):
+    """Yalnızca LOD0'da olan yüzler (saç kartlarının üst katı; yüz özniteliği lod0_only = 1) LOD1'den silinir."""
+    a = obj.data.attributes.get("lod0_only")
+    if a is None:
+        return
+    vals = np.zeros(len(obj.data.polygons), np.int32)
+    a.data.foreach_get("value", vals)
+    if vals.any():
+        G.delete_faces(obj, vals.astype(bool))
+        PARTS[obj.name] = [p for p, k in zip(PARTS[obj.name], vals) if not k]
+        print("LOD1: yalnızca LOD0 yüzleri silindi:", obj.name, int(vals.sum()))
+
+
 for name, c in lod1.items():
+    drop_lod0_only(c)
     decimate_lod1(bpy.data.objects[name], c, LOD1_TARGET.get(name, 1000))
     G.clean_weights(c, {b.name for b in RIG.data.bones}, S.MAX_WEIGHTS)
 

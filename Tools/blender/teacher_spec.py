@@ -332,8 +332,15 @@ ATLAS = {
 # Şerit genişliği stile göre (SCARF["band_m"]); şeridin v payı genişlikle orantılı (1,6 cm -> 0,05).
 SCARF_UV = {"band_v0": round(1.0 - 0.05 * SCARF["band_m"] / 0.016, 4), "band_m": SCARF["band_m"],
             "u_per_m": 0.85, "v_per_m": 1.70}
-# Saç kabuğu (kadın, açık ön saç): v = saç çizgisinden geriye uzaklık (m) * HAIR_V_PER_M
+# Saç kabuğu (kadın, açık ön saç): v = HAIR_V_OFF + saç çizgisinden geriye uzaklık (m) * HAIR_V_PER_M
+# (saç çizgisinin 12 mm altına kadar: yumuşak geçiş bölgesi)
 HAIR_V_PER_M = 6.0
+HAIR_V_OFF = 0.08
+# Ön saç tutam kartları (alfa kesimli): parçanın v >= HAIR_CARD_V0 bölgesinde HAIR_CARD_TILES karo
+# (kabuk v < HAIR_CARD_V0). Taranma yönü: |azimut| (derece) -> ayrımdan uzağa sapma açısı (derece; 0 = dik geriye)
+HAIR_CARD_V0 = 0.5
+HAIR_CARD_TILES = 6
+HAIR_FLOW = [(0, 8.0), (15, 18.0), (30, 34.0), (40, 55.0), (48, 72.0), (60, 85.0)]
 # Kartlar (saç/kaş/kirpik) alfa kesimli; diğerleri opak
 ALPHA_CLIP_MATERIALS = {"Cards"}
 
@@ -369,6 +376,9 @@ def model_dir(who):
 
 
 def previews_dir():
+    """Önizleme/video klasörü. TEACHER_PREVIEWS_DIR verilirse oraya (ör. docs/previews/final: son karakterler)."""
+    if os.environ.get("TEACHER_PREVIEWS_DIR"):
+        return os.path.abspath(os.environ["TEACHER_PREVIEWS_DIR"])
     parts = [repo_root(), "docs", "previews", STYLES[STYLE]["code"]]
     if FACE and SCARF_EXPLICIT and FACE["character"] == "female":
         parts += ["basortusu", SCARF_ID]

@@ -25,7 +25,7 @@ for w in "${WHO[@]}"; do
   pdir=$(python3 -c "import sys; sys.path.insert(0, '$HERE'); import teacher_spec as S; print(S.previews_dir())")
   frames="$WORK/frames/$STYLE/${FACE:+$FACE/}$name"
   rm -rf "$frames"; mkdir -p "$frames" "$pdir"
-  blender -b "$vdir/$name.blend" -P "$HERE/speech_video.py" -- "$w" "$SP/speech.json" "$frames" 25
+  blender -b --python-exit-code 1 "$vdir/$name.blend" -P "$HERE/speech_video.py" -- "$w" "$SP/speech.json" "$frames" 25
   ffmpeg -y -loglevel error -framerate 25 -i "$frames/f%04d.png" -i "$SP/speech.wav" \
     -c:v libx264 -preset veryfast -crf 27 -pix_fmt yuv420p -vf "scale=1280:720" \
     -c:a aac -b:a 64k -ar 44100 -shortest -movflags +faststart "$pdir/${name}_speech.mp4"

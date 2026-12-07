@@ -49,21 +49,21 @@ build_one() {  # build_one <male|female> <iş klasörü>
   local w="$1" wd="$2"
   mkdir -p "$wd"
   echo "=== $w ${TEACHER_FACE:-}: A montaj"
-  blender -b -P "$HERE/build_a_assemble.py" -- "$w" "$wd/a_$w.blend"
+  blender -b --python-exit-code 1 -P "$HERE/build_a_assemble.py" -- "$w" "$wd/a_$w.blend"
   echo "=== $w ${TEACHER_FACE:-}: B geometri"
-  blender -b "$wd/a_$w.blend" -P "$HERE/build_b_geometry.py" -- "$w" "$wd/b_$w.blend"
+  blender -b --python-exit-code 1 "$wd/a_$w.blend" -P "$HERE/build_b_geometry.py" -- "$w" "$wd/b_$w.blend"
   echo "=== $w ${TEACHER_FACE:-}: C1 üçgen verisi"
-  blender -b "$wd/b_$w.blend" -P "$HERE/c1_export_tris.py" -- "$w" "$wd/tri_$w.npz"
+  blender -b --python-exit-code 1 "$wd/b_$w.blend" -P "$HERE/c1_export_tris.py" -- "$w" "$wd/tri_$w.npz"
   echo "=== $w ${TEACHER_FACE:-}: C2 dokular"
   python3 "$HERE/textures.py" "$w" "$wd/tri_$w.npz"
   echo "=== $w ${TEACHER_FACE:-}: C3 atlas, LOD1, FBX"
-  blender -b "$wd/b_$w.blend" -P "$HERE/c3_finalize.py" -- "$w"
+  blender -b --python-exit-code 1 "$wd/b_$w.blend" -P "$HERE/c3_finalize.py" -- "$w"
   if [ "$PREVIEWS" != "none" ]; then
     echo "=== $w ${TEACHER_FACE:-}: önizlemeler ($PREVIEWS)"
     local name vdir
     name=$(spec "S.CHARACTERS['$w']['unity_name']")
     vdir=$(spec "S.variant_dir('$w')")
-    WORK="$wd" PREVIEWS="$PREVIEWS" blender -b "$vdir/$name.blend" -P "$HERE/previews.py" -- "$w"
+    WORK="$wd" PREVIEWS="$PREVIEWS" blender -b --python-exit-code 1 "$vdir/$name.blend" -P "$HERE/previews.py" -- "$w"
   fi
 }
 

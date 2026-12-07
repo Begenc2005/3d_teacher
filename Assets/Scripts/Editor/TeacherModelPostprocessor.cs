@@ -129,6 +129,10 @@ namespace UmmanMekdep.Teacher.Editor
             bool cards = n.Contains("_Cards_") && n.EndsWith("_BaseColor");
             ti.alphaSource = linear || cards ? TextureImporterAlphaSource.FromInput : TextureImporterAlphaSource.None;
             ti.alphaIsTransparency = cards;
+            // İnce alfa kesimli teller (saç kartları, kaş, kirpik) küçük mip seviyelerinde kaybolmasın:
+            // her mip seviyesinde 0,5 eşiğini geçen alan korunur (malzemedeki _Cutoff ile aynı).
+            ti.mipMapsPreserveCoverage = cards;
+            ti.alphaTestReferenceValue = 0.5f;
         }
 
         /// <summary>Gömülü materyal yalnızca yedek: asıl materyaller harici .mat (bkz. EnsureMaterials).</summary>
