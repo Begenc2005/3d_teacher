@@ -1,0 +1,123 @@
+{
+  "id": "s1",
+  "label": "Ş1",
+  "name": "Klasik",
+  "summary": "Üçgen katlı; saç ve kulaklar örtülü, alın yumuşak kenarla çerçeveli; ensede düğüm, sivri ucu ve iki ucu sırta iner.",
+  "boundary": [
+    [
+      0,
+      22,
+      1.0
+    ],
+    [
+      25,
+      24,
+      1.0
+    ],
+    [
+      37,
+      24,
+      0.9
+    ],
+    [
+      44,
+      15,
+      0.8
+    ],
+    [
+      50,
+      0,
+      0.45
+    ],
+    [
+      54,
+      -24,
+      0.25
+    ],
+    [
+      60,
+      -47,
+      0.2
+    ],
+    [
+      75,
+      -51,
+      0.4
+    ],
+    [
+      100,
+      -48,
+      0.3
+    ],
+    [
+      118,
+      -48,
+      0.2
+    ],
+    [
+      135,
+      -53,
+      0.0
+    ],
+    [
+      150,
+      -59,
+      0.0
+    ],
+    [
+      165,
+      -66,
+      0.0
+    ],
+    [
+      180,
+      -72,
+      0.0
+    ]
+  ],
+  "pole": [
+    175,
+    70
+  ],
+  "hull": {
+    "neck_back": true,
+    "upper_back": true,
+    "shoulders": false
+  },
+  "clear": 0.006,
+  "offset": 0.004,
+  "edge_clear": 0.0045,
+  "vol_top": 0.008,
+  "vol_back": 0.022,
+  "gather": 0.55,
+  "folds": {
+    "count": 9,
+    "amp": 0.004,
+    "reach": 0.15,
+    "edge_rings": 2
+  },
+  "knot": {
+    "el": -46,
+    "scale": 1.2
+  },
+  "tails": {
+    "length": 0.22,
+    "w0": 0.036,
+    "w1": 0.058,
+    "r_ratio": 0.82
+  },
+  "band_m": 0.014,
+  "earring_hull": false,
+  "hair_visible": false,
+  "drape": {
+    "amp": 0.003,
+    "count": 18
+  },
+  "vol_side": 0.008,
+  "band_style": "plain",
+  "brim": {
+    "w": 0.035,
+    "amp": 0.004,
+    "az": 50
+  }
+}

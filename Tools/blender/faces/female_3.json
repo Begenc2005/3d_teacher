@@ -1,0 +1,62 @@
+{
+  "id": "female_3",
+  "label": "Kadın 3",
+  "character": "female",
+  "summary": "Avrupa/İran yönü daha belirgin: uzun oval yüz, iri badem göz, hafif kemerli ince burun, belirgin yay dudak, yüksek kavisli kaş.",
+  "macro": {
+    "age": 0.56,
+    "weight": 0.47,
+    "muscle": 0.45,
+    "height": 0.66,
+    "proportions": 0.65,
+    "race": {
+      "caucasian": 0.7,
+      "asian": 0.27,
+      "african": 0.03
+    }
+  },
+  "targets": {
+    "head-fat-incr": 0.0,
+    "l-cheek-bones-decr": 0.0,
+    "r-cheek-bones-decr": 0.0,
+    "chin-bones-decr": 0.15,
+    "eyebrows-trans-up": 0.3,
+    "mouth-angles-up": 0.75,
+    "head-oval": 0.45,
+    "head-round": 0.0,
+    "head-scale-vert-incr": 0.06,
+    "chin-height-incr": 0.1,
+    "l-cheek-volume-incr": 0.05,
+    "r-cheek-volume-incr": 0.05,
+    "l-cheek-bones-incr": 0.25,
+    "r-cheek-bones-incr": 0.25,
+    "l-eye-scale-incr": 0.65,
+    "r-eye-scale-incr": 0.65,
+    "l-eye-height2-incr": 0.12,
+    "r-eye-height2-incr": 0.12,
+    "l-eye-corner2-up": 0.1,
+    "r-eye-corner2-up": 0.1,
+    "nose-hump-incr": 0.3,
+    "nose-scale-vert-incr": 0.1,
+    "nose-scale-vert-decr": 0.0,
+    "nose-point-width-decr": 0.35,
+    "mouth-cupidsbow-incr": 0.4,
+    "mouth-upperlip-volume-incr": 0.25,
+    "mouth-lowerlip-volume-incr": 0.35,
+    "eyebrows-angle-up": 0.4
+  },
+  "skin": {
+    "source": "onlytheghosts_young_eurasian_female.mhmat"
+  },
+  "eyebrows": "eyebrow005.mhclo",
+  "eyelashes": "eyelashes03.mhclo",
+  "look": {
+    "skin_tone": "#a97a59",
+    "skin_tone_strength": 0.9,
+    "blush": 0.15,
+    "age_lines": 0.35,
+    "iris_color": "#5a3720",
+    "brow_color": "#1a120e",
+    "brow_density": 2.4
+  }
+}

@@ -63,3 +63,11 @@ Thumbs.db
 # Blender yedekleri
 *.blend1
 *.blend2
+
+# Python önbelleği (Tools/blender)
+__pycache__/
+*.pyc
+
+# C stili yüz varyasyonları: FBX/.blend/dokular yerelde üretilir, commit edilmez
+# (yalnızca Tools/blender/faces/*.json ve docs/previews/C önizlemeleri; seçilen yüz Assets/Characters'a taşınır)
+/Art/Variants/C/

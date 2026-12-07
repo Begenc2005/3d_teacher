@@ -1,0 +1,52 @@
+{
+  "id": "female_1",
+  "label": "Kadın 1",
+  "character": "female",
+  "summary": "Dengeli: oval yüz, badem göz, düz ve küçük burun, orta dolgun dudak, belirgin kavisli kaş.",
+  "macro": {
+    "age": 0.54,
+    "weight": 0.5,
+    "muscle": 0.45,
+    "height": 0.62,
+    "proportions": 0.6,
+    "race": {
+      "caucasian": 0.58,
+      "asian": 0.39,
+      "african": 0.03
+    }
+  },
+  "targets": {
+    "head-fat-incr": 0.0,
+    "l-cheek-bones-decr": 0.0,
+    "r-cheek-bones-decr": 0.0,
+    "chin-bones-decr": 0.15,
+    "eyebrows-trans-up": 0.3,
+    "mouth-angles-up": 0.75,
+    "head-oval": 0.3,
+    "head-round": 0.1,
+    "l-cheek-volume-incr": 0.15,
+    "r-cheek-volume-incr": 0.15,
+    "l-cheek-bones-incr": 0.3,
+    "r-cheek-bones-incr": 0.3,
+    "l-eye-scale-incr": 0.5,
+    "r-eye-scale-incr": 0.5,
+    "l-eye-corner2-up": 0.15,
+    "r-eye-corner2-up": 0.15,
+    "mouth-upperlip-volume-incr": 0.35,
+    "mouth-lowerlip-volume-incr": 0.35
+  },
+  "skin": {
+    "source": "onlytheghosts_young_eurasian_female.mhmat"
+  },
+  "eyebrows": "eyebrow002.mhclo",
+  "eyelashes": "eyelashes02.mhclo",
+  "look": {
+    "skin_tone": "#ad7c5b",
+    "skin_tone_strength": 0.9,
+    "blush": 0.16,
+    "age_lines": 0.35,
+    "iris_color": "#5a3720",
+    "brow_color": "#1a120e",
+    "brow_density": 1.4
+  }
+}

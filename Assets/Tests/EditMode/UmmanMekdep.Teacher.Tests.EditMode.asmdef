@@ -4,7 +4,8 @@
     "references": [
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
-        "UmmanMekdep.Teacher"
+        "UmmanMekdep.Teacher",
+        "UmmanMekdep.Teacher.Editor"
     ],
     "includePlatforms": [
         "Editor"
