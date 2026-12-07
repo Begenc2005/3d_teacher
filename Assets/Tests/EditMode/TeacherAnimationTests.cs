@@ -9,6 +9,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Animations;
 using UnityEngine.Playables;
+using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 
 namespace UmmanMekdep.Teacher.Tests
@@ -182,12 +183,18 @@ namespace UmmanMekdep.Teacher.Tests
                 Camera cam = Object.FindFirstObjectByType<Camera>();
                 Assert.IsNotNull(cam);
                 var framing = cam.GetComponent<TeacherFraming>();
+                Log($"[Render] cihaz={SystemInfo.graphicsDeviceType} {SystemInfo.graphicsDeviceName}, " +
+                    $"boru hattı={(GraphicsSettings.currentRenderPipeline != null ? GraphicsSettings.currentRenderPipeline.name : "yok")}");
                 int written = 0;
                 bool anyDetail = false;
                 foreach (string model in new[] { TeacherAnimationSetup.MaleModelPath, TeacherAnimationSetup.FemaleModelPath })
                 {
                     GameObject go = TeacherAnimationSetup.SwapDemoModel(scene, model);
                     var animator = go.GetComponent<Animator>();
+                    foreach (SkinnedMeshRenderer smr in go.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                    {
+                        smr.updateWhenOffscreen = true; // örneklenen pozda sınır kutusu güncel kalsın
+                    }
                     string who = Path.GetFileNameWithoutExtension(model).Replace("_LOD0", "");
                     foreach ((string clipName, float t) in Poses)
                     {
@@ -198,10 +205,24 @@ namespace UmmanMekdep.Teacher.Tests
                             {
                                 framing.ApplyForAspect((float)w / h);
                             }
+                            if (written == 0)
+                            {
+                                LogDiagnostics(cam, go);
+                            }
                             Texture2D tex = RenderCamera(cam, w, h);
-                            anyDetail |= HasDetail(tex);
-                            File.WriteAllBytes(Path.Combine(OutDir("renders"), $"{who}_{clipName}_{device}.png"),
-                                tex.EncodeToPNG());
+                            bool detail = HasDetail(tex);
+                            anyDetail |= detail;
+                            string name = $"{who}_{clipName}_{device}";
+                            File.WriteAllBytes(Path.Combine(OutDir("renders"), name + ".png"), tex.EncodeToPNG());
+                            if (detail)
+                            {
+                                DumpToLog("renders/" + name + ".jpg", tex.EncodeToJPG(90));
+                            }
+                            else
+                            {
+                                Color32 c = tex.GetPixel(w / 2, h / 2);
+                                Log($"[Render] {name}: tek renk ({c.r},{c.g},{c.b})");
+                            }
                             Object.DestroyImmediate(tex);
                             written++;
                         }
@@ -210,13 +231,48 @@ namespace UmmanMekdep.Teacher.Tests
                 Assert.Greater(written, 0);
                 if (!anyDetail)
                 {
-                    Assert.Inconclusive("Görüntüler tek renk: bu makinede GPU çizimi yok olabilir.");
+                    // Bazı CI makinelerinde yazılım GL'i URP çizimini boş döndürür: test başarısız sayılmasın.
+                    Assert.Ignore("Görüntüler tek renk: bu makinede GPU çizimi yok olabilir.");
                 }
             }
             finally
             {
                 ShaderUtil.allowAsyncCompilation = async;
                 EditorSceneManager.OpenScene(ProjectSetup.DemoScenePath, OpenSceneMode.Single); // kaydetmeden geri al
+            }
+        }
+
+        private static void Log(string msg)
+        {
+            Debug.LogFormat(LogType.Log, LogOption.NoStacktrace, null, "{0}", msg);
+        }
+
+        /// <summary>
+        /// Dosyayı CI günlüğüne base64 parçalar olarak yazar ("@@B64 yol parça/toplam veri"): artefakt indirilemeyen
+        /// ortamlarda günlükten geri kurulur (Tools/ci/extract_log_files.py).
+        /// </summary>
+        private static void DumpToLog(string path, byte[] data)
+        {
+            const int chunk = 3000;
+            string b64 = System.Convert.ToBase64String(data);
+            int n = (b64.Length + chunk - 1) / chunk;
+            for (int i = 0; i < n; i++)
+            {
+                Log($"@@B64 {path} {i + 1}/{n} {b64.Substring(i * chunk, System.Math.Min(chunk, b64.Length - i * chunk))}");
+            }
+        }
+
+        private static void LogDiagnostics(Camera cam, GameObject model)
+        {
+            Transform ct = cam.transform;
+            Log($"[Render] kamera konum={ct.position} yön={ct.forward} fov={cam.fieldOfView} yakın={cam.nearClipPlane} " +
+                $"uzak={cam.farClipPlane} maske={cam.cullingMask} temizle={cam.clearFlags}");
+            foreach (Renderer r in model.GetComponentsInChildren<Renderer>(true))
+            {
+                string mats = string.Join(",", r.sharedMaterials.Select(m =>
+                    m == null ? "null" : m.name + ":" + (m.shader != null ? m.shader.name + (m.shader.isSupported ? "" : "(desteklenmiyor)") : "?")));
+                Log($"[Render] {r.name} etkin={r.enabled && r.gameObject.activeInHierarchy} katman={r.gameObject.layer} " +
+                    $"sınır={r.bounds.center}±{r.bounds.extents} malzeme={mats}");
             }
         }
 
@@ -242,15 +298,26 @@ namespace UmmanMekdep.Teacher.Tests
 
         private static Texture2D RenderCamera(Camera cam, int w, int h)
         {
-            var rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
+            // MSAA'sız hedef: bazı GL sürücülerinde ReadPixels çözülmemiş MSAA dokusundan boş okur.
+            var rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32) { antiAliasing = 1 };
+            rt.Create();
             RenderTexture prevTarget = cam.targetTexture;
             RenderTexture prevActive = RenderTexture.active;
             try
             {
-                cam.targetTexture = rt;
                 cam.aspect = (float)w / h;
-                cam.Render();
-                cam.Render(); // ilk karede gölge/ışık önbellekleri boş olabilir
+                var request = new RenderPipeline.StandardRequest { destination = rt };
+                if (RenderPipeline.SupportsRenderRequest(cam, request))
+                {
+                    RenderPipeline.SubmitRenderRequest(cam, request);
+                    RenderPipeline.SubmitRenderRequest(cam, request); // ilk karede ışık önbellekleri boş olabilir
+                }
+                else
+                {
+                    cam.targetTexture = rt;
+                    cam.Render();
+                    cam.Render();
+                }
                 RenderTexture.active = rt;
                 var tex = new Texture2D(w, h, TextureFormat.RGB24, false);
                 tex.ReadPixels(new Rect(0, 0, w, h), 0, 0);
@@ -262,6 +329,7 @@ namespace UmmanMekdep.Teacher.Tests
                 cam.targetTexture = prevTarget;
                 cam.ResetAspect();
                 RenderTexture.active = prevActive;
+                rt.Release();
                 Object.DestroyImmediate(rt);
             }
         }
@@ -291,6 +359,7 @@ namespace UmmanMekdep.Teacher.Tests
                     string dst = Path.Combine(OutDir("generated"), f);
                     Directory.CreateDirectory(Path.GetDirectoryName(dst));
                     File.Copy(src, dst, true);
+                    DumpToLog("generated/" + f, File.ReadAllBytes(src));
                 }
             }
         }
