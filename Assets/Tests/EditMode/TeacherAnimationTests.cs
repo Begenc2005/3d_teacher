@@ -176,8 +176,8 @@ namespace UmmanMekdep.Teacher.Tests
                     Assert.IsTrue(animator.isHuman, model + ": Humanoid değil");
                     foreach (float t in new[] { 0f, clip.length * 0.5f })
                     {
-                        SamplePose(animator, clip, t);
-                        Log($"[Poz] {name} {Path.GetFileNameWithoutExtension(model)} t={t:0.00} " +
+                        string how = SamplePose(animator, clip, t);
+                        Log($"[Poz] {name} {Path.GetFileNameWithoutExtension(model)} t={t:0.00} yöntem={how} " +
                             $"kalça={animator.GetBoneTransform(HumanBodyBones.Hips).position} " +
                             $"sağ el={animator.GetBoneTransform(HumanBodyBones.RightHand).position}");
                         Vector3 hips = animator.GetBoneTransform(HumanBodyBones.Hips).position;
@@ -204,6 +204,7 @@ namespace UmmanMekdep.Teacher.Tests
                 }
                 finally
                 {
+                    StopSampling();
                     Object.DestroyImmediate(go);
                 }
             }
@@ -268,7 +269,8 @@ namespace UmmanMekdep.Teacher.Tests
                     string who = Path.GetFileNameWithoutExtension(model).Replace("_LOD0", "");
                     foreach ((string clipName, float t) in Poses)
                     {
-                        SamplePose(animator, TeacherAnimationSetup.LoadClip(clipName), t);
+                        string how = SamplePose(animator, TeacherAnimationSetup.LoadClip(clipName), t);
+                        Log($"[Render] {who} {clipName}: örnekleme={how}");
                         foreach ((string device, int w, int h) in new[] { ("telefon", 370, 684), ("tablet", 600, 800) })
                         {
                             if (framing != null)
@@ -307,6 +309,7 @@ namespace UmmanMekdep.Teacher.Tests
             }
             finally
             {
+                StopSampling();
                 ShaderUtil.allowAsyncCompilation = async;
                 EditorSceneManager.OpenScene(ProjectSetup.DemoScenePath, OpenSceneMode.Single); // kaydetmeden geri al
             }
@@ -346,9 +349,19 @@ namespace UmmanMekdep.Teacher.Tests
             }
         }
 
-        /// <summary>Humanoid klibi düzenleme modunda bir zamanda örnekler (Playables).</summary>
-        private static void SamplePose(Animator animator, AnimationClip clip, float time)
+        /// <summary>
+        /// Humanoid klibi düzenleme modunda bir zamanda örnekler. Önce Playables; poz değişmezse (bazı editör
+        /// sürümlerinde düzenleme modunda Animator çıkışı yazılmaz) AnimationMode, sonra AnimationClip.SampleAnimation.
+        /// AnimationMode açık kalır (StopSampling ile kapanır ve değerler geri alınır).
+        /// </summary>
+        private static string SamplePose(Animator animator, AnimationClip clip, float time)
         {
+            Transform hand = animator.GetBoneTransform(HumanBodyBones.RightHand);
+            Transform head = animator.GetBoneTransform(HumanBodyBones.Head);
+            Vector3 h0 = hand.position;
+            Quaternion q0 = head.rotation;
+            bool Moved() => (hand.position - h0).sqrMagnitude > 1e-6f || Quaternion.Angle(head.rotation, q0) > 0.05f;
+
             PlayableGraph graph = PlayableGraph.Create("TeacherPose");
             try
             {
@@ -363,6 +376,33 @@ namespace UmmanMekdep.Teacher.Tests
             finally
             {
                 graph.Destroy();
+            }
+            if (Moved())
+            {
+                return "playables";
+            }
+
+            if (!AnimationMode.InAnimationMode())
+            {
+                AnimationMode.StartAnimationMode();
+            }
+            AnimationMode.BeginSampling();
+            AnimationMode.SampleAnimationClip(animator.gameObject, clip, time);
+            AnimationMode.EndSampling();
+            if (Moved())
+            {
+                return "animationmode";
+            }
+
+            clip.SampleAnimation(animator.gameObject, time);
+            return Moved() ? "sampleanimation" : "değişmedi";
+        }
+
+        private static void StopSampling()
+        {
+            if (AnimationMode.InAnimationMode())
+            {
+                AnimationMode.StopAnimationMode();
             }
         }
 
