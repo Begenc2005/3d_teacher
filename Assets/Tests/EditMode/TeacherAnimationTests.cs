@@ -260,8 +260,10 @@ namespace UmmanMekdep.Teacher.Tests
                 bool anyDetail = false;
                 foreach (string model in new[] { TeacherAnimationSetup.MaleModelPath, TeacherAnimationSetup.FemaleModelPath })
                 {
+                    StopSampling(); // önceki modelin örneklemesi kapansın
                     GameObject go = TeacherAnimationSetup.SwapDemoModel(scene, model);
                     var animator = go.GetComponent<Animator>();
+                    animator.runtimeAnimatorController = null; // sahne kaydedilmez; idle durumu pozu ezmesin
                     foreach (SkinnedMeshRenderer smr in go.GetComponentsInChildren<SkinnedMeshRenderer>(true))
                     {
                         smr.updateWhenOffscreen = true; // örneklenen pozda sınır kutusu güncel kalsın
@@ -350,9 +352,10 @@ namespace UmmanMekdep.Teacher.Tests
         }
 
         /// <summary>
-        /// Humanoid klibi düzenleme modunda bir zamanda örnekler. Önce Playables; poz değişmezse (bazı editör
-        /// sürümlerinde düzenleme modunda Animator çıkışı yazılmaz) AnimationMode, sonra AnimationClip.SampleAnimation.
-        /// AnimationMode açık kalır (StopSampling ile kapanır ve değerler geri alınır).
+        /// Humanoid klibi düzenleme modunda bir zamanda örnekler: AnimationMode (düzenleme modunda Playables'ın
+        /// Animator çıkışı pozu yazmıyor; CI'da doğrulandı), poz değişmezse Playables ve SampleAnimation.
+        /// AnimationMode açık kalır; StopSampling kapatır ve değerleri geri alır. Animator'da controller olmamalı
+        /// (yoksa controller'ın idle durumu pozun üstüne yazar).
         /// </summary>
         private static string SamplePose(Animator animator, AnimationClip clip, float time)
         {
@@ -361,6 +364,18 @@ namespace UmmanMekdep.Teacher.Tests
             Vector3 h0 = hand.position;
             Quaternion q0 = head.rotation;
             bool Moved() => (hand.position - h0).sqrMagnitude > 1e-6f || Quaternion.Angle(head.rotation, q0) > 0.05f;
+
+            if (!AnimationMode.InAnimationMode())
+            {
+                AnimationMode.StartAnimationMode();
+            }
+            AnimationMode.BeginSampling();
+            AnimationMode.SampleAnimationClip(animator.gameObject, clip, time);
+            AnimationMode.EndSampling();
+            if (Moved())
+            {
+                return "animationmode";
+            }
 
             PlayableGraph graph = PlayableGraph.Create("TeacherPose");
             try
@@ -381,19 +396,6 @@ namespace UmmanMekdep.Teacher.Tests
             {
                 return "playables";
             }
-
-            if (!AnimationMode.InAnimationMode())
-            {
-                AnimationMode.StartAnimationMode();
-            }
-            AnimationMode.BeginSampling();
-            AnimationMode.SampleAnimationClip(animator.gameObject, clip, time);
-            AnimationMode.EndSampling();
-            if (Moved())
-            {
-                return "animationmode";
-            }
-
             clip.SampleAnimation(animator.gameObject, time);
             return Moved() ? "sampleanimation" : "değişmedi";
         }
