@@ -249,12 +249,17 @@ def decimate_static_region(obj, ratio):
     _bm.free()
     # kadında boyun başörtüsünün altından açıkta: önü ve yanları seyreltilmez (çökertme boyunda uzun ince
     # üçgen yelpazesi ve yandan bakınca görünen kırık bırakıyordu). Erkekte boyun yakanın altında.
+    # Erkekte de baş-boyun ağırlık geçiş bandı (kulak arkası ve ense dahil) seyreltilmez: çökertme burada
+    # saçtan boyna uzanan uzun üçgenler bırakıyordu; baş 30° dönünce kulak arkasında deri katlanıyor ve
+    # koyu bir kama gibi görünüyordu.
+    _nz = bone_head(S.BONE_PREFIX + "Neck")
+    _hz = bone_head(S.BONE_PREFIX + "Head")
     if WHO == "female":
-        _nz = bone_head(S.BONE_PREFIX + "Neck")
-        _hz = bone_head(S.BONE_PREFIX + "Head")
         neck = (base[:, 2] > _nz.z - 0.01) & (base[:, 2] < _hz.z + 0.01) & (base[:, 1] < _hz.y + 0.02)
-        moved |= neck
-        print("seyreltme: korunan boyun köşesi", int(neck.sum()))
+    else:
+        neck = (base[:, 2] > _nz.z - 0.01) & (base[:, 2] < _hz.z + 0.025)
+    moved |= neck
+    print("seyreltme: korunan boyun köşesi", int(neck.sum()))
     # hareketli bölgenin 1 halka komşuluğunu da koru
     grow = moved.copy()
     for e in obj.data.edges:
