@@ -60,13 +60,14 @@ Koddaki adların tek kaynağı: [`TeacherNames.cs`](Assets/Scripts/Teacher/Teach
 | Dosya | İçerik |
 |---|---|
 | `Assets/Animations/Teacher/<klip>.fbx` | Kılavuzdaki 12 klip, adları birebir; 30 fps, Humanoid, idle pozunda başlayıp biter, pelvis sabit. İki öğretmene de aynı set |
-| `Assets/Animations/Teacher/*.fbx.meta` | Açık Mixamo → Humanoid eşlemesi ve iskelet: ilk içe aktarmada da doğru avatar (eski "LeftUpperLeg not found" hatası yok) |
+| `Assets/Animations/Teacher/*.fbx.meta` | Açık Mixamo → Humanoid eşlemesi ve iskelet: ilk içe aktarmada da doğru avatar (eski "LeftUpperLeg not found" hatası yok). `preserveHierarchy` açık: yalnız iskelet içeren FBX'te kök `Armature` katlanmaz (katlanırsa poz yatık ve 100 kat ölçekli çıkar) |
+| `Assets/Animations/Teacher/Teacher.controller`, `TeacherUpperBody.mask` | GestureController yapısı: taban katman `idle_breathe`, `Gestures` katmanı (üst gövde maskesi) 11 jest + boş `None` |
 | `Tools/blender/anim/` | Rocketbox (MIT) retarget + elle IK klipleri, kadraj/çakışma denetimi, FBX dışa aktarma, önizleme ([README](Tools/blender/README.md#jest-klipleri-faz-2)) |
 | `docs/previews/faz2/` | Kontak sayfası (iki öğretmen, telefon/tablet pencereleri), klip başına MP4, birleşik video |
 
 - `idle_breathe`, `talk_1..3`, `listen` (Rocketbox hareket yakalama) ve `greet` (sağ el göğse + baş eğme),
   `point_board` (gövde izleyiciye göre sola döner, açık avuç tahtayı gösterir; parmakla işaret yok), `explain`
-  (açık avuçlar), `think` (el çenede, bakış yukarı-yana), `nod`, `praise` (açık avuçla onay + baş sallama +
+  (açık avuçlar), `think` (el çenenin önünde, parmak uçları çenede, ağız açık; bakış yukarı-yana), `nod`, `praise` (açık avuçla onay + baş sallama +
   gülümseme), `encourage` (öne eğilme, avuçlar aşağı yatıştırıcı jest).
 - Yüz kanallarına dokunulmaz; yalnız `greet` ve `praise` `Head` üzerinde `mouthSmileLeft/Right` eğrisi taşır.
 - Eller iki pencerede de kadrajda kalır; ön kol/el gövdeye girmez, başörtüsü uçları kollara değmez
@@ -121,7 +122,10 @@ bir kez uyarı loglar ve o parçayı atlar. Model geldiğinde sahnede seçip
 
 - Her push'ta **EditMode testleri** (`game-ci/unity-test-runner@v4`), sonuçlar check run ve artefakt olarak.
   `Render_DemoScreenshots` testi demo sahnesinden iki öğretmenin URP ekran görüntülerini (telefon ve tablet
-  oranı, birkaç jest pozu) `artifacts/renders/` altına yazar; `editmode-test-results` artefaktında.
+  oranı, birkaç jest pozu) `artifacts/renders/` altına yazar; `editmode-test-results` artefaktında. Aynı
+  görüntüler ve kurulumun ürettiği controller/maske/sahne günlüğe de base64 yazılır (`@@B64` satırları):
+  artefakt indirilemeyen ortamda `python3 Tools/ci/extract_log_files.py ci.log çıktı/` ile geri kurulur.
+  `Clip_PosesBothTeachersUpright` her klibin iki öğretmeni de dik tuttuğunu (kalça, baş, eller) denetler.
 - `main` dalına push'ta ayrıca **Android APK** (`game-ci/unity-builder@v4`,
   `UmmanMekdep.Teacher.Editor.AndroidBuild.Build`). Başka dalda derlemek için commit mesajına
   `[android]` yazın ya da Actions > Unity CI > Run workflow > `build_android` (iş akışı main'e girdikten sonra).
