@@ -153,3 +153,39 @@ Yeni Unity dosyalarına `.meta`: `python3 Tools/blender/make_metas.py`.
 FBX: 1 birim = 1 m, Y yukarı, karakter +Z'ye bakar, A-pozu. Unity içe aktarma ayarlarını
 `Assets/Scripts/Editor/TeacherModelPostprocessor.cs` koyar; kılavuz uyumunu
 `Assets/Tests/EditMode/TeacherModelTests.cs` denetler.
+
+## Jest klipleri (Faz 2)
+
+12 klip (`docs/kilavuz.md` bölüm 6) erkek öğretmenin iskeletinde üretilir ve Humanoid ile iki öğretmene de
+uyar. Kaynak: Microsoft Rocketbox animasyonları (MIT, bkz. `docs/CREDITS.md`); Mixamo kullanılmaz.
+
+```bash
+git clone --filter=blob:none --sparse https://github.com/microsoft/Microsoft-Rocketbox /opt/dl/rb
+```
+
+```bash
+git -C /opt/dl/rb sparse-checkout set Assets/Animations/all_animations_max_motextr_static
+```
+
+```bash
+apt install xvfb libegl1 libegl-mesa0
+```
+
+```bash
+Tools/blender/anim/build_anim.sh /opt/dl/rb/Assets/Animations/all_animations_max_motextr_static
+```
+
+| Betik | Görev |
+|---|---|
+| `anim/retarget.py` | Rocketbox Bip01 → Mixamo iskeleti; kemik başına dünya uzayında kalibrasyonlu yön eşleme, pelvis sabit |
+| `anim/clips_spec.py` | 12 klibin tarifi: mocap bölümleri (kaynak kareleri, baş kısma) ve elle anahtarlanan pozlar (avuç merkezi hedefleri, avuç/parmak yönü, dirsek yönü, omurga/boyun açıları, gülümseme) |
+| `anim/build_clips.py` | Klipleri üretir: yeniden örnekleme, IK (iki kemik, bilek bükümünün yarısı ön kola), idle'dan nefes katmanı, uçlarda idle'a kesin bağlama; **kadraja sığdırma** (eller iki pencerede de içeride) ve **gövdeye girmeme** (LOD0 gövde vekiline göre ön kol/el itilir), kadraj raporu |
+| `anim/framing.py` | Kadraj tanımı (göz hizası, 27°, telefon 1:1,85 / tablet 3:4; uzaklık pencereye göre) — Unity'de `TeacherFraming.cs` |
+| `anim/check_clips.py` | LOD0 ağlarıyla çakışma raporu: ön kol/el → gövde (kravat dahil), başörtüsü → kol |
+| `anim/export_clips.py` | `Assets/Animations/Teacher/<klip>.fbx` + `.meta` (Humanoid eşlemesi `unity_skeleton.py`), `Art/Animations/clips_report.json` |
+| `anim/preview_clips.py`, `anim/compose_faz2.py` | EEVEE önizleme kareleri → `docs/previews/faz2` kontak sayfası ve videolar |
+| `unity_skeleton.py` | Unity'nin yazdığı `humanDescription` (human + skeleton) ile birebir aynı listeyi Blender iskeletinden hesaplar |
+
+Koordinatlar (Blender): karakter -Y'ye bakar, +X karakterin solu = izleyicinin sağı; tahta izleyiciye göre
+solda (-X). Klip tarifleri değişince `build_anim.sh` yeniden çalıştırılır; Unity klip ayarlarını (ad, döngü,
+kök kilidi) `TeacherModelPostprocessor.OnPreprocessAnimation` verir.
