@@ -29,14 +29,14 @@ namespace UmmanMekdep.Teacher.Demo
         public Color softboxColor = new Color(1f, 0.97f, 0.93f);
         [Range(0f, 16f)] public float softboxIntensity = 5f;
         [Tooltip("Öğretmenden kutu ışığına yön (dünya uzayı; öğretmen +Z'ye bakar). y = 0: dikey çevirmeye duyarsız.")]
-        public Vector3 softboxDirection = new Vector3(0.35f, 0f, 1f);
+        public Vector3 softboxDirection = new Vector3(-0.35f, 0f, 1f);
         [Range(5f, 60f)] public float softboxAngle = 24f;
 
         [Header("Son işlem")]
         public TonemappingMode tonemapping = TonemappingMode.Neutral;
-        public float postExposure = 0.3f;
-        [Range(-100f, 100f)] public float contrast = -4f;
-        [Range(-100f, 100f)] public float saturation = -4f;
+        public float postExposure = 0.2f;
+        [Range(-100f, 100f)] public float contrast = 6f;
+        [Range(-100f, 100f)] public float saturation = 0f;
 
         private Cubemap _cube;
         private VolumeProfile _profile;

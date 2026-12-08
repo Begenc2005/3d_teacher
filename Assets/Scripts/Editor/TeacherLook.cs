@@ -51,7 +51,7 @@ namespace UmmanMekdep.Teacher.Editor
             m.SetFloat("_Smoothness", 1f);
 
             // Cilt: Blender'daki AgX görüntü dönüşümü turuncuyu kırar; burada doygunluk biraz indirilir.
-            m.SetFloat("_SkinSaturation", 0.62f);
+            m.SetFloat("_SkinSaturation", 0.68f);
             m.SetColor("_SkinTint", new Color(1f, 0.975f, 0.965f));
             m.SetFloat("_SkinSmoothness", 0.4f);
             m.SetFloat("_SkinSpecular", 0.65f);
@@ -66,9 +66,9 @@ namespace UmmanMekdep.Teacher.Editor
             m.SetColor("_ScleraTint", new Color(0.88f, 0.85f, 0.83f));
             m.SetFloat("_EyeLidShadow", 0.45f);
             m.SetFloat("_EyeSmoothness", 0.92f);
-            m.SetVector("_CatchDir", new Vector4(-0.35f, 0.4f, 1f, 0f));
+            m.SetVector("_CatchDir", new Vector4(0.3f, 0.4f, 1f, 0f)); // ana ışık yönünde (görünüm uzayı)
             m.SetFloat("_CatchPower", 900f);
-            m.SetFloat("_CatchIntensity", 1.6f);
+            m.SetFloat("_CatchIntensity", 2.2f);
 
             m.SetFloat("_MouthDarken", 0.65f);
         }
@@ -205,12 +205,14 @@ namespace UmmanMekdep.Teacher.Editor
         /// <summary>Işık kurulumu: ad, yön (ışığın gittiği yön), şiddet, renk, gölge.</summary>
         private static readonly (string name, Vector3 dir, float intensity, Color color, bool shadows)[] Lights =
         {
-            // Ana: izleyicinin solundan (+X), yukarıdan, önden; yumuşak ve hafif gölgeli
-            ("Key Light", new Vector3(-1.2f, -0.75f, -1.9f), 1.9f, new Color(1f, 0.96f, 0.91f), true),
-            // Dolgu: izleyicinin sağından, göz hizasına yakın, serin
-            ("Fill Light", new Vector3(1.6f, -0.2f, -1.6f), 0.6f, new Color(0.92f, 0.95f, 1f), false),
-            // Arka (kenar) ışık: sağ arkadan yukarıdan; omuz ve saç kenarını ayırır
-            ("Rim Light", new Vector3(0.6f, -0.8f, 1.8f), 0.9f, new Color(1f, 0.97f, 0.94f), false),
+            // Blender önizlemesindeki (Tools/blender/render_utils.py) üç alan ışığının Unity eksenlerindeki yönleri
+            // (Blender (x, y, z) -> Unity (-x, z, -y); öğretmen +Z'ye, kamera -Z'ye bakar; izleyicinin sağı = -X).
+            // Ana: önden, izleyicinin sağından, yukarıdan (Blender "PV_Rim"); yumuşak, hafif gölgeli
+            ("Key Light", new Vector3(0.6f, -0.75f, -1.8f), 2.0f, new Color(1f, 0.98f, 0.95f), true),
+            // Dolgu: sağ arkadan, göz hizasına yakın, serin (Blender "PV_Fill"); yanak/çene kenarı
+            ("Fill Light", new Vector3(1.6f, -0.15f, 1.6f), 0.7f, new Color(0.93f, 0.96f, 1f), false),
+            // Arka (kenar) ışık: sol arkadan yukarıdan, sıcak (Blender "PV_Key"); saç, kulak ve omuz kenarı
+            ("Rim Light", new Vector3(-1.2f, -0.65f, 1.9f), 1.4f, new Color(1f, 0.96f, 0.91f), false),
         };
 
         /// <summary>Demo sahnesinin ışıkları, ortamı ve kamera görünümü. Değiştiyse true.</summary>
