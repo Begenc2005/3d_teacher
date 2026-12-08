@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
+using UmmanMekdep.Teacher.Demo;
 using UmmanMekdep.Teacher.Editor;
 using UnityEditor;
 using UnityEditor.Animations;
@@ -244,10 +245,12 @@ namespace UmmanMekdep.Teacher.Tests
         [Test]
         public void Render_DemoScreenshots()
         {
+            ProjectSetup.EnsureUrp(); // HDR, yumuşak gölge, son işlem verisi (Android derlemesindeki gibi)
             CopyGeneratedAssets();
 
             bool async = ShaderUtil.allowAsyncCompilation;
             ShaderUtil.allowAsyncCompilation = false; // yer tutucu (camgöbeği) gölgelendirici olmasın
+            TeacherStudioLook look = null;
             try
             {
                 Scene scene = EditorSceneManager.OpenScene(ProjectSetup.DemoScenePath, OpenSceneMode.Single);
@@ -262,6 +265,14 @@ namespace UmmanMekdep.Teacher.Tests
                 {
                     StopSampling(); // önceki modelin örneklemesi kapansın
                     GameObject go = TeacherAnimationSetup.SwapDemoModel(scene, model);
+                    // Stüdyo görünümü (ortam ışığı, yansıma, tonemapping) oyundaki gibi; yüz dinlenme ifadesinde
+                    look = cam.GetComponent<TeacherStudioLook>();
+                    if (look != null && !look.Applied)
+                    {
+                        look.Apply();
+                        Log("[Render] stüdyo görünümü uygulandı");
+                    }
+                    var face = go.GetComponentInParent<FaceMoodController>();
                     var animator = go.GetComponent<Animator>();
                     animator.runtimeAnimatorController = null; // sahne kaydedilmez; idle durumu pozu ezmesin
                     foreach (SkinnedMeshRenderer smr in go.GetComponentsInChildren<SkinnedMeshRenderer>(true))
@@ -272,6 +283,10 @@ namespace UmmanMekdep.Teacher.Tests
                     foreach ((string clipName, float t) in Poses)
                     {
                         string how = SamplePose(animator, TeacherAnimationSetup.LoadClip(clipName), t);
+                        if (face != null)
+                        {
+                            face.ApplyNow(FaceMood.MoodForGesture(clipName));
+                        }
                         Log($"[Render] {who} {clipName}: örnekleme={how}");
                         foreach ((string device, int w, int h) in new[] { ("telefon", 370, 684), ("tablet", 600, 800) })
                         {
@@ -310,6 +325,16 @@ namespace UmmanMekdep.Teacher.Tests
                             written++;
                         }
                     }
+                    SamplePose(animator, TeacherAnimationSetup.LoadClip(TeacherNames.IdleBreathe), 0f);
+                    if (face != null)
+                    {
+                        face.ApplyNow(FaceMood.Mood.Rest);
+                    }
+                    if (model == TeacherAnimationSetup.MaleModelPath)
+                    {
+                        anyDetail |= RenderPhoneDemo(cam, go, framing);
+                    }
+                    anyDetail |= RenderFaceShots(cam, go, who);
                 }
                 Assert.Greater(written, 0);
                 if (!anyDetail)
@@ -321,9 +346,165 @@ namespace UmmanMekdep.Teacher.Tests
             finally
             {
                 StopSampling();
+                if (look != null && look.Applied)
+                {
+                    look.Revert();
+                }
                 ShaderUtil.allowAsyncCompilation = async;
                 EditorSceneManager.OpenScene(ProjectSetup.DemoScenePath, OpenSceneMode.Single); // kaydetmeden geri al
             }
+        }
+
+        /// <summary>
+        /// Telefon demosunun ekranı (docs/previews/faz3/telefon_demo.jpg): arayüz telefondaki kodla kurulur
+        /// (TeacherPhoneDemo.BuildPreview), öğretmen penceresi öğretmen kamerasıyla ayrıca çizilip yerine konur
+        /// (cihazda kamera görüntü alanı aynı dikdörtgendir). 1080x2340 telefonun yarı çözünürlüğü, üstte 40 px
+        /// durum çubuğu payı.
+        /// </summary>
+        private static bool RenderPhoneDemo(Camera cam, GameObject go, TeacherFraming framing)
+        {
+            var demo = Object.FindFirstObjectByType<TeacherPhoneDemo>();
+            Assert.IsNotNull(demo, "demo sahnesinde TeacherPhoneDemo yok");
+            const int w = 540, h = 1170;
+            var screen = new Vector2Int(w, h);
+            var safe = new Rect(0f, 0f, w, h - 40f);
+            var uiGo = new GameObject("Preview UI Camera");
+            uiGo.transform.position = new Vector3(0f, 500f, 0f); // sahneden uzak
+            var uiCam = uiGo.AddComponent<Camera>();
+            uiCam.clearFlags = CameraClearFlags.SolidColor;
+            uiCam.backgroundColor = new Color(0.93f, 0.93f, 0.92f); // telefondaki arka plan kamerası
+            uiCam.cullingMask = 1 << 5;
+            uiCam.nearClipPlane = 0.1f;
+            uiCam.farClipPlane = 10f;
+            var rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32) { antiAliasing = 1 };
+            rt.Create();
+            GameObject canvas = null;
+            RenderTexture prevActive = RenderTexture.active;
+            try
+            {
+                uiCam.targetTexture = rt;
+                canvas = demo.BuildPreview(uiCam, screen, safe);
+                Canvas.ForceUpdateCanvases();
+                UnityEngine.UI.LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)canvas.transform);
+                Canvas.ForceUpdateCanvases();
+                var request = new RenderPipeline.StandardRequest { destination = rt };
+                if (RenderPipeline.SupportsRenderRequest(uiCam, request))
+                {
+                    RenderPipeline.SubmitRenderRequest(uiCam, request);
+                }
+                else
+                {
+                    uiCam.Render();
+                }
+                RenderTexture.active = rt;
+                var tex = new Texture2D(w, h, TextureFormat.RGB24, false);
+                tex.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+
+                Rect win = demo.WindowRect;
+                int ww = Mathf.RoundToInt(win.width), wh = Mathf.RoundToInt(win.height);
+                if (framing != null)
+                {
+                    framing.ApplyForAspect((float)ww / wh);
+                }
+                List<GameObject> baked = BakeSkinning(go);
+                Texture2D teacher;
+                try
+                {
+                    teacher = RenderCamera(cam, ww, wh);
+                }
+                finally
+                {
+                    UnbakeSkinning(go, baked);
+                }
+                tex.SetPixels(Mathf.RoundToInt(win.x), Mathf.RoundToInt(win.y), ww, wh, teacher.GetPixels());
+                tex.Apply();
+                Object.DestroyImmediate(teacher);
+
+                var ids = demo.ButtonIds.ToList();
+                Log($"[Render] telefon demosu: pencere={win} düğmeler={ids.Count}: {string.Join(", ", ids)}");
+                Assert.AreEqual(6 + TeacherNames.AllClips.Length, ids.Count, "düğme sayısı");
+                bool detail = HasDetail(tex);
+                File.WriteAllBytes(Path.Combine(OutDir("renders"), "telefon_demo.png"), tex.EncodeToPNG());
+                if (detail)
+                {
+                    DumpToLog("renders/telefon_demo.jpg", tex.EncodeToJPG(90));
+                }
+                Object.DestroyImmediate(tex);
+                return detail;
+            }
+            finally
+            {
+                RenderTexture.active = prevActive;
+                uiCam.targetTexture = null;
+                if (canvas != null)
+                {
+                    Object.DestroyImmediate(canvas);
+                }
+                Object.DestroyImmediate(uiGo);
+                rt.Release();
+                Object.DestroyImmediate(rt);
+            }
+        }
+
+        /// <summary>
+        /// Blender önizlemesiyle (Tools/blender/previews.py, docs/previews/final/*_face.jpg) aynı yakın plan:
+        /// hedef göz ortasının 3,5 cm altı, 0,62 m uzaklık, göz hizasının 1 cm altından, 85 mm (36 mm sensör),
+        /// 400x450; önden ve 35° yarım profil. docs/previews/faz3/compare_*.jpg bunlardan oluşturulur.
+        /// </summary>
+        private static bool RenderFaceShots(Camera cam, GameObject go, string who)
+        {
+            var animator = go.GetComponent<Animator>();
+            Transform le = animator.GetBoneTransform(HumanBodyBones.LeftEye);
+            Transform re = animator.GetBoneTransform(HumanBodyBones.RightEye);
+            if (le == null || re == null)
+            {
+                Log($"[Render] {who}: göz kemikleri yok, yakın plan atlandı");
+                return false;
+            }
+            Vector3 eye = 0.5f * (le.position + re.position);
+            var target = new Vector3(eye.x, eye.y - 0.035f, eye.z);
+            const int w = 400, h = 450;
+            float fov = 2f * Mathf.Atan(18f / 85f) * Mathf.Rad2Deg; // dikey (yükseklik büyük kenar)
+            Vector3 p0 = cam.transform.position;
+            Quaternion r0 = cam.transform.rotation;
+            float f0 = cam.fieldOfView;
+            bool detail = false;
+            try
+            {
+                foreach ((string view, float yaw) in new[] { ("front", 0f), ("threequarter", 35f) })
+                {
+                    float a = yaw * Mathf.Deg2Rad;
+                    // Blender: kamera karakterin soluna (Unity'de -X) döner; burun görüntüde sola bakar
+                    var pos = new Vector3(target.x - 0.62f * Mathf.Sin(a), eye.y - 0.01f, target.z + 0.62f * Mathf.Cos(a));
+                    cam.transform.SetPositionAndRotation(pos, Quaternion.LookRotation(target - pos, Vector3.up));
+                    cam.fieldOfView = fov;
+                    List<GameObject> baked = BakeSkinning(go);
+                    Texture2D tex;
+                    try
+                    {
+                        tex = RenderCamera(cam, w, h);
+                    }
+                    finally
+                    {
+                        UnbakeSkinning(go, baked);
+                    }
+                    bool d = HasDetail(tex);
+                    detail |= d;
+                    string name = $"{who}_face_{view}";
+                    File.WriteAllBytes(Path.Combine(OutDir("renders"), name + ".png"), tex.EncodeToPNG());
+                    if (d)
+                    {
+                        DumpToLog("renders/" + name + ".jpg", tex.EncodeToJPG(92));
+                    }
+                    Object.DestroyImmediate(tex);
+                }
+            }
+            finally
+            {
+                cam.transform.SetPositionAndRotation(p0, r0);
+                cam.fieldOfView = f0;
+            }
+            return detail;
         }
 
         private static void Log(string msg)
@@ -349,6 +530,11 @@ namespace UmmanMekdep.Teacher.Tests
         private static void LogDiagnostics(Camera cam, GameObject model)
         {
             Transform ct = cam.transform;
+            var urp = GraphicsSettings.currentRenderPipeline as UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset;
+            var camData = cam.GetComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>();
+            Log($"[Render] HDR={(urp != null && urp.supportsHDR)} son işlem={(camData != null && camData.renderPostProcessing)} " +
+                $"ortam={RenderSettings.ambientMode} yansıma={RenderSettings.defaultReflectionMode} güneş={(RenderSettings.sun != null ? RenderSettings.sun.name : "yok")} " +
+                $"renk uzayı={QualitySettings.activeColorSpace}");
             Log($"[Render] kamera konum={ct.position} yön={ct.forward} fov={cam.fieldOfView} yakın={cam.nearClipPlane} " +
                 $"uzak={cam.farClipPlane} maske={cam.cullingMask} temizle={cam.clearFlags}");
             foreach (Renderer r in model.GetComponentsInChildren<Renderer>(true))

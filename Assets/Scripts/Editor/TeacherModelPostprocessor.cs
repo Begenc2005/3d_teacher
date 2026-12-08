@@ -20,7 +20,7 @@ namespace UmmanMekdep.Teacher.Editor
     ///    yüzünden bacakları bulamıyordu).
     ///  - Materyaller harici URP/Lit .mat dosyalarına (Materials/&lt;ad&gt;.mat) eşlenir; dokular ada göre
     ///    bağlanır: "TeacherMale_LOD0_Skin" -> Textures/TeacherMale_LOD0_Skin_{BaseColor,Normal,MetallicSmoothness}.png.
-    ///    "_Cards" materyalleri (saç, kaş, kirpik) alfa kesimli ve çift yüzlüdür.
+    ///    "_Cards" materyalleri (saç, kaş, kirpik) çift yüzlü, yumuşak kenarlı (alfa karışımı + kesim, TeacherHair).
     /// Dokular: *_Normal -> normal haritası, *_MetallicSmoothness -> doğrusal (sRGB kapalı),
     /// LOD1 dokuları en fazla 1024, LOD0 en fazla 2048. ASTC ayarı programcıya bırakıldı.
     ///
@@ -114,7 +114,12 @@ namespace UmmanMekdep.Teacher.Editor
             mi.importCameras = false;
             mi.importLights = false;
             mi.importNormals = ModelImporterNormals.Import;
-            mi.importBlendShapeNormals = ModelImporterNormals.Calculate;
+            // Blendshape'li mesh'te eski yöntem tüm normalleri yumuşatma gruplarından yeniden hesaplar: Blender'ın
+            // (yüz başına) gruplarıyla göz/ağız/burun çevresinde normal kopar, yüzde açık "hale" lekeleri çıkar.
+            // FBX'teki normaller (Blender'daki gibi) kullanılsın; blendshape normalleri de hesaplanmasın
+            // (küçük ağız/göz hareketlerinde fark görünmez, mobilde bellek ve GPU tasarrufu).
+            SetLegacyBlendShapeNormals(mi, false);
+            mi.importBlendShapeNormals = ModelImporterNormals.None;
             mi.importTangents = ModelImporterTangents.CalculateMikk;
             mi.skinWeights = ModelImporterSkinWeights.Standard; // 4 ağırlık
             mi.optimizeGameObjects = false;
@@ -126,6 +131,31 @@ namespace UmmanMekdep.Teacher.Editor
 
             mi.materialImportMode = ModelImporterMaterialImportMode.ImportViaMaterialDescription;
             mi.materialLocation = ModelImporterMaterialLocation.InPrefab;
+        }
+
+        /// <summary>İçe aktarıcının "legacyComputeAllNormalsFromSmoothingGroupsWhenMeshHasBlendShapes" ayarı.</summary>
+        public static bool GetLegacyBlendShapeNormals(ModelImporter mi)
+        {
+            SerializedProperty p = new SerializedObject(mi).FindProperty(LegacyNormalsProperty);
+            return p != null && p.boolValue;
+        }
+
+        private const string LegacyNormalsProperty = "legacyComputeAllNormalsFromSmoothingGroupsWhenMeshHasBlendShapes";
+
+        private static void SetLegacyBlendShapeNormals(ModelImporter mi, bool value)
+        {
+            var so = new SerializedObject(mi);
+            SerializedProperty p = so.FindProperty(LegacyNormalsProperty);
+            if (p == null)
+            {
+                Debug.LogWarning("[TeacherModelPostprocessor] " + LegacyNormalsProperty + " ayarı bulunamadı");
+                return;
+            }
+            if (p.boolValue != value)
+            {
+                p.boolValue = value;
+                so.ApplyModifiedPropertiesWithoutUndo();
+            }
         }
 
         /// <summary>Eşleme varsa Humanoid; yoksa bu tur Generic (otomatik eşleme hatası olmasın).</summary>
@@ -223,10 +253,10 @@ namespace UmmanMekdep.Teacher.Editor
             bool cards = n.Contains("_Cards_") && n.EndsWith("_BaseColor");
             ti.alphaSource = linear || cards ? TextureImporterAlphaSource.FromInput : TextureImporterAlphaSource.None;
             ti.alphaIsTransparency = cards;
-            // İnce alfa kesimli teller (saç kartları, kaş, kirpik) küçük mip seviyelerinde kaybolmasın:
-            // her mip seviyesinde 0,5 eşiğini geçen alan korunur (malzemedeki _Cutoff ile aynı).
+            // İnce teller (saç kartları, kaş, kirpik) küçük mip seviyelerinde kaybolmasın: her mip seviyesinde
+            // çekirdek eşiğini (malzemedeki _Cutoff, TeacherHair) geçen alan korunur.
             ti.mipMapsPreserveCoverage = cards;
-            ti.alphaTestReferenceValue = 0.5f;
+            ti.alphaTestReferenceValue = cards ? TeacherLook.CardsCutoff : 0.5f;
         }
 
         /// <summary>Gömülü materyal yalnızca yedek: asıl materyaller harici .mat (bkz. EnsureMaterials).</summary>
@@ -448,10 +478,20 @@ namespace UmmanMekdep.Teacher.Editor
             return changed;
         }
 
-        /// <summary>URP/Lit ayarları ve ada göre dokular. Dokulardan biri yoksa false.</summary>
+        /// <summary>
+        /// Ada göre dokular; cilt/göz/ağız içi materyalleri (_Skin, _Misc, _SkinMisc) "Umman Mekdep/Teacher Skin",
+        /// kartlar (_Cards) "Umman Mekdep/Teacher Hair" gölgelendiricisi (TeacherLook), diğerleri URP/Lit.
+        /// Dokulardan biri yoksa false.
+        /// </summary>
         public static bool ConfigureMaterial(Material material, Shader lit, string texDir, string name)
         {
-            material.shader = lit;
+            Shader skin = TeacherLook.UsesSkinShader(name) ? Shader.Find(TeacherLook.SkinShaderName) : null;
+            if (TeacherLook.UsesSkinShader(name) && skin == null)
+            {
+                Debug.LogWarning("[TeacherModelPostprocessor] " + TeacherLook.SkinShaderName + " bulunamadı; URP/Lit kullanılıyor: " + name);
+            }
+            Shader hair = name.EndsWith("_Cards") ? Shader.Find(TeacherLook.HairShaderName) : null;
+            material.shader = skin != null ? skin : hair != null ? hair : lit;
             material.SetColor("_BaseColor", Color.white);
             var baseMap = AssetDatabase.LoadAssetAtPath<Texture2D>(texDir + name + "_BaseColor.png");
             var normal = AssetDatabase.LoadAssetAtPath<Texture2D>(texDir + name + "_Normal.png");
@@ -496,6 +536,14 @@ namespace UmmanMekdep.Teacher.Editor
                 material.DisableKeyword("_ALPHATEST_ON");
                 material.SetOverrideTag("RenderType", "Opaque");
                 material.renderQueue = (int)RenderQueue.Geometry;
+            }
+            if (skin != null)
+            {
+                TeacherLook.ApplySkinMaterial(material, name);
+            }
+            else
+            {
+                TeacherLook.ApplyLitMaterial(material, name);
             }
             return baseMap != null && normal != null && ms != null;
         }

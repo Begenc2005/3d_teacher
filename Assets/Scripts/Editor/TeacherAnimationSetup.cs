@@ -222,6 +222,8 @@ namespace UmmanMekdep.Teacher.Editor
                 }
                 framing.Apply();
             }
+            changed |= TeacherLook.ConfigureScene(scene);
+            changed |= TeacherPhoneDemoSetup.Configure(scene, teacher, cam, ac);
             return changed;
         }
 
@@ -243,6 +245,12 @@ namespace UmmanMekdep.Teacher.Editor
             yield return ControllerPath;
             yield return MaskPath;
             yield return ProjectSetup.DemoScenePath;
+            yield return ProjectSetup.UrpAssetPath;
+            yield return ProjectSetup.UrpRendererPath;
+            foreach (string guid in AssetDatabase.FindAssets("t:Material", new[] { "Assets/Characters" }))
+            {
+                yield return AssetDatabase.GUIDToAssetPath(guid);
+            }
         }
     }
 }

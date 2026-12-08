@@ -52,8 +52,8 @@ namespace UmmanMekdep.Teacher.Editor
                 // Ucuz Android için muhafazakâr ayarlar (kılavuz bölüm 3).
                 asset.renderScale = 1f;
                 asset.msaaSampleCount = 2;
-                asset.shadowDistance = 5f;
-                asset.supportsHDR = false;
+                asset.shadowDistance = 3f;
+                asset.supportsHDR = true; // tonemapping (TeacherLook); 32 bit renk tamponu
                 AssetDatabase.CreateAsset(asset, UrpAssetPath);
                 AssetDatabase.SaveAssets();
                 Debug.Log("[ProjectSetup] URP varlığı oluşturuldu: " + UrpAssetPath);
@@ -62,6 +62,11 @@ namespace UmmanMekdep.Teacher.Editor
             if (GraphicsSettings.defaultRenderPipeline != asset)
             {
                 GraphicsSettings.defaultRenderPipeline = asset;
+            }
+            if (TeacherLook.ConfigureUrp(asset))
+            {
+                AssetDatabase.SaveAssets();
+                Debug.Log("[ProjectSetup] URP görünüm ayarları güncellendi (HDR, yumuşak gölge, son işlem).");
             }
         }
 

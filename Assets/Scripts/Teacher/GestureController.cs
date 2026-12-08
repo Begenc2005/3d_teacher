@@ -186,6 +186,33 @@ namespace UmmanMekdep.Teacher
             return true;
         }
 
+        /// <summary>
+        /// Önizleme (demo düğmeleri): 12 klipten herhangi birini bir kez oynatır. Döngü klipleri (talk_1..3,
+        /// listen) bir tur çalar; idle_breathe tüm jestleri bırakır. Paketlerde <see cref="Play"/> kullanılır.
+        /// </summary>
+        public bool Preview(string clip)
+        {
+            if (!TeacherNames.IsKnownClip(clip))
+            {
+                _warn.Warn("preview:" + clip, $"[{Tag}] Bilinmeyen klip \"{clip}\".", this);
+                return false;
+            }
+            if (clip == TeacherNames.IdleBreathe)
+            {
+                StopAll();
+                return _ready;
+            }
+            if (!_ready || !_available.Contains(clip))
+            {
+                _warn.Warn("preview-missing:" + clip, $"[{Tag}] \"{clip}\" oynatılamadı (Animator hazır değil ya da durum yok).", this);
+                return false;
+            }
+            _listening = false;
+            _oneShot = clip;
+            CrossFade(clip);
+            return true;
+        }
+
         /// <summary>Tüm jestleri bırakır, öğretmeni boşta (idle_breathe) bırakır.</summary>
         public void StopAll()
         {
