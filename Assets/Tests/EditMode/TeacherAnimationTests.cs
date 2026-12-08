@@ -310,6 +310,8 @@ namespace UmmanMekdep.Teacher.Tests
                             written++;
                         }
                     }
+                    SamplePose(animator, TeacherAnimationSetup.LoadClip(TeacherNames.IdleBreathe), 0f);
+                    anyDetail |= RenderFaceShots(cam, go, who);
                 }
                 Assert.Greater(written, 0);
                 if (!anyDetail)
@@ -324,6 +326,67 @@ namespace UmmanMekdep.Teacher.Tests
                 ShaderUtil.allowAsyncCompilation = async;
                 EditorSceneManager.OpenScene(ProjectSetup.DemoScenePath, OpenSceneMode.Single); // kaydetmeden geri al
             }
+        }
+
+        /// <summary>
+        /// Blender önizlemesiyle (Tools/blender/previews.py, docs/previews/final/*_face.jpg) aynı yakın plan:
+        /// hedef göz ortasının 3,5 cm altı, 0,62 m uzaklık, göz hizasının 1 cm altından, 85 mm (36 mm sensör),
+        /// 400x450; önden ve 35° yarım profil. docs/previews/faz3/compare_*.jpg bunlardan oluşturulur.
+        /// </summary>
+        private static bool RenderFaceShots(Camera cam, GameObject go, string who)
+        {
+            var animator = go.GetComponent<Animator>();
+            Transform le = animator.GetBoneTransform(HumanBodyBones.LeftEye);
+            Transform re = animator.GetBoneTransform(HumanBodyBones.RightEye);
+            if (le == null || re == null)
+            {
+                Log($"[Render] {who}: göz kemikleri yok, yakın plan atlandı");
+                return false;
+            }
+            Vector3 eye = 0.5f * (le.position + re.position);
+            var target = new Vector3(eye.x, eye.y - 0.035f, eye.z);
+            const int w = 400, h = 450;
+            float fov = 2f * Mathf.Atan(18f / 85f) * Mathf.Rad2Deg; // dikey (yükseklik büyük kenar)
+            Vector3 p0 = cam.transform.position;
+            Quaternion r0 = cam.transform.rotation;
+            float f0 = cam.fieldOfView;
+            bool detail = false;
+            try
+            {
+                foreach ((string view, float yaw) in new[] { ("front", 0f), ("threequarter", 35f) })
+                {
+                    float a = yaw * Mathf.Deg2Rad;
+                    // Blender: kamera karakterin soluna (Unity'de -X) döner; burun görüntüde sola bakar
+                    var pos = new Vector3(target.x - 0.62f * Mathf.Sin(a), eye.y - 0.01f, target.z + 0.62f * Mathf.Cos(a));
+                    cam.transform.SetPositionAndRotation(pos, Quaternion.LookRotation(target - pos, Vector3.up));
+                    cam.fieldOfView = fov;
+                    List<GameObject> baked = BakeSkinning(go);
+                    Texture2D tex;
+                    try
+                    {
+                        tex = RenderCamera(cam, w, h);
+                    }
+                    finally
+                    {
+                        UnbakeSkinning(go, baked);
+                    }
+                    bool d = HasDetail(tex);
+                    detail |= d;
+                    string name = $"{who}_face_{view}";
+                    File.WriteAllBytes(Path.Combine(OutDir("renders"), name + ".png"), tex.EncodeToPNG());
+                    if (d)
+                    {
+                        DumpToLog("renders/" + name + ".jpg", tex.EncodeToJPG(92));
+                    }
+                    Object.DestroyImmediate(tex);
+                }
+            }
+            finally
+            {
+                cam.transform.SetPositionAndRotation(p0, r0);
+                cam.fieldOfView = f0;
+            }
+            return detail;
         }
 
         private static void Log(string msg)
