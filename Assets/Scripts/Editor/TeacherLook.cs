@@ -246,7 +246,7 @@ namespace UmmanMekdep.Teacher.Editor
             // Blender önizlemesindeki (Tools/blender/render_utils.py) üç alan ışığının Unity eksenlerindeki yönleri
             // (Blender (x, y, z) -> Unity (-x, z, -y); öğretmen +Z'ye, kamera -Z'ye bakar; izleyicinin sağı = -X).
             // Ana: önden, izleyicinin sağından, yukarıdan (Blender "PV_Rim"); yumuşak, hafif gölgeli
-            ("Key Light", new Vector3(0.6f, -0.75f, -1.8f), 2.2f, new Color(1f, 0.98f, 0.95f), true),
+            ("Key Light", new Vector3(0.6f, -0.75f, -1.8f), 2.3f, new Color(1f, 0.98f, 0.95f), true),
             // Dolgu: sağ arkadan, göz hizasına yakın, serin (Blender "PV_Fill"); yanak/çene kenarı
             ("Fill Light", new Vector3(1.6f, -0.15f, 1.6f), 0.7f, new Color(0.93f, 0.96f, 1f), false),
             // Arka (kenar) ışık: sol arkadan yukarıdan, sıcak (Blender "PV_Key"); saç, kulak ve omuz kenarı
