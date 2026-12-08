@@ -34,7 +34,7 @@ namespace UmmanMekdep.Teacher.Demo
 
         [Header("Son işlem")]
         public TonemappingMode tonemapping = TonemappingMode.Neutral;
-        public float postExposure = 0.15f;
+        public float postExposure = 0.05f;
         [Range(-100f, 100f)] public float contrast = 6f;
         [Range(-100f, 100f)] public float saturation = 0f;
 

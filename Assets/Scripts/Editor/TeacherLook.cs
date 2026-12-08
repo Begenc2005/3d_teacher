@@ -86,7 +86,7 @@ namespace UmmanMekdep.Teacher.Editor
         }
 
         /// <summary>Kartların (saç, kaş, kirpik) çekirdek alfa eşiği; altındaki yumuşak kenar saçak geçişinde karışır.</summary>
-        public const float CardsCutoff = 0.5f;
+        public const float CardsCutoff = 0.85f;
 
         /// <summary>Kartların gölgelendiricisi (çekirdek + yumuşak saçak, çift yüz, URP Lit aydınlatması).</summary>
         public const string HairShaderName = "Umman Mekdep/Teacher Hair";

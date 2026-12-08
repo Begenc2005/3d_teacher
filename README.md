@@ -105,14 +105,16 @@ Fonem → vizem eşlemesi (sunucu için): [`Tools/visemes`](Tools/visemes/README
 
 | Dosya | İçerik |
 |---|---|
-| `Assets/Shaders/TeacherSkin.shader`, `TeacherSkinForward.hlsl` | Cilt + göz + ağız içi için ucuz URP gölgelendiricisi (tek geçiş, 3 doku): wrap aydınlatma, gölge sınırında kırmızımsı saçılma, sıcak kenar ışığı, doygunluk ayarı; gözde kamera yönlü kornea parıltısı, kırık beyaz sklera ve üst kapak gölgesi; diş/dil karartma. Bölgeler atlas UV dikdörtgenleriyle (`_SkinRect`, `_EyeRect`, `_SilverRect`) seçilir; kumaş ve saç kartları URP/Lit |
+| `Assets/Shaders/TeacherSkin.shader`, `TeacherSkinForward.hlsl` | Cilt + göz + ağız içi için ucuz URP gölgelendiricisi (tek geçiş, 3 doku): wrap aydınlatma, gölge sınırında kırmızımsı saçılma, sıcak kenar ışığı, doygunluk ayarı; gözde kamera yönlü kornea parıltısı, kırık beyaz sklera ve üst kapak gölgesi; diş/dil karartma. Bölgeler atlas UV dikdörtgenleriyle (`_SkinRect`, `_EyeRect`, `_SilverRect`) seçilir; kumaş URP/Lit |
+| `Assets/Shaders/TeacherHair.shader` | Saç/kaş/kirpik kartları: URP Lit aydınlatması, iki geçiş (alfa ≥ 0,85 çekirdek derinlik yazar, yumuşak kenar karışımla); tırtıklı saç çizgisi ve kaş/kirpik noktaları yok |
 | `Assets/Scripts/Editor/TeacherLook.cs` | Görünüm değerlerinin tek yeri: materyal parametreleri, URP (HDR 32 bit, yumuşak gölge, tek kaskad, son işlem verisi), sahne ışıkları (ana yumuşak gölgeli + dolgu + arka ışık) |
 | `Assets/Scripts/Demo/TeacherStudioLook.cs` | Kamerada: üç renkli ortam SH'si (pişirme gerekmez), 32 px yansıma küpü (yumuşak kutu ışığı), Neutral tonemapping + hafif renk ayarı (Volume), kamerada son işlem |
 | `Assets/Scripts/Demo/TeacherPhoneDemo.cs` | APK'daki demo: dikey kadraj (öğretmen sağ üstte ~1:1,85, solda boş tahta), Erkek/Kadın, LOD0/LOD1, örnek cümle (TK + RU paketleri ses + vizem + jest + bakış), 12 jest düğmesi, hedef 30/60 FPS, FPS sayacı |
 | `Assets/Scripts/Teacher/TeacherRigBuilder.cs` | Çalışırken modelden tam öğretmen kurar (öğretmen/LOD değiştirme) |
 | `Assets/Scripts/Teacher/TeacherAudioLoader.cs` | Paketteki `audio` → `AudioClip`: StreamingAssets (Android'de `jar:` yolu) veya URL (`baseUrl`), UnityWebRequest, .ogg/.wav/.mp3, önbellek. `TeacherPacketPlayer.LoadAndPlay(json, baseUrl)` / `LoadAndPlayFile(yol)` |
 | `Assets/StreamingAssets/TeacherPackets/` | Kılavuz test cümleleri: `salam_tk` ve `privet_ru` (.json + .ogg; `Tools/visemes/make_unity_packets.py`, espeak-ng) |
-| `docs/previews/faz3/` | Blender önizlemesi ile Unity yakın planlarının karşılaştırması (`compare_*.jpg`; `Tools/ci/compose_faz3.py`) |
+| `docs/previews/faz3/` | Blender önizlemesi ile Unity yakın planlarının karşılaştırması (`compare_*.jpg`: Blender / Unity önce / Unity sonra; `Tools/ci/compose_faz3.py`), telefon demosunun CI'daki ekranı (`telefon_demo.jpg`, 1080x2340'ın yarısı) |
+| `*.fbx.meta` (karakterler) | Normaller FBX'ten (eski "blendshape'li mesh'te yeniden hesapla" kapalı): göz/ağız/burun çevresindeki açık lekeler bundandı |
 | `docs/telefon_testi.md` | APK'yı indirme, telefona kurma ve 30 FPS testi (adım adım) |
 
 ### Eksik model/klipler

@@ -1,8 +1,8 @@
 // Umman Mekdep - öğretmen saç/kaş/kirpik kartları (URP, mobil).
 // URP Lit'in kendi aydınlatma kodu (LitInput.hlsl + LitForwardPass.hlsl), iki geçiş (klasik saç yöntemi):
-//  1) Çekirdek: alfa >= _Cutoff (0,5) olan pikseller opak gibi, derinlik yazarak (kartlar ve saç kabuğu
+//  1) Çekirdek: alfa >= _Cutoff (0,85) olan pikseller opak gibi, derinlik yazarak (kartlar ve saç kabuğu
 //     birbirini doğru örter; sıralama sorunu yok).
-//  2) Saçak: çekirdeğin olmadığı yumuşak kenar (alfa 0,02 .. 0,5) alfa karışımıyla, derinlik yazmadan
+//  2) Saçak: çekirdeğin olmadığı yumuşak kenar (alfa 0,02 .. 0,85) alfa karışımıyla, derinlik yazmadan
 //     (yumuşak saç çizgisi, kaş ve kirpik uçları; Blender önizlemesindeki gibi).
 // Çift yüzlü. AlphaTest kuyruğunda: opak cilt/kumaştan sonra çizilir. URP/Lit'in saydam modu kullanılamaz:
 // malzeme her yüklendiğinde doğrulanır ve derinlik yazımı kapatılır.
@@ -12,7 +12,7 @@ Shader "Umman Mekdep/Teacher Hair"
     {
         [MainTexture] _BaseMap("Albedo", 2D) = "white" {}
         [MainColor] _BaseColor("Color", Color) = (1, 1, 1, 1)
-        _Cutoff("Alpha Cutoff", Range(0.0, 1.0)) = 0.5
+        _Cutoff("Alpha Cutoff", Range(0.0, 1.0)) = 0.85
         _Smoothness("Smoothness", Range(0.0, 1.0)) = 1.0
         _Metallic("Metallic", Range(0.0, 1.0)) = 1.0
         _MetallicGlossMap("Metallic", 2D) = "white" {}
