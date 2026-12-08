@@ -88,30 +88,35 @@ namespace UmmanMekdep.Teacher.Editor
         /// <summary>Kartların (saç, kaş, kirpik) alfa kesimi: kenarı kaba, tırtıklı saç çizgisi verir.</summary>
         public const float CardsCutoff = 0.12f;
 
+        /// <summary>Kartların gölgelendiricisi (alfa karışımı + derinlik yazımı + çift yüz, URP Lit aydınlatması).</summary>
+        public const string HairShaderName = "Umman Mekdep/Teacher Hair";
+
         /// <summary>
-        /// Saç/kaş/kirpik kartları yumuşak kenarlı: saydam (alfa karışımı), derinlik yazılır, çok saydam pikseller
-        /// kesilir (<see cref="CardsCutoff"/>). Kartlar opak cildin üstüne, ondan sonra çizilir; derinlik yazdığı için
-        /// kartlar arasında sıralama sorunu olmaz. Mobilde ek maliyet yalnızca küçük kart alanı kadar karışım.
+        /// Saç/kaş/kirpik kartları yumuşak kenarlı: <see cref="HairShaderName"/> (saydam kuyruk, derinlik yazar,
+        /// çok saydam pikseller <see cref="CardsCutoff"/> ile kesilir). Kartlar opak cildin üstüne, ondan sonra
+        /// çizilir; derinlik yazdığı için kartlar arasında sıralama sorunu olmaz. URP/Lit kullanılamaz: saydam
+        /// Lit malzemesi her yüklendiğinde doğrulanır ve derinlik yazımı kapatılır. Mobilde ek maliyet yalnızca
+        /// küçük kart alanı kadar karışım.
         /// </summary>
         private static void ApplySoftCards(Material m)
         {
-            m.SetFloat("_Surface", 1f); // saydam
-            m.SetFloat("_Blend", 0f); // alfa
-            m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
-            m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-            m.SetFloat("_SrcBlendAlpha", (float)UnityEngine.Rendering.BlendMode.One);
-            m.SetFloat("_DstBlendAlpha", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-            m.SetFloat("_ZWrite", 1f);
-            m.SetFloat("_ZWriteControl", 1f); // zorla açık
+            Shader hair = Shader.Find(HairShaderName);
+            if (hair == null)
+            {
+                Debug.LogWarning("[TeacherLook] " + HairShaderName + " bulunamadı; kartlar alfa kesimli URP/Lit kalır.");
+                return;
+            }
+            if (m.shader != hair)
+            {
+                m.shader = hair;
+            }
+            m.SetFloat("_Surface", 1f);
             m.SetFloat("_AlphaClip", 1f);
             m.SetFloat("_Cutoff", CardsCutoff);
-            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
             m.EnableKeyword("_ALPHATEST_ON");
-            m.DisableKeyword("_ALPHAPREMULTIPLY_ON");
-            m.DisableKeyword("_ALPHAMODULATE_ON");
+            m.DisableKeyword("_SURFACE_TYPE_TRANSPARENT"); // gölgelendiricide sabit
             m.SetOverrideTag("RenderType", "Transparent");
             m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
-            m.SetShaderPassEnabled("ShadowCaster", true);
         }
 
         // ------------------------------------------------------------------ URP

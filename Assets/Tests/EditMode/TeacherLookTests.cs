@@ -58,13 +58,14 @@ namespace UmmanMekdep.Teacher.Tests
             }
         }
 
-        [Test]
-        public void SkinShader_CompilesAndIsSupported()
+        [TestCase(TeacherLook.SkinShaderName)]
+        [TestCase(TeacherLook.HairShaderName)]
+        public void Shader_CompilesAndIsSupported(string name)
         {
-            Shader s = Shader.Find(TeacherLook.SkinShaderName);
-            Assert.IsNotNull(s, TeacherLook.SkinShaderName + " yok");
-            Assert.IsTrue(s.isSupported, "Cilt gölgelendiricisi bu platformda desteklenmiyor");
-            Assert.IsFalse(ShaderUtil.ShaderHasError(s), "Cilt gölgelendiricisinde derleme hatası: " +
+            Shader s = Shader.Find(name);
+            Assert.IsNotNull(s, name + " yok");
+            Assert.IsTrue(s.isSupported, name + " bu platformda desteklenmiyor");
+            Assert.IsFalse(ShaderUtil.ShaderHasError(s), name + " derleme hatası: " +
                 string.Join("; ", ShaderUtil.GetShaderMessages(s).Select(m => m.message)));
         }
 
@@ -91,6 +92,10 @@ namespace UmmanMekdep.Teacher.Tests
                     }
                     Assert.That(m.GetFloat("_EyeSmoothness"), Is.GreaterThanOrEqualTo(0.85f), m.name + " göz pürüzsüzlüğü");
                 }
+                else if (m.name.EndsWith("_Cards"))
+                {
+                    Assert.AreEqual(TeacherLook.HairShaderName, m.shader.name, m.name);
+                }
                 else
                 {
                     Assert.AreEqual("Universal Render Pipeline/Lit", m.shader.name, m.name);
@@ -99,9 +104,7 @@ namespace UmmanMekdep.Teacher.Tests
                 {
                     Assert.IsTrue(m.IsKeywordEnabled("_ALPHATEST_ON"), m.name + " alfa kesim kapalı");
                     Assert.AreEqual(TeacherLook.CardsCutoff, m.GetFloat("_Cutoff"), 1e-4f);
-                    // yumuşak kenar: alfa karışımı + derinlik yazımı, cilt opak kuyruktan sonra
-                    Assert.IsTrue(m.IsKeywordEnabled("_SURFACE_TYPE_TRANSPARENT"), m.name + " saydam değil");
-                    Assert.AreEqual(1f, m.GetFloat("_ZWrite"), m.name + " derinlik yazmıyor");
+                    // yumuşak kenar: alfa karışımı + derinlik yazımı (gölgelendiricide sabit), cilt opak kuyruktan sonra
                     Assert.AreEqual((int)UnityEngine.Rendering.RenderQueue.Transparent, m.renderQueue, m.name);
                 }
             }

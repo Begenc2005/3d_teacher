@@ -261,6 +261,9 @@ namespace UmmanMekdep.Teacher.Demo
             controls = new Rect(safe.x + margin, safe.y + margin, safe.width - 2f * margin, window.y - safe.y - 2f * margin);
         }
 
+        /// <summary>Son düzende öğretmen penceresi (piksel, sol alt köken).</summary>
+        public Rect WindowRect { get; private set; }
+
         private void Layout(bool force)
         {
             Rect safe = Screen.safeArea;
@@ -271,8 +274,14 @@ namespace UmmanMekdep.Teacher.Demo
             }
             _lastSafe = safe;
             _lastScreen = screen;
+            LayoutFor(safe, screen, true);
+        }
+
+        private void LayoutFor(Rect safe, Vector2Int screen, bool applyCamera)
+        {
             ComputeLayout(safe, windowWidth, windowAspect, maxWindowHeight, out Rect window, out Rect board, out Rect controls);
-            if (teacherCamera != null)
+            WindowRect = window;
+            if (applyCamera && teacherCamera != null)
             {
                 teacherCamera.rect = new Rect(window.x / screen.x, window.y / screen.y, window.width / screen.x, window.height / screen.y);
                 teacherCamera.ResetAspect();
@@ -300,6 +309,50 @@ namespace UmmanMekdep.Teacher.Demo
 
         // ------------------------------------------------------------------ arayüz
 
+        /// <summary>
+        /// Düzenleme modunda (CI ekran görüntüsü) arayüzü telefondakiyle aynı kurar; yalnızca tuval verilen
+        /// kameraya çizilir (Screen Space - Camera, UI katmanı) ve düzen verilen ekran/güvenli alana göre yapılır.
+        /// Öğretmen kamerasına dokunulmaz; pencere yeri <see cref="WindowRect"/>. Tuvalin kökünü döndürür.
+        /// </summary>
+        public GameObject BuildPreview(Camera uiCamera, Vector2Int screen, Rect safe)
+        {
+            if (CurrentTeacher == null)
+            {
+                CurrentTeacher = initialTeacher != null ? initialTeacher : GameObject.Find("Teacher");
+            }
+            BuildUi();
+            _canvas.renderMode = RenderMode.ScreenSpaceCamera;
+            _canvas.worldCamera = uiCamera;
+            _canvas.planeDistance = 1f;
+            var scaler = _canvas.GetComponent<CanvasScaler>();
+            scaler.enabled = false; // düzenleme modunda Update yok: ölçek elle
+            _canvas.scaleFactor = ScaleFactor(screen, scaler.referenceResolution, scaler.matchWidthOrHeight);
+            foreach (Transform t in _canvas.GetComponentsInChildren<Transform>(true))
+            {
+                t.gameObject.layer = 5; // UI
+            }
+            LayoutFor(safe, screen, false);
+            RefreshSelection();
+            if (_fps != null)
+            {
+                _fps.text = "FPS (telefonda ölçülür)";
+            }
+            return _canvas.gameObject;
+        }
+
+        /// <summary>Düğmelerin kimlikleri (cinsiyet, LOD, FPS hedefi, örnek cümle, "g:&lt;jest&gt;").</summary>
+        public IReadOnlyCollection<string> ButtonIds => _buttons.Keys;
+
+        /// <summary>CanvasScaler "Scale With Screen Size" ölçeği (genişlik/yükseklik eşleme).</summary>
+        public static float ScaleFactor(Vector2Int screen, Vector2 reference, float match)
+        {
+            float logW = Mathf.Log(screen.x / reference.x, 2f);
+            float logH = Mathf.Log(screen.y / reference.y, 2f);
+            return Mathf.Pow(2f, Mathf.Lerp(logW, logH, match));
+        }
+
+        private Canvas _canvas;
+
         private void BuildUi()
         {
             _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
@@ -311,6 +364,7 @@ namespace UmmanMekdep.Teacher.Demo
 
             var canvasGo = new GameObject("Demo UI", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
             var canvas = canvasGo.GetComponent<Canvas>();
+            _canvas = canvas;
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             canvas.sortingOrder = 10;
             var scaler = canvasGo.GetComponent<CanvasScaler>();

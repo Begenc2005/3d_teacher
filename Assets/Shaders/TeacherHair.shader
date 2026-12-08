@@ -1,0 +1,105 @@
+// Umman Mekdep - öğretmen saç/kaş/kirpik kartları (URP, mobil).
+// URP Lit'in kendi aydınlatma kodu (LitInput.hlsl + LitForwardPass.hlsl), yalnızca çizim durumu sabit:
+//  - alfa karışımı (yumuşak saç çizgisi, kaş ve kirpik uçları; Blender önizlemesindeki gibi),
+//  - derinlik yazılır (kartlar birbirinin üstüne doğru sırayla düşer; URP/Lit saydamda bunu kapatır ve
+//    malzeme her yüklendiğinde doğrulayıcısı ZWrite'ı yeniden 0 yapar),
+//  - çift yüzlü, çok saydam pikseller kesilir (_Cutoff).
+// Kartlar opak cilt/kumaştan sonra (Transparent kuyruğu) çizilir.
+Shader "Umman Mekdep/Teacher Hair"
+{
+    Properties
+    {
+        [MainTexture] _BaseMap("Albedo", 2D) = "white" {}
+        [MainColor] _BaseColor("Color", Color) = (1, 1, 1, 1)
+        _Cutoff("Alpha Cutoff", Range(0.0, 1.0)) = 0.12
+        _Smoothness("Smoothness", Range(0.0, 1.0)) = 1.0
+        _Metallic("Metallic", Range(0.0, 1.0)) = 1.0
+        _MetallicGlossMap("Metallic", 2D) = "white" {}
+        _SpecColor("Specular", Color) = (0.2, 0.2, 0.2)
+        _SpecGlossMap("Specular", 2D) = "white" {}
+        _BumpScale("Scale", Float) = 1.0
+        _BumpMap("Normal Map", 2D) = "bump" {}
+        _Parallax("Scale", Range(0.005, 0.08)) = 0.005
+        _ParallaxMap("Height Map", 2D) = "black" {}
+        _OcclusionStrength("Strength", Range(0.0, 1.0)) = 1.0
+        _OcclusionMap("Occlusion", 2D) = "white" {}
+        [HDR] _EmissionColor("Color", Color) = (0, 0, 0)
+        _EmissionMap("Emission", 2D) = "white" {}
+        _DetailMask("Detail Mask", 2D) = "white" {}
+        _DetailAlbedoMapScale("Scale", Range(0.0, 2.0)) = 1.0
+        _DetailAlbedoMap("Detail Albedo x2", 2D) = "linearGrey" {}
+        _DetailNormalMapScale("Scale", Range(0.0, 2.0)) = 1.0
+        _DetailNormalMap("Normal Map", 2D) = "bump" {}
+        _ClearCoatMask("_ClearCoatMask", Float) = 0.0
+        _ClearCoatSmoothness("_ClearCoatSmoothness", Float) = 0.0
+
+        // URP Lit ile uyum (LitInput.hlsl bunları okur); çizim durumu aşağıda sabit
+        [HideInInspector] _Surface("__surface", Float) = 1.0
+        [HideInInspector] _AlphaClip("__clip", Float) = 1.0
+        [HideInInspector] _WorkflowMode("WorkflowMode", Float) = 1.0
+        [HideInInspector] _EnvironmentReflections("Environment Reflections", Float) = 1.0
+        [HideInInspector] _SpecularHighlights("Specular Highlights", Float) = 1.0
+        [HideInInspector] _ReceiveShadows("Receive Shadows", Float) = 1.0
+        [HideInInspector] _QueueOffset("Queue offset", Float) = 0.0
+    }
+
+    SubShader
+    {
+        Tags { "RenderType" = "Transparent" "RenderPipeline" = "UniversalPipeline" "Queue" = "Transparent" "IgnoreProjector" = "True" }
+        LOD 300
+
+        Pass
+        {
+            Name "ForwardLit"
+            Tags { "LightMode" = "UniversalForward" }
+
+            Blend SrcAlpha OneMinusSrcAlpha, One OneMinusSrcAlpha
+            ZWrite On
+            ZTest LEqual
+            Cull Off
+
+            HLSLPROGRAM
+            #pragma target 2.0
+            #pragma vertex LitPassVertex
+            #pragma fragment LitPassFragment
+
+            #define _SURFACE_TYPE_TRANSPARENT 1
+            #pragma shader_feature_local _NORMALMAP
+            #pragma shader_feature_local_fragment _ALPHATEST_ON
+            #pragma shader_feature_local_fragment _METALLICSPECGLOSSMAP
+
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl"
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "ShadowCaster"
+            Tags { "LightMode" = "ShadowCaster" }
+
+            ZWrite On
+            ZTest LEqual
+            ColorMask 0
+            Cull Off
+
+            HLSLPROGRAM
+            #pragma target 2.0
+            #pragma vertex ShadowPassVertex
+            #pragma fragment ShadowPassFragment
+
+            #pragma shader_feature_local _ALPHATEST_ON
+            #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
+
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/ShadowCasterPass.hlsl"
+            ENDHLSL
+        }
+    }
+
+    FallBack "Universal Render Pipeline/Lit"
+}

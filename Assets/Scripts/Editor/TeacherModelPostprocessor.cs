@@ -20,7 +20,7 @@ namespace UmmanMekdep.Teacher.Editor
     ///    yüzünden bacakları bulamıyordu).
     ///  - Materyaller harici URP/Lit .mat dosyalarına (Materials/&lt;ad&gt;.mat) eşlenir; dokular ada göre
     ///    bağlanır: "TeacherMale_LOD0_Skin" -> Textures/TeacherMale_LOD0_Skin_{BaseColor,Normal,MetallicSmoothness}.png.
-    ///    "_Cards" materyalleri (saç, kaş, kirpik) alfa kesimli ve çift yüzlüdür.
+    ///    "_Cards" materyalleri (saç, kaş, kirpik) çift yüzlü, yumuşak kenarlı (alfa karışımı + kesim, TeacherHair).
     /// Dokular: *_Normal -> normal haritası, *_MetallicSmoothness -> doğrusal (sRGB kapalı),
     /// LOD1 dokuları en fazla 1024, LOD0 en fazla 2048. ASTC ayarı programcıya bırakıldı.
     ///
@@ -479,8 +479,9 @@ namespace UmmanMekdep.Teacher.Editor
         }
 
         /// <summary>
-        /// Ada göre dokular; cilt/göz/ağız içi materyalleri (_Skin, _Misc, _SkinMisc) "Umman Mekdep/Teacher Skin"
-        /// gölgelendiricisi (TeacherLook), diğerleri URP/Lit. Dokulardan biri yoksa false.
+        /// Ada göre dokular; cilt/göz/ağız içi materyalleri (_Skin, _Misc, _SkinMisc) "Umman Mekdep/Teacher Skin",
+        /// kartlar (_Cards) "Umman Mekdep/Teacher Hair" gölgelendiricisi (TeacherLook), diğerleri URP/Lit.
+        /// Dokulardan biri yoksa false.
         /// </summary>
         public static bool ConfigureMaterial(Material material, Shader lit, string texDir, string name)
         {
@@ -489,7 +490,8 @@ namespace UmmanMekdep.Teacher.Editor
             {
                 Debug.LogWarning("[TeacherModelPostprocessor] " + TeacherLook.SkinShaderName + " bulunamadı; URP/Lit kullanılıyor: " + name);
             }
-            material.shader = skin != null ? skin : lit;
+            Shader hair = name.EndsWith("_Cards") ? Shader.Find(TeacherLook.HairShaderName) : null;
+            material.shader = skin != null ? skin : hair != null ? hair : lit;
             material.SetColor("_BaseColor", Color.white);
             var baseMap = AssetDatabase.LoadAssetAtPath<Texture2D>(texDir + name + "_BaseColor.png");
             var normal = AssetDatabase.LoadAssetAtPath<Texture2D>(texDir + name + "_Normal.png");

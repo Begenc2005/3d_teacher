@@ -6,6 +6,7 @@
         "UnityEditor.TestRunner",
         "UmmanMekdep.Teacher",
         "UmmanMekdep.Teacher.Demo",
+        "UnityEngine.UI",
         "Unity.RenderPipelines.Core.Runtime",
         "Unity.RenderPipelines.Universal.Runtime",
         "UmmanMekdep.Teacher.Editor"

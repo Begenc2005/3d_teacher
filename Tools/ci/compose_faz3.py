@@ -4,7 +4,8 @@ python3 Tools/ci/compose_faz3.py <unity_render_dizini> [<önceki_unity_render_di
 
 <unity_render_dizini>: CI günlüğünden çıkarılan renders/ (Tools/ci/extract_log_files.py), içinde
 <Öğretmen>_face_front.jpg ve <Öğretmen>_face_threequarter.jpg. İsteğe bağlı ikinci dizin "önce" satırıdır.
-Çıktı: docs/previews/faz3/compare_<Öğretmen>.jpg (üst: Blender, alt: Unity) ve kopyalar docs/previews/faz3/unity/.
+Çıktı: docs/previews/faz3/compare_<Öğretmen>.jpg (üst: Blender, alt: Unity), kopyalar docs/previews/faz3/unity/
+ve varsa telefon demosu ekranı docs/previews/faz3/telefon_demo.jpg.
 """
 import os
 import shutil
@@ -63,6 +64,10 @@ def main(unity_dir, before_dir=None):
             shutil.copy(os.path.join(unity_dir, name), os.path.join(OUT, "unity", name))
             if before_dir:
                 shutil.copy(os.path.join(before_dir, name), os.path.join(OUT, "unity", "once_" + name))
+    phone = os.path.join(unity_dir, "telefon_demo.jpg")
+    if os.path.exists(phone):
+        shutil.copy(phone, os.path.join(OUT, "telefon_demo.jpg"))
+        print(os.path.join(OUT, "telefon_demo.jpg"))
 
 
 if __name__ == "__main__":
