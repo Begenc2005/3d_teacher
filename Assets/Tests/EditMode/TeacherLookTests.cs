@@ -98,7 +98,11 @@ namespace UmmanMekdep.Teacher.Tests
                 if (m.name.EndsWith("_Cards"))
                 {
                     Assert.IsTrue(m.IsKeywordEnabled("_ALPHATEST_ON"), m.name + " alfa kesim kapalı");
-                    Assert.AreEqual(0.5f, m.GetFloat("_Cutoff"), 1e-4f);
+                    Assert.AreEqual(TeacherLook.CardsCutoff, m.GetFloat("_Cutoff"), 1e-4f);
+                    // yumuşak kenar: alfa karışımı + derinlik yazımı, cilt opak kuyruktan sonra
+                    Assert.IsTrue(m.IsKeywordEnabled("_SURFACE_TYPE_TRANSPARENT"), m.name + " saydam değil");
+                    Assert.AreEqual(1f, m.GetFloat("_ZWrite"), m.name + " derinlik yazmıyor");
+                    Assert.AreEqual((int)UnityEngine.Rendering.RenderQueue.Transparent, m.renderQueue, m.name);
                 }
             }
         }
