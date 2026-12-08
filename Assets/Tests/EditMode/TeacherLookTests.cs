@@ -104,8 +104,9 @@ namespace UmmanMekdep.Teacher.Tests
                 {
                     Assert.IsTrue(m.IsKeywordEnabled("_ALPHATEST_ON"), m.name + " alfa kesim kapalı");
                     Assert.AreEqual(TeacherLook.CardsCutoff, m.GetFloat("_Cutoff"), 1e-4f);
-                    // yumuşak kenar: alfa karışımı + derinlik yazımı (gölgelendiricide sabit), cilt opak kuyruktan sonra
-                    Assert.AreEqual((int)UnityEngine.Rendering.RenderQueue.Transparent, m.renderQueue, m.name);
+                    // çekirdek + yumuşak saçak (gölgelendiricide iki geçiş), cilt opak kuyruktan sonra
+                    Assert.AreEqual((int)UnityEngine.Rendering.RenderQueue.AlphaTest, m.renderQueue, m.name);
+                    Assert.AreEqual(2, m.passCount - (m.FindPass("ShadowCaster") >= 0 ? 1 : 0), m.name + " çekirdek + saçak");
                 }
             }
         }

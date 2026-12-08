@@ -1,17 +1,18 @@
 // Umman Mekdep - öğretmen saç/kaş/kirpik kartları (URP, mobil).
-// URP Lit'in kendi aydınlatma kodu (LitInput.hlsl + LitForwardPass.hlsl), yalnızca çizim durumu sabit:
-//  - alfa karışımı (yumuşak saç çizgisi, kaş ve kirpik uçları; Blender önizlemesindeki gibi),
-//  - derinlik yazılır (kartlar birbirinin üstüne doğru sırayla düşer; URP/Lit saydamda bunu kapatır ve
-//    malzeme her yüklendiğinde doğrulayıcısı ZWrite'ı yeniden 0 yapar),
-//  - çift yüzlü, çok saydam pikseller kesilir (_Cutoff).
-// Kartlar opak cilt/kumaştan sonra (Transparent kuyruğu) çizilir.
+// URP Lit'in kendi aydınlatma kodu (LitInput.hlsl + LitForwardPass.hlsl), iki geçiş (klasik saç yöntemi):
+//  1) Çekirdek: alfa >= _Cutoff (0,5) olan pikseller opak gibi, derinlik yazarak (kartlar ve saç kabuğu
+//     birbirini doğru örter; sıralama sorunu yok).
+//  2) Saçak: çekirdeğin olmadığı yumuşak kenar (alfa 0,02 .. 0,5) alfa karışımıyla, derinlik yazmadan
+//     (yumuşak saç çizgisi, kaş ve kirpik uçları; Blender önizlemesindeki gibi).
+// Çift yüzlü. AlphaTest kuyruğunda: opak cilt/kumaştan sonra çizilir. URP/Lit'in saydam modu kullanılamaz:
+// malzeme her yüklendiğinde doğrulanır ve derinlik yazımı kapatılır.
 Shader "Umman Mekdep/Teacher Hair"
 {
     Properties
     {
         [MainTexture] _BaseMap("Albedo", 2D) = "white" {}
         [MainColor] _BaseColor("Color", Color) = (1, 1, 1, 1)
-        _Cutoff("Alpha Cutoff", Range(0.0, 1.0)) = 0.12
+        _Cutoff("Alpha Cutoff", Range(0.0, 1.0)) = 0.5
         _Smoothness("Smoothness", Range(0.0, 1.0)) = 1.0
         _Metallic("Metallic", Range(0.0, 1.0)) = 1.0
         _MetallicGlossMap("Metallic", 2D) = "white" {}
@@ -34,7 +35,7 @@ Shader "Umman Mekdep/Teacher Hair"
         _ClearCoatSmoothness("_ClearCoatSmoothness", Float) = 0.0
 
         // URP Lit ile uyum (LitInput.hlsl bunları okur); çizim durumu aşağıda sabit
-        [HideInInspector] _Surface("__surface", Float) = 1.0
+        [HideInInspector] _Surface("__surface", Float) = 0.0
         [HideInInspector] _AlphaClip("__clip", Float) = 1.0
         [HideInInspector] _WorkflowMode("WorkflowMode", Float) = 1.0
         [HideInInspector] _EnvironmentReflections("Environment Reflections", Float) = 1.0
@@ -45,7 +46,7 @@ Shader "Umman Mekdep/Teacher Hair"
 
     SubShader
     {
-        Tags { "RenderType" = "Transparent" "RenderPipeline" = "UniversalPipeline" "Queue" = "Transparent" "IgnoreProjector" = "True" }
+        Tags { "RenderType" = "TransparentCutout" "RenderPipeline" = "UniversalPipeline" "Queue" = "AlphaTest" "IgnoreProjector" = "True" }
         LOD 300
 
         Pass
@@ -53,7 +54,6 @@ Shader "Umman Mekdep/Teacher Hair"
             Name "ForwardLit"
             Tags { "LightMode" = "UniversalForward" }
 
-            Blend SrcAlpha OneMinusSrcAlpha, One OneMinusSrcAlpha
             ZWrite On
             ZTest LEqual
             Cull Off
@@ -63,7 +63,6 @@ Shader "Umman Mekdep/Teacher Hair"
             #pragma vertex LitPassVertex
             #pragma fragment LitPassFragment
 
-            #define _SURFACE_TYPE_TRANSPARENT 1
             #pragma shader_feature_local _NORMALMAP
             #pragma shader_feature_local_fragment _ALPHATEST_ON
             #pragma shader_feature_local_fragment _METALLICSPECGLOSSMAP
@@ -74,6 +73,46 @@ Shader "Umman Mekdep/Teacher Hair"
 
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl"
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "HairFringe"
+            Tags { "LightMode" = "SRPDefaultUnlit" }
+
+            Blend SrcAlpha OneMinusSrcAlpha, One OneMinusSrcAlpha
+            ZWrite Off
+            ZTest Less // çekirdeğin yazdığı derinlikte (aynı yüzey) tekrar çizilmez
+            Cull Off
+
+            HLSLPROGRAM
+            #pragma target 2.0
+            #pragma vertex LitPassVertex
+            #pragma fragment FringeFragment
+
+            #define _SURFACE_TYPE_TRANSPARENT 1
+            #pragma shader_feature_local _NORMALMAP
+            #pragma shader_feature_local_fragment _METALLICSPECGLOSSMAP
+
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl"
+
+            #define FRINGE_MIN_ALPHA 0.02
+
+            half4 FringeFragment(Varyings input) : SV_Target
+            {
+                half a = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv).a * _BaseColor.a;
+                clip(a - FRINGE_MIN_ALPHA);
+                half4 color;
+                LitPassFragment(input, color);
+                color.a = a;
+                return color;
+            }
             ENDHLSL
         }
 
