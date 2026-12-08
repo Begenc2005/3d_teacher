@@ -22,7 +22,7 @@ namespace UmmanMekdep.Teacher.Demo
         public Color ambientSky = new Color(0.68f, 0.69f, 0.72f);
         public Color ambientEquator = new Color(0.58f, 0.57f, 0.56f);
         public Color ambientGround = new Color(0.36f, 0.34f, 0.32f);
-        [Range(0f, 2f)] public float ambientIntensity = 1f;
+        [Range(0f, 2f)] public float ambientIntensity = 0.9f;
 
         [Header("Yansıma ortamı")]
         public Color reflectionColor = new Color(0.55f, 0.55f, 0.56f);
@@ -34,7 +34,7 @@ namespace UmmanMekdep.Teacher.Demo
 
         [Header("Son işlem")]
         public TonemappingMode tonemapping = TonemappingMode.Neutral;
-        public float postExposure = 0.2f;
+        public float postExposure = 0.15f;
         [Range(-100f, 100f)] public float contrast = 6f;
         [Range(-100f, 100f)] public float saturation = 0f;
 

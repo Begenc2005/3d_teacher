@@ -52,7 +52,7 @@ namespace UmmanMekdep.Teacher.Editor
 
             // Cilt: Blender'daki AgX görüntü dönüşümü turuncuyu kırar; burada doygunluk biraz indirilir.
             m.SetFloat("_SkinSaturation", 0.68f);
-            m.SetColor("_SkinTint", new Color(1f, 0.975f, 0.965f));
+            m.SetColor("_SkinTint", new Color(1f, 0.99f, 1f));
             m.SetFloat("_SkinSmoothness", 0.4f);
             m.SetFloat("_SkinSpecular", 0.65f);
             m.SetFloat("_Wrap", 0.5f);
@@ -63,12 +63,12 @@ namespace UmmanMekdep.Teacher.Editor
             m.SetFloat("_RimPower", 3.5f);
 
             // Göz: kırık beyaz sklera, üst kapak gölgesi, kamera yönlü kornea parıltısı (sol üstte)
-            m.SetColor("_ScleraTint", new Color(0.88f, 0.85f, 0.83f));
+            m.SetColor("_ScleraTint", new Color(0.92f, 0.9f, 0.88f));
             m.SetFloat("_EyeLidShadow", 0.45f);
             m.SetFloat("_EyeSmoothness", 0.92f);
             m.SetVector("_CatchDir", new Vector4(0.3f, 0.4f, 1f, 0f)); // ana ışık yönünde (görünüm uzayı)
-            m.SetFloat("_CatchPower", 900f);
-            m.SetFloat("_CatchIntensity", 2.2f);
+            m.SetFloat("_CatchPower", 350f);
+            m.SetFloat("_CatchIntensity", 3f);
 
             m.SetFloat("_MouthDarken", 0.65f);
         }
