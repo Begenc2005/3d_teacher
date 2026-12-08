@@ -1,3 +1,5 @@
+using System;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -8,8 +10,9 @@ namespace UmmanMekdep.Teacher
     /// AudioSource.time'a göre zamanı geldikçe GestureController / GazeController'a iletir.
     /// Konuşma süresince GestureController talk_1/2/3 döngüsünü çalar.
     ///
-    /// Ses dosyasının indirilmesi/çözülmesi bu bileşenin işi değildir: çağıran taraf paketteki "audio"
-    /// adına karşılık gelen AudioClip'i verir.
+    /// Ses: <see cref="Play(TeacherPacket, AudioClip)"/> klibi çağırandan alır; <see cref="LoadAndPlay"/> ve
+    /// <see cref="LoadAndPlayFile"/> paketteki "audio" alanından sesi kendisi yükler (TeacherAudioLoader:
+    /// StreamingAssets veya URL, .ogg).
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class TeacherPacketPlayer : MonoBehaviour
@@ -60,6 +63,54 @@ namespace UmmanMekdep.Teacher
             {
                 visemeDriver.AudioSource = audioSource;
             }
+        }
+
+        /// <summary>
+        /// JSON paketini ayrıştırır, "audio" sesini yükler (<paramref name="baseUrl"/> boşsa StreamingAssets) ve oynatır.
+        /// <paramref name="done"/>: oynatma başladıysa true.
+        /// </summary>
+        public Coroutine LoadAndPlay(string json, string baseUrl = null, Action<bool> done = null)
+        {
+            return StartCoroutine(LoadAndPlayRoutine(json, baseUrl, done));
+        }
+
+        /// <summary>
+        /// Paket dosyasını (StreamingAssets'e göre yol ya da tam adres) yükleyip oynatır. Ses, paketle aynı
+        /// klasörde aranır (paketin "audio" alanı tam adres değilse).
+        /// </summary>
+        public Coroutine LoadAndPlayFile(string packetPath, Action<bool> done = null)
+        {
+            return StartCoroutine(LoadFileRoutine(packetPath, done));
+        }
+
+        private IEnumerator LoadFileRoutine(string packetPath, Action<bool> done)
+        {
+            string uri = TeacherAudioLoader.ResolveUri(packetPath);
+            string json = null;
+            yield return TeacherAudioLoader.LoadText(uri, t => json = t);
+            if (json == null)
+            {
+                done?.Invoke(false);
+                yield break;
+            }
+            int slash = uri.LastIndexOf('/');
+            string folder = slash >= 0 ? uri.Substring(0, slash + 1) : null;
+            yield return LoadAndPlayRoutine(json, folder, done);
+        }
+
+        private IEnumerator LoadAndPlayRoutine(string json, string baseUrl, Action<bool> done)
+        {
+            TeacherPacket packet = PacketParser.ParseAndLog(json, this);
+            if (packet == null)
+            {
+                done?.Invoke(false);
+                yield break;
+            }
+            string uri = TeacherAudioLoader.ResolveUri(packet.audio, baseUrl);
+            AudioClip clip = null;
+            yield return TeacherAudioLoader.Load(uri, c => clip = c);
+            bool ok = clip != null && Play(packet, clip);
+            done?.Invoke(ok);
         }
 
         /// <summary>JSON paketini ayrıştırıp oynatır. Ayrıştırma başarısızsa false.</summary>

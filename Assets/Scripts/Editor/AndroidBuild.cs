@@ -60,6 +60,10 @@ namespace UmmanMekdep.Teacher.Editor
             ProjectSetup.EnsureUrp();
             ProjectSetup.ConfigurePlayer();
             ProjectSetup.EnsureDemoScene();
+            // Materyaller (cilt gölgelendiricisi), Animator Controller, demo sahnesindeki model/ışık/arayüz:
+            // batchmode'da InitializeOnLoad'ın delayCall'u derlemeden önce çalışmayabilir, açıkça çağır.
+            TeacherModelPostprocessor.VerifyAll();
+            TeacherAnimationSetup.EnsureAll();
             AssetDatabase.SaveAssets();
 
             if (!string.IsNullOrEmpty(version) && version != "none")

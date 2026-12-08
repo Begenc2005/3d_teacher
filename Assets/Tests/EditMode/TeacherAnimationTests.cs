@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
+using UmmanMekdep.Teacher.Demo;
 using UmmanMekdep.Teacher.Editor;
 using UnityEditor;
 using UnityEditor.Animations;
@@ -248,6 +249,7 @@ namespace UmmanMekdep.Teacher.Tests
 
             bool async = ShaderUtil.allowAsyncCompilation;
             ShaderUtil.allowAsyncCompilation = false; // yer tutucu (camgöbeği) gölgelendirici olmasın
+            TeacherStudioLook look = null;
             try
             {
                 Scene scene = EditorSceneManager.OpenScene(ProjectSetup.DemoScenePath, OpenSceneMode.Single);
@@ -262,6 +264,14 @@ namespace UmmanMekdep.Teacher.Tests
                 {
                     StopSampling(); // önceki modelin örneklemesi kapansın
                     GameObject go = TeacherAnimationSetup.SwapDemoModel(scene, model);
+                    // Stüdyo görünümü (ortam ışığı, yansıma, tonemapping) oyundaki gibi; yüz dinlenme ifadesinde
+                    look = cam.GetComponent<TeacherStudioLook>();
+                    if (look != null && !look.Applied)
+                    {
+                        look.Apply();
+                        Log("[Render] stüdyo görünümü uygulandı");
+                    }
+                    var face = go.GetComponentInParent<FaceMoodController>();
                     var animator = go.GetComponent<Animator>();
                     animator.runtimeAnimatorController = null; // sahne kaydedilmez; idle durumu pozu ezmesin
                     foreach (SkinnedMeshRenderer smr in go.GetComponentsInChildren<SkinnedMeshRenderer>(true))
@@ -272,6 +282,10 @@ namespace UmmanMekdep.Teacher.Tests
                     foreach ((string clipName, float t) in Poses)
                     {
                         string how = SamplePose(animator, TeacherAnimationSetup.LoadClip(clipName), t);
+                        if (face != null)
+                        {
+                            face.ApplyNow(FaceMood.MoodForGesture(clipName));
+                        }
                         Log($"[Render] {who} {clipName}: örnekleme={how}");
                         foreach ((string device, int w, int h) in new[] { ("telefon", 370, 684), ("tablet", 600, 800) })
                         {
@@ -311,6 +325,10 @@ namespace UmmanMekdep.Teacher.Tests
                         }
                     }
                     SamplePose(animator, TeacherAnimationSetup.LoadClip(TeacherNames.IdleBreathe), 0f);
+                    if (face != null)
+                    {
+                        face.ApplyNow(FaceMood.Mood.Rest);
+                    }
                     anyDetail |= RenderFaceShots(cam, go, who);
                 }
                 Assert.Greater(written, 0);
@@ -323,6 +341,10 @@ namespace UmmanMekdep.Teacher.Tests
             finally
             {
                 StopSampling();
+                if (look != null && look.Applied)
+                {
+                    look.Revert();
+                }
                 ShaderUtil.allowAsyncCompilation = async;
                 EditorSceneManager.OpenScene(ProjectSetup.DemoScenePath, OpenSceneMode.Single); // kaydetmeden geri al
             }
@@ -412,6 +434,11 @@ namespace UmmanMekdep.Teacher.Tests
         private static void LogDiagnostics(Camera cam, GameObject model)
         {
             Transform ct = cam.transform;
+            var urp = GraphicsSettings.currentRenderPipeline as UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset;
+            var camData = cam.GetComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>();
+            Log($"[Render] HDR={(urp != null && urp.supportsHDR)} son işlem={(camData != null && camData.renderPostProcessing)} " +
+                $"ortam={RenderSettings.ambientMode} yansıma={RenderSettings.defaultReflectionMode} güneş={(RenderSettings.sun != null ? RenderSettings.sun.name : "yok")} " +
+                $"renk uzayı={QualitySettings.activeColorSpace}");
             Log($"[Render] kamera konum={ct.position} yön={ct.forward} fov={cam.fieldOfView} yakın={cam.nearClipPlane} " +
                 $"uzak={cam.farClipPlane} maske={cam.cullingMask} temizle={cam.clearFlags}");
             foreach (Renderer r in model.GetComponentsInChildren<Renderer>(true))

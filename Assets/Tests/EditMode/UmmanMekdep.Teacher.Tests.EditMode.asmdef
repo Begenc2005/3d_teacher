@@ -5,6 +5,9 @@
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
         "UmmanMekdep.Teacher",
+        "UmmanMekdep.Teacher.Demo",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime",
         "UmmanMekdep.Teacher.Editor"
     ],
     "includePlatforms": [

@@ -133,6 +133,31 @@ namespace UmmanMekdep.Teacher
             }
             CurrentMood = ResolveMood();
             _mood.Step(Time.deltaTime, CurrentMood, SpeechOpenness());
+            WriteShapes();
+        }
+
+        /// <summary>
+        /// Ruh hâlini geçişsiz uygular ve blendshape'lere hemen yazar. Düzenleme modunda da çalışır
+        /// (Update yokken: editör önizlemesi, CI ekran görüntüleri) ve model değiştiyse şekilleri yeniden bağlar.
+        /// </summary>
+        public void ApplyNow(FaceMood.Mood mood = FaceMood.Mood.Rest)
+        {
+            if (_mood == null)
+            {
+                _mood = new FaceMood(BuildSettings());
+            }
+            RebindShapes();
+            _mood.Snap(mood);
+            CurrentMood = mood;
+            WriteShapes();
+        }
+
+        private void WriteShapes()
+        {
+            if (_channels == null)
+            {
+                return;
+            }
             for (int i = 0; i < FaceMood.ChannelCount; i++)
             {
                 BlendShapeSet set = _channels[i];

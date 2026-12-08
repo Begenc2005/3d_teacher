@@ -448,10 +448,18 @@ namespace UmmanMekdep.Teacher.Editor
             return changed;
         }
 
-        /// <summary>URP/Lit ayarları ve ada göre dokular. Dokulardan biri yoksa false.</summary>
+        /// <summary>
+        /// Ada göre dokular; cilt/göz/ağız içi materyalleri (_Skin, _Misc, _SkinMisc) "Umman Mekdep/Teacher Skin"
+        /// gölgelendiricisi (TeacherLook), diğerleri URP/Lit. Dokulardan biri yoksa false.
+        /// </summary>
         public static bool ConfigureMaterial(Material material, Shader lit, string texDir, string name)
         {
-            material.shader = lit;
+            Shader skin = TeacherLook.UsesSkinShader(name) ? Shader.Find(TeacherLook.SkinShaderName) : null;
+            if (TeacherLook.UsesSkinShader(name) && skin == null)
+            {
+                Debug.LogWarning("[TeacherModelPostprocessor] " + TeacherLook.SkinShaderName + " bulunamadı; URP/Lit kullanılıyor: " + name);
+            }
+            material.shader = skin != null ? skin : lit;
             material.SetColor("_BaseColor", Color.white);
             var baseMap = AssetDatabase.LoadAssetAtPath<Texture2D>(texDir + name + "_BaseColor.png");
             var normal = AssetDatabase.LoadAssetAtPath<Texture2D>(texDir + name + "_Normal.png");
@@ -496,6 +504,14 @@ namespace UmmanMekdep.Teacher.Editor
                 material.DisableKeyword("_ALPHATEST_ON");
                 material.SetOverrideTag("RenderType", "Opaque");
                 material.renderQueue = (int)RenderQueue.Geometry;
+            }
+            if (skin != null)
+            {
+                TeacherLook.ApplySkinMaterial(material, name);
+            }
+            else
+            {
+                TeacherLook.ApplyLitMaterial(material, name);
             }
             return baseMap != null && normal != null && ms != null;
         }

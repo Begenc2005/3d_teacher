@@ -161,10 +161,12 @@ jobs:
       - name: APK var mı?
         run: ls -la build/Android && test -n "$(find build/Android -name '*.apk' -print -quit)"
 
-      # Artefakt depolaması kotalı: APK yalnızca main'de ve [android] etiketli commit'te, 1 gün saklanır.
+      # Artefakt depolaması kotalı: APK yalnızca main'de, [android] etiketli commit'te ve elle tetiklenen
+      # derlemede yüklenir, 1 gün saklanır. Telefona kurulum: docs/telefon_testi.md (debug imzalı APK).
       - name: APK'yı yükle
         if: >-
           github.ref == 'refs/heads/main' ||
+          github.event_name == 'workflow_dispatch' ||
           contains(github.event.head_commit.message, '[android]')
         continue-on-error: true # artefakt kotası dolarsa derleme yine başarılı sayılsın
         uses: actions/upload-artifact@v4

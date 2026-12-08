@@ -101,6 +101,20 @@ Fonem → vizem eşlemesi (sunucu için): [`Tools/visemes`](Tools/visemes/README
 - LOD0 ≤25.000 üçgen / 4 materyal / 2048 doku; LOD1 ≤10.000 üçgen / 3 materyal / 1024 doku.
 - İçe aktarma ayarları `TeacherModelPostprocessor`; kılavuz uyumu `TeacherModelTests` (EditMode, CI'da).
 
+### Görünüm, telefon demosu ve ses (Faz 3)
+
+| Dosya | İçerik |
+|---|---|
+| `Assets/Shaders/TeacherSkin.shader`, `TeacherSkinForward.hlsl` | Cilt + göz + ağız içi için ucuz URP gölgelendiricisi (tek geçiş, 3 doku): wrap aydınlatma, gölge sınırında kırmızımsı saçılma, sıcak kenar ışığı, doygunluk ayarı; gözde kamera yönlü kornea parıltısı, kırık beyaz sklera ve üst kapak gölgesi; diş/dil karartma. Bölgeler atlas UV dikdörtgenleriyle (`_SkinRect`, `_EyeRect`, `_SilverRect`) seçilir; kumaş ve saç kartları URP/Lit |
+| `Assets/Scripts/Editor/TeacherLook.cs` | Görünüm değerlerinin tek yeri: materyal parametreleri, URP (HDR 32 bit, yumuşak gölge, tek kaskad, son işlem verisi), sahne ışıkları (ana yumuşak gölgeli + dolgu + arka ışık) |
+| `Assets/Scripts/Demo/TeacherStudioLook.cs` | Kamerada: üç renkli ortam SH'si (pişirme gerekmez), 32 px yansıma küpü (yumuşak kutu ışığı), Neutral tonemapping + hafif renk ayarı (Volume), kamerada son işlem |
+| `Assets/Scripts/Demo/TeacherPhoneDemo.cs` | APK'daki demo: dikey kadraj (öğretmen sağ üstte ~1:1,85, solda boş tahta), Erkek/Kadın, LOD0/LOD1, örnek cümle (TK + RU paketleri ses + vizem + jest + bakış), 12 jest düğmesi, hedef 30/60 FPS, FPS sayacı |
+| `Assets/Scripts/Teacher/TeacherRigBuilder.cs` | Çalışırken modelden tam öğretmen kurar (öğretmen/LOD değiştirme) |
+| `Assets/Scripts/Teacher/TeacherAudioLoader.cs` | Paketteki `audio` → `AudioClip`: StreamingAssets (Android'de `jar:` yolu) veya URL (`baseUrl`), UnityWebRequest, .ogg/.wav/.mp3, önbellek. `TeacherPacketPlayer.LoadAndPlay(json, baseUrl)` / `LoadAndPlayFile(yol)` |
+| `Assets/StreamingAssets/TeacherPackets/` | Kılavuz test cümleleri: `salam_tk` ve `privet_ru` (.json + .ogg; `Tools/visemes/make_unity_packets.py`, espeak-ng) |
+| `docs/previews/faz3/` | Blender önizlemesi ile Unity yakın planlarının karşılaştırması (`compare_*.jpg`; `Tools/ci/compose_faz3.py`) |
+| `docs/telefon_testi.md` | APK'yı indirme, telefona kurma ve 30 FPS testi (adım adım) |
+
 ### Eksik model/klipler
 
 Modeller, klipler ve Animator Controller var. Bütün bileşenler eksik blendshape, kemik, Animator veya durumda çökmez:
@@ -128,11 +142,14 @@ bir kez uyarı loglar ve o parçayı atlar. Model geldiğinde sahnede seçip
   artefakt indirilemeyen ortamda `python3 Tools/ci/extract_log_files.py ci.log çıktı/` ile geri kurulur.
   `Clip_PosesBothTeachersUpright` her klibin iki öğretmeni de dik tuttuğunu (kalça, baş, eller) denetler.
 - `main` dalına push'ta ayrıca **Android APK** (`game-ci/unity-builder@v4`,
-  `UmmanMekdep.Teacher.Editor.AndroidBuild.Build`). Başka dalda derlemek için commit mesajına
-  `[android]` yazın ya da Actions > Unity CI > Run workflow > `build_android` (iş akışı main'e girdikten sonra).
+  `UmmanMekdep.Teacher.Editor.AndroidBuild.Build`; IL2CPP, ARM64, URP, debug imzalı). Başka dalda derlemek için
+  commit mesajına `[android]` yazın ya da Actions > Unity CI > Run workflow > `build_android`.
+  APK `UmmanMekdep-Android` artefaktıdır (1 gün); telefona kurulum: [docs/telefon_testi.md](docs/telefon_testi.md).
+  Not: CI'nın LFS önbellek anahtarı için ürettiği `.lfs-assets-id` `.gitignore`'dadır; izlenmezse
+  unity-builder "Branch is dirty" deyip derlemeyi başlatmıyordu (main'deki Android hatasının nedeni).
 - Artefakt yükleme adımları `continue-on-error` ve `retention-days: 1`: hesabın Actions depolama kotası
-  dolarsa iş düşmez, test sonuçları yine check run olarak görünür. APK yalnızca `main`'de ve `[android]`
-  etiketli commit'te yüklenir.
+  dolarsa iş düşmez, test sonuçları yine check run olarak görünür. APK yalnızca `main`'de, `[android]`
+  etiketli commit'te ve elle tetiklenen derlemede yüklenir.
 - Git LFS dosyaları `.git/lfs` önbelleğinden gelir (LFS bant genişliği kotası her çalıştırmada harcanmaz).
 - Gerekli secret'lar: `UNITY_LICENSE`, `UNITY_EMAIL`, `UNITY_PASSWORD` (Unity Personal).
 
@@ -144,10 +161,12 @@ bir kez uyarı loglar ve o parçayı atlar. Model geldiğinde sahnede seçip
 - PacketParser, VisemeDriver, BlinkController, GazeController, GestureController ve paket oynatıcı.
 - Adlar tek dosyada (`TeacherNames.cs`), kılavuzla harfi harfine aynı; testler bunu da doğrular.
 - EditMode testleri ve GameCI iş akışı.
+- Faz 3: Android derlemesi düzeltildi (IL2CPP, ARM64, debug imzalı APK artifact'ı); URP görünümü (cilt/göz
+  gölgelendiricisi, stüdyo ışığı, Neutral tonemapping, dinlenme gülümsemesi); telefon demosu (öğretmen seçimi,
+  örnek cümle, 12 jest, LOD0/LOD1, FPS); paketin `audio` alanından ses yükleme (StreamingAssets/URL, .ogg).
 
 **Eksik / sonraki adımlar**
 
-- Ses dosyasının indirilmesi/çözülmesi (`audio` alanı → `AudioClip`) yazılmadı; `TeacherPacketPlayer.Play(packet, clip)` klibi çağırandan bekler.
-- URP varlığı, ProjectSettings ve demo sahnesi depoda değil, koddan üretiliyor (yukarıdaki kurulum adımı).
-- PlayMode testleri, gerçek cihazda dudak-ses senkron ölçümü ve LOD1 performans testi yapılmadı.
+- PlayMode testleri yok. Gerçek cihazda dudak-ses senkron ölçümü ve LOD1 30 FPS testi henüz yapılmadı
+  ([docs/telefon_testi.md](docs/telefon_testi.md) bu test için hazırlandı).
 - APK debug anahtarıyla imzalanır; Play Store için keystore secret'ları eklenmeli.

@@ -3,6 +3,7 @@
     "rootNamespace": "UmmanMekdep.Teacher.Editor",
     "references": [
         "UmmanMekdep.Teacher",
+        "UmmanMekdep.Teacher.Demo",
         "Unity.RenderPipelines.Core.Runtime",
         "Unity.RenderPipelines.Universal.Runtime"
     ],
