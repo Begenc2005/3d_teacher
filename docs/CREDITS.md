@@ -1,9 +1,9 @@
 # Atıflar ve lisanslar — 3D öğretmen karakterleri
 
-Bu belge `Assets/Characters/`, `Art/Characters/`, `Art/Variants/` ve `docs/previews/` altındaki 3D içeriğin
-**kaynaklarını ve lisanslarını** listeler. Kullanılan varlıkların **tamamı CC0 1.0** (kamu malı
-eşdeğeri; ticari kullanım serbest, atıf zorunlu değil). CC-BY lisanslı hiçbir varlık
-kullanılmadı. Atıflar nezaketen verilmiştir.
+Bu belge `Assets/Characters/`, `Assets/Animations/`, `Art/Characters/`, `Art/Variants/` ve `docs/previews/`
+altındaki 3D içeriğin **kaynaklarını ve lisanslarını** listeler. Karakter varlıklarının **tamamı CC0 1.0**
+(kamu malı eşdeğeri; ticari kullanım serbest, atıf zorunlu değil). Jest animasyonlarının bir kısmı Microsoft
+Rocketbox'tan (MIT) türetildi; bkz. aşağıdaki Faz 2 bölümü. CC-BY lisanslı hiçbir varlık kullanılmadı.
 
 ## Araçlar (yalnızca üretim için; çıktıya lisans yüklemez)
 
@@ -76,7 +76,19 @@ yalnızca yerelde karşılaştırma için kullanıldı.
 Türkmen göl ve koçak (koç boynuzu) motifleri geleneksel, kamu malı süsleme biçimleridir; buradaki
 çizimler sıfırdan, geometrik fonksiyonlarla üretildi.
 
-## Faz 2 için not
+## Faz 2: jest animasyonları (`Assets/Animations/Teacher/`)
 
-Animasyonlar Microsoft Rocketbox (MIT) kütüphanesinden retarget edilecek; Mixamo kullanılmayacak.
-Rocketbox atfı Faz 2'de bu belgeye eklenecek.
+Hareket verisinin kaynağı **Microsoft Rocketbox Avatar Library** animasyonlarıdır — **MIT lisansı**
+(© 2020 Microsoft; lisans metni [`docs/licenses/Microsoft-Rocketbox-MIT.txt`](licenses/Microsoft-Rocketbox-MIT.txt),
+klip FBX'leriyle birlikte dağıtılmalıdır). Kaynak: <https://github.com/microsoft/Microsoft-Rocketbox> @ `0943055`,
+`Assets/Animations/all_animations_max_motextr_static/*.max.fbx`. Mixamo kullanılmadı.
+
+| Klip | Kaynak (Rocketbox) | İşlem |
+|---|---|---|
+| idle_breathe | `m_idle_breathe_03` (0–135) | retarget |
+| talk_1 / talk_2 / talk_3 | `m_gestic_talk_relaxed_01` (175–290), `m_gestic_talk_neutral_01` (10–125), `m_gestic_talk_neutral_03` (530–640) | retarget, baş hareketi %60, kadraja ve gövdeye göre IK düzeltme |
+| listen | `m_gestic_listen_neutral_01` (160–250) | retarget, baş hareketi %25 + elle baş eğimi |
+| greet, point_board, explain, think, nod, praise, encourage | — | bu depoda elle anahtarlandı (IK, `Tools/blender/anim/clips_spec.py`), nefes katmanı `idle_breathe`'ten |
+
+Retarget, IK, kadraj ve çakışma düzeltmeleri bu depodaki koddur (`Tools/blender/anim/`). Elle anahtarlanan
+klipler ve tüm düzeltmeler CC0 1.0 olarak sunulur; Rocketbox'tan türeyen klipler MIT koşullarına tabidir.

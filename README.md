@@ -31,9 +31,10 @@ Koddaki adların tek kaynağı: [`TeacherNames.cs`](Assets/Scripts/Teacher/Teach
 | `CueCursor.cs` | Jest/bakış işaretlerini ses zamanına göre bir kez tetikleyen imleç |
 | `TeacherRigCheck.cs` | Bir modelin kılavuz adlarına uyup uymadığını raporlar (Editor menüsü ile) |
 | `TeacherDemo.cs` | Model/sunucu olmadan örnek paketi oynatan demo |
+| `TeacherFraming.cs` | Öğretmen kamerası: göz hizası, 27° (≈50 mm); pencerenin en/boy oranına göre uzaklığı ayarlar (telefon 1:1,85 → baş-omuz-göğüs-eller, tablet 3:4 → bele kadar) |
 | `FaceMood.cs`, `FaceMoodController.cs` | Sıcak dinlenme yüzü (gülümseme %18, göz kısma %7) ve jestlere göre mimik: greet/praise gülümseme, listen kaş, think dudak bastırma, encourage yumuşak gülümseme; konuşurken gülümseme kısılır |
-| `Assets/Scripts/Editor/` | URP + Android ayarları, demo sahnesi, GameCI derleme metodu |
-| `Assets/Tests/EditMode/` | PacketParser, vizem zamanlaması, adlar, bakış matematiği testleri |
+| `Assets/Scripts/Editor/` | URP + Android ayarları, demo sahnesi, GameCI derleme metodu, model/klip içe aktarma (`TeacherModelPostprocessor`), Animator Controller ve demo modeli (`TeacherAnimationSetup`) |
+| `Assets/Tests/EditMode/` | PacketParser, vizem zamanlaması, adlar, bakış matematiği, modeller, klipler/controller/sahne testleri; CI'da URP ekran görüntüleri |
 
 ### Vizem zamanlaması
 
@@ -44,12 +45,34 @@ Koddaki adların tek kaynağı: [`TeacherNames.cs`](Assets/Scripts/Teacher/Teach
 - Tepe ağırlığı süreye göre %60–90: hızlı konuşmadaki kısa vizemler az, uzunlar çok açılır.
 - `audioLatency` alanı Android ses çıkış gecikmesini telafi eder (varsayılan 0).
 
-### Beklenen Animator yapısı
+### Animator yapısı (`Assets/Animations/Teacher/Teacher.controller`)
 
 - `Base Layer`: varsayılan durum `idle_breathe` (döngü).
-- `Gestures` katmanı (Override, tercihen üst gövde maskesi): `talk_1`, `talk_2`, `talk_3`, `listen`,
-  `greet`, `point_board`, `explain`, `think`, `nod`, `praise`, `encourage`. Durum adları = klip adları.
-  Geçiş (transition) çizmek gerekmez; `GestureController` CrossFade ve katman ağırlığını kendisi yönetir.
+- `Gestures` katmanı (Override, üst gövde maskesi `TeacherUpperBody.mask`: kök ve bacaklar taban katmandan):
+  `talk_1`, `talk_2`, `talk_3`, `listen`, `greet`, `point_board`, `explain`, `think`, `nod`, `praise`, `encourage`
+  ve boş varsayılan `None`. Durum adları = klip adları. Geçiş yok; `GestureController` CrossFade ve katman
+  ağırlığını kendisi yönetir.
+- Controller ve demo sahnesindeki model **Umman Mekdep > Jestler: Animator Controller ve Demo Sahnesi**
+  menüsüyle (ve Proje Kurulumu ile) üretilir; depodakiler CI'da aynı kodla üretildi.
+
+### Jest klipleri (Faz 2)
+
+| Dosya | İçerik |
+|---|---|
+| `Assets/Animations/Teacher/<klip>.fbx` | Kılavuzdaki 12 klip, adları birebir; 30 fps, Humanoid, idle pozunda başlayıp biter, pelvis sabit. İki öğretmene de aynı set |
+| `Assets/Animations/Teacher/*.fbx.meta` | Açık Mixamo → Humanoid eşlemesi ve iskelet: ilk içe aktarmada da doğru avatar (eski "LeftUpperLeg not found" hatası yok). `preserveHierarchy` açık: yalnız iskelet içeren FBX'te kök `Armature` katlanmaz (katlanırsa poz yatık ve 100 kat ölçekli çıkar) |
+| `Assets/Animations/Teacher/Teacher.controller`, `TeacherUpperBody.mask` | GestureController yapısı: taban katman `idle_breathe`, `Gestures` katmanı (üst gövde maskesi) 11 jest + boş `None` |
+| `Tools/blender/anim/` | Rocketbox (MIT) retarget + elle IK klipleri, kadraj/çakışma denetimi, FBX dışa aktarma, önizleme ([README](Tools/blender/README.md#jest-klipleri-faz-2)) |
+| `docs/previews/faz2/` | Blender önizlemesi: kontak sayfası (iki öğretmen, telefon/tablet pencereleri), klip başına MP4, birleşik video |
+| `docs/previews/faz2/unity_kontak.jpg`, `unity/` | CI'daki Unity'den (URP, TeacherDemo sahnesi, TeacherFraming) iki öğretmen × 4 poz × telefon/tablet |
+
+- `idle_breathe`, `talk_1..3`, `listen` (Rocketbox hareket yakalama) ve `greet` (sağ el göğse + baş eğme),
+  `point_board` (gövde izleyiciye göre sola döner, açık avuç tahtayı gösterir; parmakla işaret yok), `explain`
+  (açık avuçlar), `think` (el çenenin önünde, parmak uçları çenede, ağız açık; bakış yukarı-yana), `nod`, `praise` (açık avuçla onay + baş sallama +
+  gülümseme), `encourage` (öne eğilme, avuçlar aşağı yatıştırıcı jest).
+- Yüz kanallarına dokunulmaz; yalnız `greet` ve `praise` `Head` üzerinde `mouthSmileLeft/Right` eğrisi taşır.
+- Eller iki pencerede de kadrajda kalır; ön kol/el gövdeye girmez, başörtüsü uçları kollara değmez
+  (sayısal denetim: `check_clips.py`).
 
 ### Seçilen görünüm (Faz 1)
 
@@ -80,7 +103,7 @@ Fonem → vizem eşlemesi (sunucu için): [`Tools/visemes`](Tools/visemes/README
 
 ### Eksik model/klipler
 
-Modeller var; animasyon klipleri ve Animator Controller Faz 2'de. Bütün bileşenler eksik blendshape, kemik, Animator veya durumda çökmez:
+Modeller, klipler ve Animator Controller var. Bütün bileşenler eksik blendshape, kemik, Animator veya durumda çökmez:
 bir kez uyarı loglar ve o parçayı atlar. Model geldiğinde sahnede seçip
 **Umman Mekdep > Seçili Öğretmeni Doğrula** menüsüyle eksik vizem/mimik/kemik/klipleri listeleyin.
 
@@ -90,13 +113,20 @@ bir kez uyarı loglar ve o parçayı atlar. Model geldiğinde sahnede seçip
 2. Projeyi açın, **Umman Mekdep > Proje Kurulumu (URP + Android + Demo Sahne)** menüsünü bir kez çalıştırın.
    URP varlığı (`Assets/Settings`), Android ayarları (IL2CPP, ARM64, Linear, dikey) ve
    `Assets/Scenes/TeacherDemo.unity` oluşur. Çıkan dosyaları commit edin.
-3. Modeli `TeacherDemo` sahnesindeki `Teacher` nesnesinin altına koyun ve Play'e basın.
+3. `TeacherDemo` sahnesini açıp Play'e basın: erkek öğretmen örnek paketi (ses + vizem + greet/point_board +
+   bakış) 6 sn'de bir oynatır. Kadın öğretmen için `Teacher` altındaki modeli `TeacherFemale_LOD0` ile değiştirip
+   Animator'a `Teacher.controller` verin (ya da `TeacherAnimationSetup.SwapDemoModel`).
 
 ## CI (GitHub Actions + GameCI)
 
 `.github/workflows/unity-ci.yml`:
 
 - Her push'ta **EditMode testleri** (`game-ci/unity-test-runner@v4`), sonuçlar check run ve artefakt olarak.
+  `Render_DemoScreenshots` testi demo sahnesinden iki öğretmenin URP ekran görüntülerini (telefon ve tablet
+  oranı, birkaç jest pozu) `artifacts/renders/` altına yazar; `editmode-test-results` artefaktında. Aynı
+  görüntüler ve kurulumun ürettiği controller/maske/sahne günlüğe de base64 yazılır (`@@B64` satırları):
+  artefakt indirilemeyen ortamda `python3 Tools/ci/extract_log_files.py ci.log çıktı/` ile geri kurulur.
+  `Clip_PosesBothTeachersUpright` her klibin iki öğretmeni de dik tuttuğunu (kalça, baş, eller) denetler.
 - `main` dalına push'ta ayrıca **Android APK** (`game-ci/unity-builder@v4`,
   `UmmanMekdep.Teacher.Editor.AndroidBuild.Build`). Başka dalda derlemek için commit mesajına
   `[android]` yazın ya da Actions > Unity CI > Run workflow > `build_android` (iş akışı main'e girdikten sonra).
@@ -117,7 +147,6 @@ bir kez uyarı loglar ve o parçayı atlar. Model geldiğinde sahnede seçip
 
 **Eksik / sonraki adımlar**
 
-- Animator Controller ve 12 klip yok (Faz 2: Rocketbox retarget + elle animasyon, demo sahnesi).
 - Ses dosyasının indirilmesi/çözülmesi (`audio` alanı → `AudioClip`) yazılmadı; `TeacherPacketPlayer.Play(packet, clip)` klibi çağırandan bekler.
 - URP varlığı, ProjectSettings ve demo sahnesi depoda değil, koddan üretiliyor (yukarıdaki kurulum adımı).
 - PlayMode testleri, gerçek cihazda dudak-ses senkron ölçümü ve LOD1 performans testi yapılmadı.

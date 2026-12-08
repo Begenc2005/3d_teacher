@@ -23,10 +23,19 @@ namespace UmmanMekdep.Teacher.Editor
     ///    "_Cards" materyalleri (saç, kaş, kirpik) alfa kesimli ve çift yüzlüdür.
     /// Dokular: *_Normal -> normal haritası, *_MetallicSmoothness -> doğrusal (sRGB kapalı),
     /// LOD1 dokuları en fazla 1024, LOD0 en fazla 2048. ASTC ayarı programcıya bırakıldı.
+    ///
+    /// Jest klipleri (Assets/Animations/Teacher/&lt;klip&gt;.fbx): Humanoid (aynı Mixamo eşlemesi), malzeme yok,
+    /// tek klip; adı dosya adı, kılavuzdaki döngü klipleri döngülü, kök (pelvis) kilitli ve orijinal konumda.
+    ///
+    /// İlk içe aktarma: .meta'da açık Humanoid eşlemesi yoksa Unity'nin otomatik eşlemesi mixamorig:Root yüzünden
+    /// "Required human bone LeftUpperLeg not found" verir. Bu durumda model o tur Generic olarak içe aktarılır
+    /// (hata yok), ardından OnPostprocessAllAssets eşlemeyi verip Humanoid olarak yeniden içe aktarır.
+    /// Depodaki .meta'lar eşlemeyi zaten taşır (Tools/blender/unity_skeleton.py).
     /// </summary>
     public sealed class TeacherModelPostprocessor : AssetPostprocessor
     {
         public const string CharactersRoot = "Assets/Characters/";
+        public const string AnimationsRoot = "Assets/Animations/Teacher/";
         private const string Prefix = "mixamorig:";
 
         // URP'nin kendi FBX materyal ön işlemcisinden SONRA çalış.
@@ -37,6 +46,15 @@ namespace UmmanMekdep.Teacher.Editor
 
         private static bool IsCharacterModel(string path) =>
             IsCharacterAsset(path) && path.EndsWith(".fbx", System.StringComparison.OrdinalIgnoreCase);
+
+        public static bool IsAnimationModel(string path) =>
+            path != null && path.Replace('\\', '/').StartsWith(AnimationsRoot) &&
+            path.EndsWith(".fbx", System.StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>humanDescription, Mixamo adlarıyla açık eşlemeyi (en azından bacakları) taşıyor mu?</summary>
+        public static bool HasExplicitMapping(HumanDescription hd) =>
+            hd.human != null && hd.human.Any(h => h.humanName == "LeftUpperLeg" && h.boneName == Prefix + "LeftUpLeg")
+                             && hd.skeleton != null && hd.skeleton.Length > 0;
 
         /// <summary>Unity Humanoid adı -> Mixamo kemik adı (önek hariç).</summary>
         public static readonly Dictionary<string, string> HumanToMixamo = BuildHumanMap();
@@ -74,7 +92,16 @@ namespace UmmanMekdep.Teacher.Editor
 
         private void OnPreprocessModel()
         {
-            if (!IsCharacterAsset(assetPath) || !(assetImporter is ModelImporter mi))
+            if (!(assetImporter is ModelImporter mi))
+            {
+                return;
+            }
+            if (IsAnimationModel(assetPath))
+            {
+                PreprocessAnimationModel(mi);
+                return;
+            }
+            if (!IsCharacterAsset(assetPath))
             {
                 return;
             }
@@ -95,11 +122,78 @@ namespace UmmanMekdep.Teacher.Editor
             mi.meshCompression = ModelImporterMeshCompression.Off;
 
             mi.importAnimation = false;
-            mi.animationType = ModelImporterAnimationType.Human;
-            mi.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+            SetRig(mi);
 
             mi.materialImportMode = ModelImporterMaterialImportMode.ImportViaMaterialDescription;
             mi.materialLocation = ModelImporterMaterialLocation.InPrefab;
+        }
+
+        /// <summary>Eşleme varsa Humanoid; yoksa bu tur Generic (otomatik eşleme hatası olmasın).</summary>
+        private void SetRig(ModelImporter mi)
+        {
+            mi.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+            if (HasExplicitMapping(mi.humanDescription))
+            {
+                mi.animationType = ModelImporterAnimationType.Human;
+            }
+            else
+            {
+                Debug.Log("[TeacherModelPostprocessor] " + assetPath +
+                          ": Humanoid eşlemesi yok; önce Generic içe aktarılıyor, eşleme sonra verilecek.");
+                mi.animationType = ModelImporterAnimationType.Generic;
+            }
+        }
+
+        private void PreprocessAnimationModel(ModelImporter mi)
+        {
+            mi.globalScale = 1f;
+            mi.useFileScale = true;
+            mi.bakeAxisConversion = false;
+            // Yalnız iskelet içeren FBX'te tek kök düğüm ("Armature", -90° X dönüşü) varlık köküne katlanmasın:
+            // katlanırsa Humanoid iskeleti modeldekiyle aynı uzayda olmaz ve poz yatık/100 kat ölçekli çıkar.
+            mi.preserveHierarchy = true;
+            mi.importBlendShapes = true; // greet/praise gülümseme eğrileri (Head blendshape'leri)
+            mi.importVisibility = false;
+            mi.importCameras = false;
+            mi.importLights = false;
+            mi.importConstraints = false;
+            mi.materialImportMode = ModelImporterMaterialImportMode.None;
+            mi.importAnimation = true;
+            mi.resampleCurves = true;
+            mi.animationCompression = ModelImporterAnimationCompression.KeyframeReduction;
+            mi.animationRotationError = 0.2f;
+            mi.animationPositionError = 0.2f;
+            mi.animationScaleError = 0.5f;
+            mi.optimizeGameObjects = false;
+            SetRig(mi);
+        }
+
+        /// <summary>Klip ayarları: ad = dosya adı, döngü, kök kilitli (pelvis yerinde).</summary>
+        private void OnPreprocessAnimation()
+        {
+            if (!IsAnimationModel(assetPath) || !(assetImporter is ModelImporter mi))
+            {
+                return;
+            }
+            string name = Path.GetFileNameWithoutExtension(assetPath);
+            ModelImporterClipAnimation[] clips = mi.defaultClipAnimations;
+            if (clips == null || clips.Length == 0)
+            {
+                return;
+            }
+            ModelImporterClipAnimation c = clips[0];
+            c.name = name;
+            c.loopTime = TeacherNames.IsLoopingClip(name);
+            c.loopPose = false; // klipler zaten idle pozunda başlayıp bitiyor
+            c.lockRootRotation = true;
+            c.lockRootHeightY = true;
+            c.lockRootPositionXZ = true;
+            c.keepOriginalOrientation = true;
+            c.keepOriginalPositionY = true;
+            c.keepOriginalPositionXZ = true;
+            c.heightFromFeet = false;
+            c.mirror = false;
+            mi.clipAnimations = new[] { c };
         }
 
         private void OnPreprocessTexture()
@@ -167,14 +261,17 @@ namespace UmmanMekdep.Teacher.Editor
         [MenuItem("Umman Mekdep/Öğretmen Materyallerini Onar")]
         public static void VerifyAll()
         {
-            if (!AssetDatabase.IsValidFolder(CharactersRoot.TrimEnd('/')))
+            var roots = new[] { CharactersRoot.TrimEnd('/'), AnimationsRoot.TrimEnd('/') }
+                .Where(AssetDatabase.IsValidFolder).ToArray();
+            if (roots.Length == 0)
             {
                 return;
             }
-            foreach (string guid in AssetDatabase.FindAssets("t:Model", new[] { CharactersRoot.TrimEnd('/') }))
+            foreach (string guid in AssetDatabase.FindAssets("t:Model", roots))
             {
                 string path = AssetDatabase.GUIDToAssetPath(guid);
-                if (!IsCharacterModel(path))
+                bool anim = IsAnimationModel(path);
+                if (!anim && !IsCharacterModel(path))
                 {
                     continue;
                 }
@@ -185,7 +282,15 @@ namespace UmmanMekdep.Teacher.Editor
                     continue;
                 }
                 bool changed = EnsureHumanoidMapping(mi, model);
-                changed |= EnsureMaterials(mi, path);
+                if (anim && !mi.preserveHierarchy)
+                {
+                    mi.preserveHierarchy = true; // eski içe aktarma: kök "Armature" katlanmış (poz yatık çıkar)
+                    changed = true;
+                }
+                if (!anim)
+                {
+                    changed |= EnsureMaterials(mi, path);
+                }
                 if (changed)
                 {
                     mi.SaveAndReimport();
@@ -197,7 +302,8 @@ namespace UmmanMekdep.Teacher.Editor
         {
             foreach (string path in imported)
             {
-                if (!IsCharacterModel(path) || Configured.Contains(path))
+                bool anim = IsAnimationModel(path);
+                if ((!anim && !IsCharacterModel(path)) || Configured.Contains(path))
                 {
                     continue;
                 }
@@ -209,7 +315,15 @@ namespace UmmanMekdep.Teacher.Editor
                 }
 
                 bool changed = EnsureHumanoidMapping(mi, model);
-                changed |= EnsureMaterials(mi, path);
+                if (anim && !mi.preserveHierarchy)
+                {
+                    mi.preserveHierarchy = true; // eski içe aktarma: kök "Armature" katlanmış (poz yatık çıkar)
+                    changed = true;
+                }
+                if (!anim)
+                {
+                    changed |= EnsureMaterials(mi, path);
+                }
                 Configured.Add(path);
                 if (changed)
                 {
@@ -222,9 +336,15 @@ namespace UmmanMekdep.Teacher.Editor
         private static bool EnsureHumanoidMapping(ModelImporter mi, GameObject model)
         {
             HumanDescription hd = mi.humanDescription;
-            if (hd.human != null && hd.human.Any(h => h.humanName == "LeftUpperLeg" && h.boneName == Prefix + "LeftUpLeg"))
+            if (HasExplicitMapping(hd))
             {
-                return false;
+                if (mi.animationType == ModelImporterAnimationType.Human)
+                {
+                    return false;
+                }
+                mi.animationType = ModelImporterAnimationType.Human;
+                mi.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+                return true;
             }
 
             Transform[] all = model.GetComponentsInChildren<Transform>(true);

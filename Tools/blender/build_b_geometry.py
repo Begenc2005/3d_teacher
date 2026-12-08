@@ -403,6 +403,39 @@ bpy.ops.object.modifier_apply(modifier=dm.name)
 
 decimate_plain(body, B.get("hands", 0.4))
 decimate_plain(outfit, B.get("outfit", 0.55))
+
+
+def smooth_collar_notch(obj, radius=0.04, iters=14):
+    """Erkek takımı: arka yaka ile klapanın birleştiği çentikte (omuz-boyun arası) ince kumaş kanadı yukarı
+    kalkıp gövdeden taşıyordu (yandan/arkadan ince koyu çizgi). Çentik çevresi (boyun kemiğine göre, omuz
+    genişliğiyle ölçekli) sınır köşeleri dahil Laplace ile düzleştirilir; merkezden uzaklaştıkça etki azalır."""
+    neck = Vector(bone_head(S.BONE_PREFIX + "Neck"))
+    sh = RIG.matrix_world @ RIG.data.bones[S.BONE_PREFIX + "LeftShoulder"].tail_local
+    half = abs(sh.x - neck.x)
+    bm_ = bmesh.new()
+    bm_.from_mesh(obj.data)
+    mw = obj.matrix_world
+    inv = mw.inverted()
+    for side in (1, -1):
+        c = inv @ (neck + Vector((side * 0.68 * half, -0.035, -0.025)))
+        sel = [v for v in bm_.verts if (v.co - c).length < radius]
+        for _ in range(iters):
+            new = {}
+            for v in sel:
+                nb = [e.other_vert(v).co for e in v.link_edges]
+                avg = sum(nb, Vector()) / len(nb)
+                w = 1.0 - ((v.co - c).length / radius) ** 2
+                new[v] = v.co.lerp(avg, 0.6 * w)
+            for v, p in new.items():
+                v.co = p
+        print("yaka çentiği düzleştirildi:", "sol" if side > 0 else "sağ", len(sel), "köşe")
+    bm_.to_mesh(obj.data)
+    obj.data.update()
+    bm_.free()
+
+
+if WHO == "male":
+    smooth_collar_notch(outfit)
 if "Hair" in bpy.data.objects:
     decimate_plain(bpy.data.objects["Hair"], B.get("hair", 1.0)) if B.get("hair", 1.0) < 1.0 else None
 

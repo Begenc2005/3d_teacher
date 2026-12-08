@@ -36,7 +36,7 @@
      "max_influences": 1
     },
     "Hair": {
-     "tris": 1480,
+     "tris": 1476,
      "materials": [
       "TeacherFemale_LOD0_Cards"
      ],
@@ -44,7 +44,7 @@
      "max_influences": 1
     },
     "Head": {
-     "tris": 11718,
+     "tris": 11722,
      "materials": [
       "TeacherFemale_LOD0_Skin",
       "TeacherFemale_LOD0_Cards",
@@ -101,7 +101,7 @@
    }
   },
   "LOD1": {
-   "tris": 9873,
+   "tris": 9869,
    "materials": [
     "TeacherFemale_LOD1_Cards",
     "TeacherFemale_LOD1_Cloth",
@@ -133,7 +133,7 @@
      "max_influences": 1
     },
     "Hair": {
-     "tris": 872,
+     "tris": 868,
      "materials": [
       "TeacherFemale_LOD1_Cards"
      ],
