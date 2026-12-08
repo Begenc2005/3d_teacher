@@ -12,6 +12,8 @@
 # GameCI çıktıları
 /artifacts/
 /CodeCoverage/
+# CI'nın LFS önbellek anahtarı için ürettiği liste (izlenmezse unity-builder "Branch is dirty" der)
+/.lfs-assets-id
 
 # Asset Store araçları
 /[Aa]ssets/AssetStoreTools*
