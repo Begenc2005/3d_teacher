@@ -114,7 +114,12 @@ namespace UmmanMekdep.Teacher.Editor
             mi.importCameras = false;
             mi.importLights = false;
             mi.importNormals = ModelImporterNormals.Import;
-            mi.importBlendShapeNormals = ModelImporterNormals.Calculate;
+            // Blendshape'li mesh'te eski yöntem tüm normalleri yumuşatma gruplarından yeniden hesaplar: Blender'ın
+            // (yüz başına) gruplarıyla göz/ağız/burun çevresinde normal kopar, yüzde açık "hale" lekeleri çıkar.
+            // FBX'teki normaller (Blender'daki gibi) kullanılsın; blendshape normalleri de hesaplanmasın
+            // (küçük ağız/göz hareketlerinde fark görünmez, mobilde bellek ve GPU tasarrufu).
+            SetLegacyBlendShapeNormals(mi, false);
+            mi.importBlendShapeNormals = ModelImporterNormals.None;
             mi.importTangents = ModelImporterTangents.CalculateMikk;
             mi.skinWeights = ModelImporterSkinWeights.Standard; // 4 ağırlık
             mi.optimizeGameObjects = false;
@@ -126,6 +131,31 @@ namespace UmmanMekdep.Teacher.Editor
 
             mi.materialImportMode = ModelImporterMaterialImportMode.ImportViaMaterialDescription;
             mi.materialLocation = ModelImporterMaterialLocation.InPrefab;
+        }
+
+        /// <summary>İçe aktarıcının "legacyComputeAllNormalsFromSmoothingGroupsWhenMeshHasBlendShapes" ayarı.</summary>
+        public static bool GetLegacyBlendShapeNormals(ModelImporter mi)
+        {
+            SerializedProperty p = new SerializedObject(mi).FindProperty(LegacyNormalsProperty);
+            return p != null && p.boolValue;
+        }
+
+        private const string LegacyNormalsProperty = "legacyComputeAllNormalsFromSmoothingGroupsWhenMeshHasBlendShapes";
+
+        private static void SetLegacyBlendShapeNormals(ModelImporter mi, bool value)
+        {
+            var so = new SerializedObject(mi);
+            SerializedProperty p = so.FindProperty(LegacyNormalsProperty);
+            if (p == null)
+            {
+                Debug.LogWarning("[TeacherModelPostprocessor] " + LegacyNormalsProperty + " ayarı bulunamadı");
+                return;
+            }
+            if (p.boolValue != value)
+            {
+                p.boolValue = value;
+                so.ApplyModifiedPropertiesWithoutUndo();
+            }
         }
 
         /// <summary>Eşleme varsa Humanoid; yoksa bu tur Generic (otomatik eşleme hatası olmasın).</summary>

@@ -245,6 +245,7 @@ namespace UmmanMekdep.Teacher.Tests
         [Test]
         public void Render_DemoScreenshots()
         {
+            ProjectSetup.EnsureUrp(); // HDR, yumuşak gölge, son işlem verisi (Android derlemesindeki gibi)
             CopyGeneratedAssets();
 
             bool async = ShaderUtil.allowAsyncCompilation;

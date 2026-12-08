@@ -103,6 +103,20 @@ namespace UmmanMekdep.Teacher.Tests
             }
         }
 
+        [TestCase("TeacherMale", "LOD0")]
+        [TestCase("TeacherMale", "LOD1")]
+        [TestCase("TeacherFemale", "LOD0")]
+        [TestCase("TeacherFemale", "LOD1")]
+        public void Models_UseImportedNormals(string character, string lod)
+        {
+            var mi = (ModelImporter)AssetImporter.GetAtPath($"Assets/Characters/{character}/{character}_{lod}.fbx");
+            Assert.IsNotNull(mi);
+            Assert.AreEqual(ModelImporterNormals.Import, mi.importNormals);
+            Assert.AreEqual(ModelImporterNormals.None, mi.importBlendShapeNormals);
+            Assert.IsFalse(TeacherModelPostprocessor.GetLegacyBlendShapeNormals(mi),
+                "eski yöntem normalleri yeniden hesaplar: yüzde hale lekeleri");
+        }
+
         [Test]
         public void Urp_HdrSoftShadowsPostProcessing()
         {
@@ -156,6 +170,7 @@ namespace UmmanMekdep.Teacher.Tests
                 }
             }
             // ufuk her yönde aynı
+            results = new Color[2];
             sh.Evaluate(new[] { Vector3.forward, Vector3.left }, results);
             Assert.AreEqual(eq.r, results[0].r, 1e-3f);
             Assert.AreEqual(eq.r, results[1].r, 1e-3f);
