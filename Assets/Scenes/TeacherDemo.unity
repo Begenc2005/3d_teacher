@@ -816,8 +816,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: UmmanMekdep.Teacher::UmmanMekdep.Teacher.GestureController
   animator: {fileID: 0}
   gestureLayerName: Gestures
-  crossFadeTime: 0.25
-  layerFadeTime: 0.3
+  crossFadeTime: 0.3
+  layerFadeTime: 0.35
   randomTalkOrder: 1
 --- !u!114 &2131812322
 MonoBehaviour:

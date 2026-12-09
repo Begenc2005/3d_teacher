@@ -1,0 +1,436 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using NUnit.Framework;
+using UmmanMekdep.Teacher.Demo;
+using UmmanMekdep.Teacher.Editor;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using T = UmmanMekdep.Teacher.Tests.TeacherAnimationTests;
+
+namespace UmmanMekdep.Teacher.Tests
+{
+    /// <summary>
+    /// Faz 4 kalite kapısı: telefon penceresi kadrajında (en/boy 1/1,85) URP çizimleri.
+    ///  - artifacts/faz4/stills: her öğretmen için dinlenme pozu önden ve yarım profilden, her jest için üç kare
+    ///    (klibin %25, %50, %75'i).
+    ///  - artifacts/faz4/video/&lt;öğretmen&gt;/f0000.jpg...: 30 sn, 20 kare/sn. Senaryo oyundaki zincirle aynı:
+    ///    örnek cümle (TeacherDemo.SamplePacketJson vizemleri) dört kez söylenir, araya bütün jestler girer.
+    ///    Katman ve geçişler GestureController'ın kurallarıyla hesaplanır (geçiş 0,3 sn, katman ağırlığı smoothstep
+    ///    0,35 sn, talk_1/2/3 döngüsü, tek seferlik jest bitmeden crossFade kala geçiş); yüz FaceMoodController.StepNow,
+    ///    göz kırpma BlinkController.Tick, ağız VisemeTimeline. CI adımı kareleri ffmpeg ile MP4 yapar.
+    /// Düzenleme modunda Animator pozu yazmadığı için (TeacherAnimationTests.SamplePose) katmanlar kemik
+    /// dönüşleri üzerinde karıştırılır: Override katmanı ve doğrusal crossfade ile aynı sonuç.
+    /// </summary>
+    public class TeacherFaz4Previews
+    {
+        private const float PhoneAspect = 1f / 1.85f;
+        private const int StillW = 540, StillH = 999;
+        private const int VideoW = 432, VideoH = 800;
+        private const float Fps = 20f;
+        private const float VideoLength = 30f;
+        private const float CrossFade = 0.3f;
+        private const float LayerFade = 0.35f;
+
+        [OneTimeSetUp]
+        public void Setup()
+        {
+            TeacherModelPostprocessor.VerifyAll();
+            TeacherAnimationSetup.EnsureAll();
+        }
+
+        private static string Dir(string sub)
+        {
+            string dir = Path.Combine(Directory.GetCurrentDirectory(), "artifacts", "faz4", sub);
+            Directory.CreateDirectory(dir);
+            return dir;
+        }
+
+        [Test]
+        [Timeout(3000000)]
+        public void Render_Faz4Stills()
+        {
+            RunInDemoScene((cam, framing, go, who) =>
+            {
+                var animator = go.GetComponent<Animator>();
+                AnimationClip idle = TeacherAnimationSetup.LoadClip(TeacherNames.IdleBreathe);
+                bool detail = false;
+                foreach ((string view, float yaw) in new[] { ("front", 0f), ("halfprofile", 30f) })
+                {
+                    T.SamplePose(animator, idle, 0f);
+                    Quaternion r0 = go.transform.rotation;
+                    go.transform.rotation = Quaternion.Euler(0f, yaw, 0f) * r0;
+                    try
+                    {
+                        detail |= Shoot(cam, framing, go, StillW, StillH, Dir("stills"), $"{who}_rest_{view}");
+                    }
+                    finally
+                    {
+                        go.transform.rotation = r0;
+                    }
+                }
+                var face = go.GetComponentInParent<FaceMoodController>();
+                foreach (string clipName in TeacherNames.AllClips.Where(c => c != TeacherNames.IdleBreathe))
+                {
+                    AnimationClip clip = TeacherAnimationSetup.LoadClip(clipName);
+                    if (face != null)
+                    {
+                        face.ApplyNow(FaceMood.MoodForGesture(clipName));
+                    }
+                    for (int k = 1; k <= 3; k++)
+                    {
+                        T.SamplePose(animator, clip, clip.length * k / 4f);
+                        detail |= Shoot(cam, framing, go, VideoW, VideoH, Dir("stills"), $"{who}_{clipName}_{k}");
+                    }
+                }
+                if (face != null)
+                {
+                    face.ApplyNow(FaceMood.Mood.Rest);
+                }
+                return detail;
+            });
+        }
+
+        [Test]
+        [Timeout(3000000)]
+        public void Render_Faz4Video()
+        {
+            RunInDemoScene((cam, framing, go, who) =>
+            {
+                var sim = new Simulation(go);
+                bool detail = false;
+                int frames = Mathf.RoundToInt(VideoLength * Fps);
+                string dir = Dir(Path.Combine("video", who));
+                for (int f = 0; f < frames; f++)
+                {
+                    sim.Step(f / Fps, 1f / Fps);
+                    bool d = Shoot(cam, framing, go, VideoW, VideoH, dir, $"f{f:0000}", f % 40 == 0);
+                    detail |= d;
+                }
+                T.Log($"[Faz4] {who} video: {frames} kare, durumlar: {string.Join(" | ", sim.Events)}");
+                return detail;
+            });
+        }
+
+        // ------------------------------------------------------------------ yardımcılar
+
+        private delegate bool PerModel(Camera cam, TeacherFraming framing, GameObject go, string who);
+
+        private static void RunInDemoScene(PerModel body)
+        {
+            ProjectSetup.EnsureUrp();
+            bool async = ShaderUtil.allowAsyncCompilation;
+            ShaderUtil.allowAsyncCompilation = false;
+            TeacherStudioLook look = null;
+            try
+            {
+                Scene scene = EditorSceneManager.OpenScene(ProjectSetup.DemoScenePath, OpenSceneMode.Single);
+                Camera cam = Object.FindFirstObjectByType<Camera>();
+                Assert.IsNotNull(cam);
+                var framing = cam.GetComponent<TeacherFraming>();
+                bool anyDetail = false;
+                foreach (string model in new[] { TeacherAnimationSetup.MaleModelPath, TeacherAnimationSetup.FemaleModelPath })
+                {
+                    T.StopSampling();
+                    GameObject go = TeacherAnimationSetup.SwapDemoModel(scene, model);
+                    look = cam.GetComponent<TeacherStudioLook>();
+                    if (look != null && !look.Applied)
+                    {
+                        look.Apply();
+                    }
+                    go.GetComponent<Animator>().runtimeAnimatorController = null;
+                    foreach (SkinnedMeshRenderer smr in go.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                    {
+                        smr.updateWhenOffscreen = true;
+                    }
+                    var face = go.GetComponentInParent<FaceMoodController>();
+                    if (face != null)
+                    {
+                        face.ApplyNow(FaceMood.Mood.Rest);
+                    }
+                    string who = Path.GetFileNameWithoutExtension(model).Replace("_LOD0", "");
+                    anyDetail |= body(cam, framing, go, who);
+                }
+                if (!anyDetail)
+                {
+                    Assert.Ignore("Görüntüler tek renk: bu makinede GPU çizimi yok olabilir.");
+                }
+            }
+            finally
+            {
+                T.StopSampling();
+                if (look != null && look.Applied)
+                {
+                    look.Revert();
+                }
+                ShaderUtil.allowAsyncCompilation = async;
+                EditorSceneManager.OpenScene(ProjectSetup.DemoScenePath, OpenSceneMode.Single);
+            }
+        }
+
+        private static bool Shoot(Camera cam, TeacherFraming framing, GameObject go, int w, int h, string dir,
+                                  string name, bool checkDetail = true)
+        {
+            if (framing != null)
+            {
+                framing.ApplyForAspect((float)w / h);
+            }
+            List<GameObject> baked = T.BakeSkinning(go);
+            Texture2D tex;
+            try
+            {
+                tex = T.RenderCamera(cam, w, h);
+            }
+            finally
+            {
+                T.UnbakeSkinning(go, baked);
+            }
+            bool detail = !checkDetail || T.HasDetail(tex);
+            File.WriteAllBytes(Path.Combine(dir, name + ".jpg"), tex.EncodeToJPG(92));
+            Object.DestroyImmediate(tex);
+            return checkDetail && detail;
+        }
+
+        /// <summary>
+        /// GestureController + TeacherPacketPlayer + FaceMoodController + BlinkController zincirinin düzenleme
+        /// modunda kare kare taklidi (senaryo sınıfın açıklamasında).
+        /// </summary>
+        private sealed class Simulation
+        {
+            private static readonly (float t, string g)[] OneShots =
+            {
+                (2.0f, TeacherNames.Greet), (4.4f, TeacherNames.PointBoard), (11.0f, TeacherNames.Nod),
+                (12.2f, TeacherNames.Think), (14.5f, TeacherNames.Explain), (17.7f, TeacherNames.Praise),
+                (20.0f, TeacherNames.Encourage),
+            };
+            private static readonly float[] Speech = { 2.0f, 14.5f, 20.0f, 24.0f }; // örnek cümlenin başlangıçları
+            private static readonly (float a, float b) Listening = (8.0f, 11.0f);
+            private static readonly string[] Talks = { TeacherNames.Talk1, TeacherNames.Talk2, TeacherNames.Talk3 };
+
+            private readonly Animator _animator;
+            private readonly Transform[] _bones;
+            private readonly bool[] _masked;
+            private readonly Transform _hips;
+            private readonly Dictionary<string, AnimationClip> _clips = new Dictionary<string, AnimationClip>();
+            private readonly FaceMoodController _face;
+            private readonly BlinkController _blink;
+            private readonly BlendShapeSet _visemeShapes;
+            private readonly VisemeTimeline _timeline;
+            private readonly float _speechLength;
+            private readonly float[] _visemes = new float[TeacherNames.VisemeCount];
+
+            private string _current, _previous, _oneShot;
+            private float _currentStart, _previousStart, _fadeStart = -10f;
+            private float _layerT;
+            private int _talkIndex = -1;
+            private int _nextOneShot;
+
+            public readonly List<string> Events = new List<string>();
+
+            public Simulation(GameObject go)
+            {
+                _animator = go.GetComponent<Animator>();
+                var bones = new List<Transform>();
+                var masked = new List<bool>();
+                for (var b = HumanBodyBones.Hips; b < HumanBodyBones.LastBone; b++)
+                {
+                    Transform t = _animator.GetBoneTransform(b);
+                    if (t == null)
+                    {
+                        continue;
+                    }
+                    bones.Add(t);
+                    // Üst gövde maskesi (TeacherAnimationSetup.EnsureMask): bacaklar taban katmandan
+                    masked.Add(!(b == HumanBodyBones.LeftUpperLeg || b == HumanBodyBones.RightUpperLeg ||
+                                 b == HumanBodyBones.LeftLowerLeg || b == HumanBodyBones.RightLowerLeg ||
+                                 b == HumanBodyBones.LeftFoot || b == HumanBodyBones.RightFoot ||
+                                 b == HumanBodyBones.LeftToes || b == HumanBodyBones.RightToes));
+                }
+                _bones = bones.ToArray();
+                _masked = masked.ToArray();
+                _hips = _animator.GetBoneTransform(HumanBodyBones.Hips);
+                foreach (string c in TeacherNames.AllClips)
+                {
+                    _clips[c] = TeacherAnimationSetup.LoadClip(c);
+                }
+                _face = go.GetComponentInParent<FaceMoodController>();
+                _blink = go.GetComponentInParent<BlinkController>();
+                if (_blink != null)
+                {
+                    _blink.RebindShapes();
+                }
+                Random.InitState(7);
+                Transform root = _face != null ? _face.transform : go.transform;
+                _visemeShapes = BlendShapeSet.Find(TeacherNames.VisemeBlendShapes, root, null, null, "Faz4Video");
+                TeacherPacket packet = PacketParser.Parse(TeacherDemo.SamplePacketJson).Packet;
+                _timeline = new VisemeTimeline(packet.visemes);
+                _speechLength = _timeline.LastCueTime;
+            }
+
+            private bool Talking(float t) => Speech.Any(s => t >= s && t < s + _speechLength);
+
+            private static bool Loops(string s) => TeacherNames.IsLoopingClip(s);
+
+            private float ClipTime(string state, float start, float t)
+            {
+                float len = _clips[state].length;
+                float e = t - start;
+                return Loops(state) ? Mathf.Repeat(e, len) : Mathf.Min(e, len);
+            }
+
+            private bool Finished(string state, float t)
+            {
+                if (_current != state)
+                {
+                    return true;
+                }
+                float len = _clips[state].length;
+                return t - _currentStart >= len - Mathf.Min(0.5f * len, CrossFade);
+            }
+
+            private string NextTalk()
+            {
+                _talkIndex = (_talkIndex + 1) % Talks.Length;
+                return Talks[_talkIndex];
+            }
+
+            public void Step(float t, float dt)
+            {
+                // --- GestureController.Update ile aynı karar
+                while (_nextOneShot < OneShots.Length && t >= OneShots[_nextOneShot].t)
+                {
+                    _oneShot = OneShots[_nextOneShot++].g;
+                    if (_current == _oneShot)
+                    {
+                        _current = null; // aynı jest yeniden tetiklendi: baştan başlasın
+                    }
+                }
+                if (_oneShot != null && _current == _oneShot && Finished(_oneShot, t))
+                {
+                    _oneShot = null;
+                }
+                bool talking = Talking(t);
+                bool listening = t >= Listening.a && t < Listening.b;
+                string desired = _oneShot;
+                if (desired == null && talking)
+                {
+                    bool inTalk = _current != null && Talks.Contains(_current);
+                    desired = inTalk && !Finished(_current, t) ? _current : NextTalk();
+                }
+                if (desired == null && listening)
+                {
+                    desired = TeacherNames.Listen;
+                }
+                if (desired != null && desired != _current)
+                {
+                    bool fade = _current != null;
+                    _previous = fade ? _current : null;
+                    _previousStart = _currentStart;
+                    _fadeStart = fade ? t : -10f;
+                    _current = desired;
+                    _currentStart = t;
+                    Events.Add($"{t:0.00}:{desired}");
+                }
+                _layerT = Mathf.MoveTowards(_layerT, desired != null ? 1f : 0f, dt / LayerFade);
+                float layerW = _layerT * _layerT * (3f - 2f * _layerT);
+                if (layerW <= 0f && desired == null && _current != null)
+                {
+                    _current = null;
+                    Events.Add($"{t:0.00}:idle");
+                }
+
+                // --- Poz: taban (idle) + Override katmanı
+                Sample(TeacherNames.IdleBreathe, ClipTime(TeacherNames.IdleBreathe, 0f, t));
+                Quaternion[] pose = Capture(out Vector3 hipsPos);
+                if (layerW > 0f && _current != null)
+                {
+                    Sample(_current, ClipTime(_current, _currentStart, t));
+                    Quaternion[] gesture = Capture(out _);
+                    float cf = (t - _fadeStart) / CrossFade;
+                    if (_previous != null && cf < 1f)
+                    {
+                        Sample(_previous, ClipTime(_previous, _previousStart, t));
+                        Quaternion[] prev = Capture(out _);
+                        for (int i = 0; i < gesture.Length; i++)
+                        {
+                            gesture[i] = Quaternion.Slerp(prev[i], gesture[i], Mathf.Clamp01(cf));
+                        }
+                    }
+                    for (int i = 0; i < pose.Length; i++)
+                    {
+                        if (_masked[i])
+                        {
+                            pose[i] = Quaternion.Slerp(pose[i], gesture[i], layerW);
+                        }
+                    }
+                }
+                for (int i = 0; i < _bones.Length; i++)
+                {
+                    _bones[i].localRotation = pose[i];
+                }
+                _hips.localPosition = hipsPos;
+
+                // --- Yüz: vizemler, ruh hâli, göz kırpma
+                float speechT = -1f;
+                foreach (float s in Speech)
+                {
+                    if (t >= s && t < s + _speechLength + 0.3f)
+                    {
+                        speechT = t - s;
+                    }
+                }
+                if (speechT >= 0f)
+                {
+                    _timeline.Sample(speechT, _visemes);
+                }
+                else
+                {
+                    System.Array.Clear(_visemes, 0, _visemes.Length);
+                }
+                float open = 0f;
+                for (int i = 0; i < _visemes.Length; i++)
+                {
+                    if (_visemeShapes != null && _visemeShapes.Has(i))
+                    {
+                        _visemeShapes.SetWeight01(i, _visemes[i]);
+                    }
+                    if (i > 0)
+                    {
+                        open = Mathf.Max(open, _visemes[i]);
+                    }
+                }
+                if (_face != null)
+                {
+                    FaceMood.Mood mood = FaceMood.MoodForGesture(_oneShot);
+                    if (mood == FaceMood.Mood.Rest && listening && !talking)
+                    {
+                        mood = FaceMood.Mood.Listen;
+                    }
+                    _face.StepNow(dt, mood, open);
+                }
+                if (_blink != null)
+                {
+                    _blink.Tick(t);
+                }
+            }
+
+            private void Sample(string state, float time)
+            {
+                T.SamplePose(_animator, _clips[state], time);
+            }
+
+            private Quaternion[] Capture(out Vector3 hipsPos)
+            {
+                hipsPos = _hips.localPosition;
+                var q = new Quaternion[_bones.Length];
+                for (int i = 0; i < q.Length; i++)
+                {
+                    q[i] = _bones[i].localRotation;
+                }
+                return q;
+            }
+        }
+    }
+}

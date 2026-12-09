@@ -235,7 +235,7 @@ namespace UmmanMekdep.Teacher.Tests
             (TeacherNames.Explain, 1.3f),
         };
 
-        private static string OutDir(string sub)
+        internal static string OutDir(string sub)
         {
             string dir = Path.Combine(Directory.GetCurrentDirectory(), "artifacts", sub);
             Directory.CreateDirectory(dir);
@@ -507,7 +507,7 @@ namespace UmmanMekdep.Teacher.Tests
             return detail;
         }
 
-        private static void Log(string msg)
+        internal static void Log(string msg)
         {
             Debug.LogFormat(LogType.Log, LogOption.NoStacktrace, null, "{0}", msg);
         }
@@ -552,7 +552,7 @@ namespace UmmanMekdep.Teacher.Tests
         /// AnimationMode açık kalır; StopSampling kapatır ve değerleri geri alır. Animator'da controller olmamalı
         /// (yoksa controller'ın idle durumu pozun üstüne yazar).
         /// </summary>
-        private static string SamplePose(Animator animator, AnimationClip clip, float time)
+        internal static string SamplePose(Animator animator, AnimationClip clip, float time)
         {
             Transform hand = animator.GetBoneTransform(HumanBodyBones.RightHand);
             Transform head = animator.GetBoneTransform(HumanBodyBones.Head);
@@ -600,7 +600,7 @@ namespace UmmanMekdep.Teacher.Tests
         /// (CI'da: kollar idle'da, yalnız baş ağı dönük). Çizimden önce her deri CPU'da pişirilir (BakeMesh) ve geçici
         /// MeshRenderer ile çizilir; asıl renderer'lar kapatılır.
         /// </summary>
-        private static List<GameObject> BakeSkinning(GameObject model)
+        internal static List<GameObject> BakeSkinning(GameObject model)
         {
             var temps = new List<GameObject>();
             foreach (SkinnedMeshRenderer smr in model.GetComponentsInChildren<SkinnedMeshRenderer>())
@@ -622,7 +622,7 @@ namespace UmmanMekdep.Teacher.Tests
             return temps;
         }
 
-        private static void UnbakeSkinning(GameObject model, List<GameObject> temps)
+        internal static void UnbakeSkinning(GameObject model, List<GameObject> temps)
         {
             foreach (GameObject t in temps)
             {
@@ -641,7 +641,7 @@ namespace UmmanMekdep.Teacher.Tests
 
         private static readonly List<SkinnedMeshRenderer> Disabled = new List<SkinnedMeshRenderer>();
 
-        private static void StopSampling()
+        internal static void StopSampling()
         {
             if (AnimationMode.InAnimationMode())
             {
@@ -649,7 +649,7 @@ namespace UmmanMekdep.Teacher.Tests
             }
         }
 
-        private static Texture2D RenderCamera(Camera cam, int w, int h)
+        internal static Texture2D RenderCamera(Camera cam, int w, int h)
         {
             // MSAA'sız hedef: bazı GL sürücülerinde ReadPixels çözülmemiş MSAA dokusundan boş okur.
             var rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32) { antiAliasing = 1 };
@@ -687,7 +687,7 @@ namespace UmmanMekdep.Teacher.Tests
             }
         }
 
-        private static bool HasDetail(Texture2D tex)
+        internal static bool HasDetail(Texture2D tex)
         {
             Color32[] px = tex.GetPixels32();
             Color32 first = px[0];

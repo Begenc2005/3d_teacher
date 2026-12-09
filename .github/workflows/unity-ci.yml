@@ -23,7 +23,7 @@ jobs:
   editmode-tests:
     name: EditMode testleri
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     permissions:
       contents: read
       checks: write
@@ -81,6 +81,25 @@ jobs:
           githubToken: ${{ secrets.GITHUB_TOKEN }}
           checkName: EditMode test sonuçları
           artifactsPath: artifacts
+
+      # Faz 4 kalite kapısı (TeacherFaz4Previews): video kareleri -> MP4; MP4 ve sabit kareler günlüğe base64
+      # yazılır (artefakt indirilemeyen ortamlar için; Tools/ci/extract_log_files.py geri kurar).
+      - name: Faz 4 önizlemeleri (MP4 + günlük)
+        if: always()
+        continue-on-error: true
+        run: |
+          F=artifacts/faz4
+          [ -d "$F" ] || { echo "faz4 önizlemesi yok"; exit 0; }
+          sudo apt-get -qq update && sudo apt-get -qq install -y ffmpeg > /dev/null
+          OUT="$RUNNER_TEMP/faz4"; mkdir -p "$OUT"
+          for d in "$F"/video/*/; do
+            who=$(basename "$d")
+            ffmpeg -loglevel error -y -framerate 20 -i "$d/f%04d.jpg" -c:v libx264 -preset slow -crf 20 \
+              -pix_fmt yuv420p -movflags +faststart "$OUT/$who.mp4"
+            ls -la "$OUT/$who.mp4"
+          done
+          python3 Tools/ci/dump_to_log.py "$OUT" faz4/video "$OUT"/*.mp4
+          python3 Tools/ci/dump_to_log.py "$F/stills" faz4/stills "$F"/stills/*.jpg
 
       # Sonuçlar zaten check run olarak görünür; artefakt kotası dolarsa iş düşmesin. 1 gün saklanır.
       - name: Test sonuçlarını yükle

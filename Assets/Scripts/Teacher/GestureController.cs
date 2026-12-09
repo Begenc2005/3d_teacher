@@ -28,11 +28,11 @@ namespace UmmanMekdep.Teacher
 
         [SerializeField] private string gestureLayerName = TeacherNames.GestureLayer;
 
-        [Tooltip("Durumlar arası geçiş süresi (sn).")]
-        [Range(0f, 1f)] [SerializeField] private float crossFadeTime = 0.25f;
+        [Tooltip("Durumlar arası geçiş süresi (sn); kılavuz: 0,25–0,4.")]
+        [Range(0f, 1f)] [SerializeField] private float crossFadeTime = 0.3f;
 
-        [Tooltip("Jest katmanının açılıp kapanma süresi (sn).")]
-        [Range(0.01f, 1f)] [SerializeField] private float layerFadeTime = 0.3f;
+        [Tooltip("Jest katmanının açılıp kapanma süresi (sn); ağırlık smoothstep eğrisiyle (yumuşak başlar, yumuşak biter).")]
+        [Range(0.01f, 1f)] [SerializeField] private float layerFadeTime = 0.35f;
 
         [Tooltip("talk_1/2/3 rastgele sırayla (aynısı art arda gelmeden) mı, sırayla mı?")]
         [SerializeField] private bool randomTalkOrder = true;
@@ -52,6 +52,7 @@ namespace UmmanMekdep.Teacher
         private float _currentStart;
         private int _talkIndex = -1;
         private float _layerWeight;
+        private float _layerT; // doğrusal ilerleme; ağırlık = smoothstep(_layerT)
 
         public bool IsTalking => _talking;
         public bool IsListening => _listening;
@@ -127,6 +128,7 @@ namespace UmmanMekdep.Teacher
             if (!_usingBaseLayer)
             {
                 _layerWeight = 0f;
+                _layerT = 0f;
                 animator.SetLayerWeight(_layer, 0f);
             }
 
@@ -256,7 +258,8 @@ namespace UmmanMekdep.Teacher
             if (!_usingBaseLayer)
             {
                 float target = desired != null ? 1f : 0f;
-                _layerWeight = Mathf.MoveTowards(_layerWeight, target, Time.deltaTime / layerFadeTime);
+                _layerT = Mathf.MoveTowards(_layerT, target, Time.deltaTime / layerFadeTime);
+                _layerWeight = _layerT * _layerT * (3f - 2f * _layerT);
                 animator.SetLayerWeight(_layer, _layerWeight);
                 if (_layerWeight <= 0f && desired == null)
                 {

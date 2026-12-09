@@ -153,6 +153,22 @@ namespace UmmanMekdep.Teacher
             WriteShapes();
         }
 
+        /// <summary>
+        /// Oyundaki gibi bir adım ilerletir (yumuşak geçişler) ve hemen yazar. Düzenleme modunda kare kare
+        /// önizleme (CI videosu) için; önce bir kez <see cref="ApplyNow"/> çağrılıp şekiller bağlanmalı.
+        /// </summary>
+        public void StepNow(float deltaTime, FaceMood.Mood mood, float speechOpenness)
+        {
+            if (_mood == null)
+            {
+                ApplyNow(mood);
+                return;
+            }
+            CurrentMood = mood;
+            _mood.Step(deltaTime, mood, speechOpenness);
+            WriteShapes();
+        }
+
         private void WriteShapes()
         {
             if (_channels == null)
