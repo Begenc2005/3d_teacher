@@ -22,6 +22,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.dirname(HERE))
 import anim_common as A  # noqa: E402
+import apose  # noqa: E402
 import clips_spec as C  # noqa: E402
 import unity_skeleton as U  # noqa: E402
 
@@ -37,6 +38,8 @@ for o in list(bpy.data.objects):
 for c in list(bpy.data.collections):
     if c.name != "Collection":
         bpy.data.collections.remove(c)
+# klipler ve .meta iskeleti A-poz dinlenmesine göre (karakter .meta'larındaki Humanoid referansı ile aynı)
+apose.restore(RIG)
 scene = bpy.context.scene
 scene.render.fps = C.FPS
 SMILE = ("mouthSmileLeft", "mouthSmileRight")

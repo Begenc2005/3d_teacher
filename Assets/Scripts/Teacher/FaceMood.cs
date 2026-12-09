@@ -56,10 +56,13 @@ namespace UmmanMekdep.Teacher
         public sealed class Settings
         {
             /// <summary>Dinlenme gülümsemesi (kılavuz turu: %15–20).</summary>
-            public float RestSmile = 0.18f;
+            public float RestSmile = 0.2f;
 
             /// <summary>Dinlenme göz kısması (%5–10).</summary>
-            public float RestSquint = 0.07f;
+            public float RestSquint = 0.08f;
+
+            /// <summary>Dinlenmede çok hafif iç kaş kaldırma: yüz açık ve yumuşak görünür (sert değil).</summary>
+            public float RestBrowInnerUp = 0.06f;
 
             public float GreetSmile = 0.65f;
             public float PraiseSmile = 0.8f;
@@ -114,6 +117,7 @@ namespace UmmanMekdep.Teacher
             Array.Clear(into, 0, ChannelCount);
             into[(int)Channel.Smile] = s.RestSmile;
             into[(int)Channel.Squint] = s.RestSquint;
+            into[(int)Channel.BrowInnerUp] = s.RestBrowInnerUp;
             switch (mood)
             {
                 case Mood.Greet:

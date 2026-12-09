@@ -74,7 +74,7 @@ print("gövde köşeleri:", len(H.data.vertices))
 LEG_BONES = [S.BONE_PREFIX + s + b for s in ("Left", "Right") for b in ("UpLeg", "Leg", "Foot", "ToeBase")]
 ARM_KEYS = ("Shoulder", "Arm", "ForeArm", "Hand")
 HIPS = S.BONE_PREFIX + "Hips"
-CUT_Z = bone_head(HIPS).z + 0.03
+CUT_Z = bone_head(HIPS).z - S.CUT_BELOW_HIPS
 
 
 def is_arm(name):
@@ -102,6 +102,12 @@ def bisect_cut(obj, z, keep_mask_fn):
     co = G.world_coords(obj)
     G.delete_verts(obj, (co[:, 2] < z - 1e-4) & (arm_w < 0.5))
 
+
+if WHO == "female":
+    # Faz 4: kazak kalçanın üstünde bitiyordu ve vücuda yapışıktı -> etek + dökümlü (bol) kesim
+    import drape  # noqa: E402
+    drape.extend_skirt(outfit, H, RIG, CUT_Z)
+    drape.loosen(outfit, RIG)
 
 for obj in [H, outfit]:
     for lb in LEG_BONES:

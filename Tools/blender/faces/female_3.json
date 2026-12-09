@@ -2,7 +2,7 @@
   "id": "female_3",
   "label": "Kadın 3",
   "character": "female",
-  "summary": "Avrupa/İran yönü daha belirgin: uzun oval yüz, iri badem göz, hafif kemerli ince burun, belirgin yay dudak, yumuşak, hafif kavisli kaş.",
+  "summary": "Avrupa/İran yönü daha belirgin: uzun oval yüz, iri badem göz, hafif kemerli ince burun, belirgin yay dudak, yumuşak, hafif kavisli kaş. Faz 4: kaşlar yumuşatıldı (iç uç inik değil, daha açık ve seyrek), göz açıklığı rahatlatıldı.",
   "macro": {
     "age": 0.56,
     "weight": 0.47,
@@ -20,7 +20,7 @@
     "l-cheek-bones-decr": 0.0,
     "r-cheek-bones-decr": 0.0,
     "chin-bones-decr": 0.15,
-    "eyebrows-trans-up": 0.0,
+    "eyebrows-trans-up": 0.05,
     "mouth-angles-up": 0.75,
     "head-oval": 0.45,
     "head-round": 0.0,
@@ -30,10 +30,10 @@
     "r-cheek-volume-incr": 0.05,
     "l-cheek-bones-incr": 0.25,
     "r-cheek-bones-incr": 0.25,
-    "l-eye-scale-incr": 0.65,
-    "r-eye-scale-incr": 0.65,
-    "l-eye-height2-incr": 0.12,
-    "r-eye-height2-incr": 0.12,
+    "l-eye-scale-incr": 0.55,
+    "r-eye-scale-incr": 0.55,
+    "l-eye-height2-incr": 0.03,
+    "r-eye-height2-incr": 0.03,
     "l-eye-corner2-up": 0.1,
     "r-eye-corner2-up": 0.1,
     "nose-hump-incr": 0.3,
@@ -43,9 +43,9 @@
     "mouth-cupidsbow-incr": 0.4,
     "mouth-upperlip-volume-incr": 0.25,
     "mouth-lowerlip-volume-incr": 0.35,
-    "eyebrows-angle-up": 0.12,
-    "eyebrows-trans-down": 0.12,
-    "eyebrows-angle-down": 0.0
+    "eyebrows-angle-up": 0.0,
+    "eyebrows-trans-down": 0.0,
+    "eyebrows-angle-down": 0.06
   },
   "skin": {
     "source": "onlytheghosts_young_eurasian_female.mhmat"
@@ -58,7 +58,7 @@
     "blush": 0.15,
     "age_lines": 0.35,
     "iris_color": "#5a3720",
-    "brow_color": "#2e2017",
-    "brow_density": 1.7
+    "brow_color": "#403024",
+    "brow_density": 1.4
   }
 }

@@ -56,7 +56,8 @@ EXPRESSION_RECIPES = {
 }
 TONGUE_UP_DEGREES = 28.0
 # Dinlenme yüzü (FaceMoodController varsayılanları ile aynı): hafif sıcak gülümseme
-REST_FACE = {"mouthSmileLeft": 0.18, "mouthSmileRight": 0.18, "eyeSquintLeft": 0.07, "eyeSquintRight": 0.07}
+REST_FACE = {"mouthSmileLeft": 0.2, "mouthSmileRight": 0.2, "eyeSquintLeft": 0.08, "eyeSquintRight": 0.08,
+             "browInnerUp": 0.06}
 # Başörtüsü çakışma pozları (önizleme + check_scarf.py): (ad, [(kemik, dünya ekseni, derece)], kamera yaw, uzaklık)
 _B = "mixamorig:"
 SCARF_POSES = [
@@ -75,7 +76,48 @@ SCARF_POSES = [
     ("hand_chest_nod", [(_B + "RightArm", 'Y', -60), (_B + "RightForeArm", 'Z', -95),
                         (_B + "Neck", 'X', 6), (_B + "Head", 'X', 8)], 160, 1.3),
 ]
-CORNEA_BULGE = 0.0014   # iris üzerindeki kornea kubbesi (m)
+# Faz 4: yeniden bağlama pozu (b2_rest_pose.py). Dereceler; kollar aşağı yönden ölçülür.
+REST_POSE = {
+    "arm_abduct": 8.0,        # üst kol dikeyden yana (omuzdan ~5–8°)
+    "arm_forward": 3.0,       # üst kol hafif önde
+    "elbow_bend": 14.0,       # dirsek hafif bükük (kilitli değil)
+    "forearm_inward": 4.0,    # ön kol gövdeye doğru
+    "wrist_inward": 2.0,
+    "wrist_back": 4.0,
+    "palm_in": 1.0,           # avuç normali: içe (uyluğa) ...
+    "palm_back": 0.35,        # ... ve hafif geriye (başparmak önde)
+    "clavicle_down": 3.0,     # omuz ucu aşağı
+    "clavicle_back": 3.0,     # omuz ucu geri (göğüs açık)
+    "smooth_iterations": 12,
+    "smooth_factor": 0.5,
+}
+# Faz 4: model kalçanın bu kadar altından kesilir (telefon penceresinin alt kenarı z≈0,84'te: gövde ve dinlenmede
+# önde birleşen eller pencerenin içinde, kesit pencerenin altında kalır).
+CUT_BELOW_HIPS = 0.13
+# Kadın elbisesi (drape.py): etek ve döküm (m, derece)
+DRESS = {
+    "ring_step": 0.035,      # etek halkaları arası
+    "flare": 0.03,
+    "hem_smooth": 6,         # alt kenar/etek birleşiminde düzleştirme adımı
+    "skirt_folds": 9,        # etek kıvrım sayısı (çevrede)
+    "skirt_fold": 0.008,     # kıvrım derinliği (m, etek altında)           # etek A kesimi: 1 m inişte yarıçap artışı
+    "skirt_ease": 0.022,     # kalça/uyluk derisinden en az bu kadar dışarıda
+    "uv_drop": 0.0,          # etek halkalarının UV'si alt kenarınki (kadife dikey akar)
+    "front_deg": 70.0,       # önde dik düşen döküm bölgesi (merkezden ±)
+    "back_deg": 115.0,       # bunun ötesi arka
+    "side_hang": 0.35,       # yanlarda dik düşüş payı (kollar gövdeye yakın)
+    "back_hang": 0.85,
+    "aline_taper": 0.35,     # kalçadan yukarı daralma (m/m)
+    "aline_w": 1.0,          # A çizgisi payı önde/arkada
+    "aline_side": 0.5,       # yanlarda
+    "vertical_smooth": 0.05, # dikey yumuşatma (m, Gauss sigma)
+    "hang_taper": 0.12,      # dik düşüşte içe eğim (m/m)
+    "ease": 0.006,           # her yere bolluk
+    "sleeve_ease": 0.006,
+    "collar_keep": 0.05,     # boyun kemiğinin bu kadar altına kadar yaka değişmez
+    "relax_iters": 6,
+}
+CORNEA_BULGE = 0.0014  # iris üzerindeki kornea kubbesi (m)
 # MPFB brown_eye.png'de iris merkezleri (UV, v yukarı) ve yarıçapı (ölçüldü)
 IRIS_UV = ((0.2886, 0.2906), (0.7046, 0.7027))
 IRIS_R = 0.110
@@ -202,6 +244,8 @@ CHARACTERS = {
         "macro": {"gender": 1.0, "age": 0.66, "muscle": 0.5, "weight": 0.5, "height": 0.55,
                   "proportions": 0.6, "race": {"asian": 0.4, "caucasian": 0.58, "african": 0.02}},
         "skin": "toigo_light_skin_male_bronze.mhmat",
+        # Faz 4: kesim kalçanın altında (ceket daha uzun) -> kıyafet ve eller biraz daha seyrek (LOD0 ≤ 25.000)
+        "budget": {"outfit": 0.5, "hands": 0.37},
         "assets": dict(_COMMON_ASSETS, **{
             "hair": ("hair", "culturalibre_hair_02.mhclo"),
             "suit": ("clothes", "toigo_male_suit_3.mhclo"),
@@ -210,7 +254,7 @@ CHARACTERS = {
     "female": {
         "unity_name": "TeacherFemale",
         "macro": {"gender": 0.0, "age": 0.6, "muscle": 0.45, "weight": 0.5,
-                  "height": 0.65, "proportions": 0.6, "cupsize": 0.45, "firmness": 0.5,
+                  "height": 0.65, "proportions": 0.6, "cupsize": 0.3, "firmness": 0.5,
                   "race": {"asian": 0.4, "caucasian": 0.58, "african": 0.02}},
         "skin": "toigo_light_skin_female_bronze.mhmat",
         "assets": dict(_COMMON_ASSETS, **{

@@ -31,8 +31,9 @@ namespace UmmanMekdep.Teacher
         [SerializeField] private VisemeDriver visemes;
 
         [Header("Dinlenme yüzü")]
-        [Range(0f, 0.4f)] [SerializeField] private float restSmile = 0.18f;
-        [Range(0f, 0.3f)] [SerializeField] private float restSquint = 0.07f;
+        [Range(0f, 0.4f)] [SerializeField] private float restSmile = 0.2f;
+        [Range(0f, 0.3f)] [SerializeField] private float restSquint = 0.08f;
+        [Range(0f, 0.3f)] [SerializeField] private float restBrowInnerUp = 0.06f;
 
         [Header("Ruh hâlleri")]
         [Range(0f, 1f)] [SerializeField] private float greetSmile = 0.65f;
@@ -178,6 +179,7 @@ namespace UmmanMekdep.Teacher
             {
                 RestSmile = restSmile,
                 RestSquint = restSquint,
+                RestBrowInnerUp = restBrowInnerUp,
                 GreetSmile = greetSmile,
                 PraiseSmile = praiseSmile,
                 EncourageSmile = encourageSmile,
@@ -198,6 +200,7 @@ namespace UmmanMekdep.Teacher
                 FaceMood.Settings n = BuildSettings();
                 s.RestSmile = n.RestSmile;
                 s.RestSquint = n.RestSquint;
+                s.RestBrowInnerUp = n.RestBrowInnerUp;
                 s.GreetSmile = n.GreetSmile;
                 s.PraiseSmile = n.PraiseSmile;
                 s.EncourageSmile = n.EncourageSmile;
