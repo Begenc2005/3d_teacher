@@ -58,6 +58,16 @@ TONGUE_UP_DEGREES = 28.0
 # Dinlenme yüzü (FaceMoodController varsayılanları ile aynı): hafif sıcak gülümseme
 REST_FACE = {"mouthSmileLeft": 0.2, "mouthSmileRight": 0.2, "eyeSquintLeft": 0.08, "eyeSquintRight": 0.08,
              "browInnerUp": 0.06}
+# Faz 4: nötr yüze pişirilen ifade (C3; bütün şekil anahtarlarına aynı kayma eklenir, şekil farkları korunur).
+# Kadın: Unity'de kaşların iç uçları alçak ve kapaklar ağır görünüyordu (sert bakış). İç ve dış kaş hafif
+# yukarı, dinlenme kısıklığı (Unity'deki restSquint) kadında sıfırlanır.
+NEUTRAL_BAKE = {
+    "female": {"browInnerUp": 0.55, "browOuterUpLeft": 0.25, "browOuterUpRight": 0.25,
+               "eyeSquintLeft": -0.08, "eyeSquintRight": -0.08},
+}
+# Faz 4 (C3; erkek): ceket kolunun altında kalan gömlek yüzleri silinir (pozda ceketin dışına taşıp kolda
+# beyaz üçgen görünüyordu); kol ucuna `margin` (m) kadar yakın olanlar ve manşet kalır.
+COVERED_SHIRT = {"male": {"margin": 0.012}}
 # Başörtüsü çakışma pozları (önizleme + check_scarf.py): (ad, [(kemik, dünya ekseni, derece)], kamera yaw, uzaklık)
 _B = "mixamorig:"
 SCARF_POSES = [

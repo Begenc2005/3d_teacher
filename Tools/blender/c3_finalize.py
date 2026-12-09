@@ -117,6 +117,103 @@ def apply_atlas(obj, lod, src_layer="UVsrc"):
     return mats
 
 
+# ------------------------------------------------------------------ Faz 4: nötr yüz ve gömlek düzeltmesi
+def bake_neutral(obj, weights):
+    """Verilen şekilleri nötre pişirir: kayma bütün anahtarlara eklenir, şekillerin farkları değişmez."""
+    keys = obj.data.shape_keys
+    if not weights or keys is None:
+        return
+    n = len(obj.data.vertices)
+    basis = np.empty(n * 3, np.float32)
+    keys.key_blocks[0].data.foreach_get("co", basis)
+    off = np.zeros_like(basis)
+    for name, w in weights.items():
+        kb = keys.key_blocks.get(name)
+        if kb is None:
+            continue
+        co = np.empty_like(basis)
+        kb.data.foreach_get("co", co)
+        off += w * (co - basis)
+    for kb in keys.key_blocks:
+        co = np.empty_like(basis)
+        kb.data.foreach_get("co", co)
+        kb.data.foreach_set("co", co + off)
+    obj.data.vertices.foreach_set("co", basis + off)
+    obj.data.update()
+    print("NÖTR YÜZ %s: %s, en çok %.2f mm" % (obj.name, weights, 1000 * np.abs(off).max()))
+
+
+def drop_covered_shirt(obj, margin):
+    """Ceket kolunun altında kalan gömlek yüzlerini siler (kaynak dokuda açık mavi; yüz merkezinin rengiyle).
+    Bu yüzler görünmez ama gömlekle ceketin ağırlıkları farklı olduğundan pozda ceketin dışına taşıyordu
+    (kolda beyaz üçgen). Kol ucundan `margin`'den daha yakın ve dışarı çıkan manşet kalır."""
+    import math
+    import bmesh
+    src = os.path.join(S.mpfb_data(), "clothes", "toigo_male_suit_3", "NewSuit3.png")
+    img = bpy.data.images.load(src)
+    w, h = img.size
+    px = np.array(img.pixels[:], np.float32).reshape(h, w, 4)
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bm.faces.ensure_lookup_table()
+    uvl = bm.loops.layers.uv[0]
+    mw = obj.matrix_world
+    shirt, cen = [], []
+    for f in bm.faces:
+        u = sum(lp[uvl].uv[0] for lp in f.loops) / len(f.loops)
+        v = sum(lp[uvl].uv[1] for lp in f.loops) / len(f.loops)
+        r_, g_, b_ = px[min(h - 1, max(0, int(v * h))), min(w - 1, max(0, int(u * w))), :3]
+        shirt.append(bool((r_ > 0.55) and (g_ > 0.65) and (b_ > 0.7) and (b_ - r_ < 0.35)))
+        cen.append(tuple(mw @ f.calc_center_median()))
+    shirt = np.array(shirt)
+    C = np.array(cen)
+    covered = np.zeros(len(C), bool)
+    for side in ("Left", "Right"):
+        fa = RIG.data.bones["mixamorig:%sForeArm" % side]
+        ua = RIG.data.bones["mixamorig:%sArm" % side]
+        hd = np.array(RIG.matrix_world @ fa.head_local)
+        tl = np.array(RIG.matrix_world @ fa.tail_local)
+        ax = tl - hd
+        ln = np.linalg.norm(ax)
+        ax /= ln
+        d = C - hd
+        s = d @ ax
+        rad = d - np.outer(s, ax)
+        r = np.linalg.norm(rad, axis=1)
+        ref = np.cross(ax, [0.0, 0.0, 1.0])
+        ref /= np.linalg.norm(ref)
+        sec = ((np.arctan2(rad @ np.cross(ax, ref), rad @ ref) + math.pi) / (2 * math.pi) * 12).astype(int) % 12
+        near = (r < 0.1) & (s > -0.05) & (s < ln * 1.4)
+        jacket = near & ~shirt
+        s_end = np.full(12, -1.0)
+        for k in range(12):
+            m = jacket & (sec == k)
+            if m.any():
+                s_end[k] = s[m].max()
+        covered |= near & shirt & (s < s_end[sec] - margin)
+        # üst kol: omuzdan dirseğe tamamen ceketin altında
+        uh = np.array(RIG.matrix_world @ ua.head_local)
+        ut = np.array(RIG.matrix_world @ ua.tail_local)
+        uax = ut - uh
+        t = (C - uh) @ uax / (uax @ uax)
+        du = np.linalg.norm(C - (uh + np.outer(np.clip(t, 0, 1), uax)), axis=1)
+        covered |= shirt & (t > 0.15) & (t <= 1.0) & (du < 0.1)
+    dead = [bm.faces[i] for i in np.nonzero(covered)[0]]
+    bmesh.ops.delete(bm, geom=dead, context='FACES')
+    loose = [v for v in bm.verts if not v.link_faces]
+    bmesh.ops.delete(bm, geom=loose, context='VERTS')
+    bm.to_mesh(obj.data)
+    bm.free()
+    obj.data.update()
+    print("GÖMLEK %s: ceket kolunun altındaki %d gömlek yüzü silindi" % (obj.name, len(dead)))
+
+
+for o in MESHES:
+    if o.name == "Head":
+        bake_neutral(o, S.NEUTRAL_BAKE.get(WHO, {}))
+    if o.name == "Outfit" and WHO in S.COVERED_SHIRT:
+        drop_covered_shirt(o, **S.COVERED_SHIRT[WHO])
+
 # yüz başına kaynak parçayı kaydet ve kaynak UV'yi sakla
 PARTS = {}
 for o in MESHES:

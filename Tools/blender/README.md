@@ -136,7 +136,7 @@ göz altı), iris/kaş/saç rengi, kaş yoğunluğu (`brow_density`). `summary` 
 | C1 | `c1_export_tris.py` | Doku üretimi için üçgen verisi (UV, 3B konum). |
 | C2 | `textures.py` | Atlas dokular (BaseColor, Normal, MetallicSmoothness) ve prosedürel Türkmen motifleri. Faz 4: elbisede dirsek/koltuk altı/gövde kıvrımları ve kadife ezilmesi; cekette yaka, cep ve dikiş oyukları + dimi normal haritası; erkekte simetrik saç çizgisi. |
 | B2 | `b2_rest_pose.py` | (Faz 4) Doğal dinlenme pozu: kollar gövdeye yakın, dirsek hafif bükük, omuzlar aşağı-geri. Ağlar bu pozda yeniden bağlanır (A-pozdaki omuz şişmesi ve bağlama gerilmesi kalkar); A-poz kemikleri iskelette `apose_rest` olarak saklanır. Unity Humanoid referansı (karakter `.meta`) A-poz kalır, klipler A-poz iskelette üretilir (`anim/apose.py`). |
-| C3 | `c3_finalize.py` | Atlas UV + materyaller, LOD1 (şekiller LOD0'dan aktarılır), FBX ve kaynak `.blend`. |
+| C3 | `c3_finalize.py` | Atlas UV + materyaller, LOD1 (şekiller LOD0'dan aktarılır), FBX ve kaynak `.blend`. Faz 4: kadında nötr yüze hafif kaş kaldırma pişirilir (`NEUTRAL_BAKE`, sert bakış yumuşar), erkekte ceket kolunun altında kalan gömlek yüzleri silinir (`COVERED_SHIRT`; pozda kolda beyaz üçgen taşıyordu). |
 | Önizleme | `previews.py`, `compose_previews.py` | `docs/previews/<A|B>/*.png`, `docs/previews/compare_*.png` |
 | Video | `make_speech_videos.sh`, `speech_video.py`, `../visemes/` | espeak-ng TTS → fonem zamanları → vizemler (Unity'deki VisemeTimeline ile aynı zamanlama) + dinlenme gülümsemesi + göz kırpma → 720p H.264 |
 
