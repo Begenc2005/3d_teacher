@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Faz 2 jest klipleri: Rocketbox (MIT) retarget + elle anahtarlanan IK klipleri -> Unity FBX + önizlemeler.
+# Jest klipleri (Faz 2, Faz 4): Rocketbox (MIT) mocap retarget + IK düzeltmeleri -> Unity FBX + önizlemeler.
 #
 #   Tools/blender/anim/build_anim.sh <rocketbox_anim_dir> [--no-preview]
 #

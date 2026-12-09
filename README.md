@@ -117,6 +117,18 @@ Fonem → vizem eşlemesi (sunucu için): [`Tools/visemes`](Tools/visemes/README
 | `*.fbx.meta` (karakterler) | Normaller FBX'ten (eski "blendshape'li mesh'te yeniden hesapla" kapalı): göz/ağız/burun çevresindeki açık lekeler bundandı |
 | `docs/telefon_testi.md` | APK'yı indirme, telefona kurma ve 30 FPS testi (adım adım) |
 
+### Doğal duruş, mocap jestler, kıyafet ve yüz (Faz 4)
+
+| Dosya | İçerik |
+|---|---|
+| `Tools/blender/b2_rest_pose.py`, `anim/apose.py` | Doğal dinlenme pozu (kollar gövdeye yakın, omuzlar aşağı-geri); ağlar bu pozda yeniden bağlandı: A-pozdaki omuz şişmesi yok. Humanoid referansı A-poz kalır |
+| `Tools/blender/anim/` | Jestlerin çoğu Rocketbox mocap'inden (MIT): ease in/out, örtüşen hareket (kemik başına gecikme), baş ve gövde jesti izler, ağırlık aktarımı, nefes; idle'da eller önde birleşik ve katmanlı mikro hareket |
+| `Assets/Scripts/Teacher/GestureController.cs` | Geçiş 0,3 sn, jest katmanı smoothstep eğrisiyle 0,35 sn |
+| `Tools/blender/drape.py`, `textures.py` | Kadın: bol, A-kesim, kıvrımlı kadife elbise; erkek: yaka, cep, dikiş ve dimi normal detayı; simetrik saç çizgisi |
+| `Tools/blender/faces/female_3.json`, `FaceMood` | Daha yumuşak kaşlar, gevşek kapaklar, biraz daha belirgin dinlenme gülümsemesi |
+| `Assets/Tests/EditMode/TeacherFaz4Previews.cs` | CI kalite kapısı: telefon kadrajında dinlenme pozu (önden, yarım profil), jest başına 3 kare, 30 sn video (örnek cümle + bütün jestler) |
+| `docs/previews/faz4/` | `compare_faz3_faz4.jpg` (önce/sonra), `rest_*.jpg`, `gestures_*.jpg`, `faz4_video.mp4` (30 sn, iki öğretmen yan yana), `degerlendirme.md` (dürüst değerlendirme) |
+
 ### Eksik model/klipler
 
 Modeller, klipler ve Animator Controller var. Bütün bileşenler eksik blendshape, kemik, Animator veya durumda çökmez:
@@ -143,6 +155,9 @@ bir kez uyarı loglar ve o parçayı atlar. Model geldiğinde sahnede seçip
   görüntüler ve kurulumun ürettiği controller/maske/sahne günlüğe de base64 yazılır (`@@B64` satırları):
   artefakt indirilemeyen ortamda `python3 Tools/ci/extract_log_files.py ci.log çıktı/` ile geri kurulur.
   `Clip_PosesBothTeachersUpright` her klibin iki öğretmeni de dik tuttuğunu (kalça, baş, eller) denetler.
+  `TeacherFaz4Previews` telefon kadrajında sabit kareler ve 30 sn'lik video karelerini `artifacts/faz4` altına
+  yazar; sonraki adım kareleri ffmpeg ile MP4 yapar ve MP4 ile kareleri günlüğe base64 yazar
+  (`Tools/ci/compose_faz4.py` önce/sonra ve kontak sayfalarını üretir).
 - `main` dalına push'ta ayrıca **Android APK** (`game-ci/unity-builder@v4`,
   `UmmanMekdep.Teacher.Editor.AndroidBuild.Build`; IL2CPP, ARM64, URP, debug imzalı). Başka dalda derlemek için
   commit mesajına `[android]` yazın ya da Actions > Unity CI > Run workflow > `build_android`.
