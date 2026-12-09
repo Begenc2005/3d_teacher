@@ -38,10 +38,10 @@ def main(male, female, log, out):
         t1 = ev[i + 1][0] if i + 1 < len(ev) else 30.0
         label = "idle_breathe" if s == "idle" else s
         filters.append("drawtext=fontfile=%s:text='%s':x=(w-text_w)/2:y=h-62:fontsize=30:fontcolor=0x222222:"
-                       "enable='between(t,%.2f,%.2f)'" % (FONT, esc(label), t, t1 - 0.001))
+                       "enable='gte(t,%.3f)*lt(t,%.3f)'" % (FONT, esc(label), t - 0.025, t1 - 0.025))
     for t in SPEECH:
         filters.append("drawtext=fontfile=%s:text='%s':x=(w-text_w)/2:y=h-28:fontsize=20:fontcolor=0x8a2a2a:"
-                       "enable='between(t,%.2f,%.2f)'" % (FONT, esc("örnek cümle (vizemler; ses yok)"), t, t + SPEECH_LEN))
+                       "enable='gte(t,%.3f)*lt(t,%.3f)'" % (FONT, esc("örnek cümle (vizemler; ses yok)"), t - 0.025, t + SPEECH_LEN))
     graph = ("[0:v][1:v]hstack=inputs=2,pad=iw:ih+70:0:0:color=0xf7f7f5," + ",".join(filters) + "[v]")
     subprocess.check_call(["ffmpeg", "-loglevel", "error", "-y", "-i", male, "-i", female, "-filter_complex", graph,
                            "-map", "[v]", "-c:v", "libx264", "-preset", "slow", "-crf", "23", "-pix_fmt", "yuv420p",
