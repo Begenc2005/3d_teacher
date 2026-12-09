@@ -181,6 +181,9 @@ bir kez uyarı loglar ve o parçayı atlar. Model geldiğinde sahnede seçip
 - Faz 3: Android derlemesi düzeltildi (IL2CPP, ARM64, debug imzalı APK artifact'ı); URP görünümü (cilt/göz
   gölgelendiricisi, stüdyo ışığı, Neutral tonemapping, dinlenme gülümsemesi); telefon demosu (öğretmen seçimi,
   örnek cümle, 12 jest, LOD0/LOD1, FPS); paketin `audio` alanından ses yükleme (StreamingAssets/URL, .ogg).
+- Faz 4: doğal dinlenme pozu (omuz şişmesi yok, eller önde birleşik), Rocketbox mocap tabanlı jestler (ease,
+  örtüşen hareket, nefes, mikro hareket), yumuşak geçişler (0,3 sn + smoothstep katman), bol kadife elbise,
+  ceket detayı, daha yumuşak kadın yüzü, simetrik saç çizgisi; CI kalite kapısı (`docs/previews/faz4`).
 
 **Eksik / sonraki adımlar**
 
