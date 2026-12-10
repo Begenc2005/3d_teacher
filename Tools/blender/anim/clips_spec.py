@@ -69,7 +69,7 @@ MICRO = {"sway_roll": 0.8, "sway_yaw": 0.7, "sway_pitch": 0.5, "shoulder_breath"
 # sol avuç yukarı-içe bakar, parmakları sağa doğru kıvrılıp sağ elin dış kenarını sarar; sağ el avuç aşağı-içe,
 # sol avucun içine oturur, parmakları gevşek kıvrık sol elin üstünden aşar.
 CLASP = {"R": dict(pos=(-0.01, -0.315, -0.14), fwd=(0.8, -0.35, -0.32), palm=(0.05, 0.55, -0.83),
-                   pole=(-0.7, 0.5, -0.5), fingers=1.2, space="chest"),
+                   pole=(-0.9, 0.4, -0.35), fingers=1.2, space="chest"),
          "L": dict(pos=(0.045, -0.305, -0.18), fwd=(-0.8, -0.35, -0.38), palm=(0.25, 0.6, 0.76),
                    pole=(0.85, 0.4, -0.4), fingers=1.55, space="chest")}
 

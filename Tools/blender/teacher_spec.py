@@ -69,6 +69,10 @@ NEUTRAL_BAKE = {
                "eyeSquintLeft": -0.04, "eyeSquintRight": -0.04,
                "mouthSmileLeft": 0.55, "mouthSmileRight": 0.55},
 }
+# Faz 4b (C3; kadın): kaş kartlarının iç ucu doğrudan kaldırılır (m). browInnerUp şekli kaş kartlarını çok az
+# oynatıyor; Unity yakın planında iç uçlar burna doğru inip "V" (sert bakış) çiziyordu. Kaldırma iç uçta tam,
+# kaşın dış üçte birinde sıfır; bütün şekil anahtarlarına aynı kayma eklenir.
+BROW_INNER_LIFT = {"female": 0.0028}
 # Faz 4 (C3; erkek): ceket kolunun altında kalan gömlek yüzleri silinir (pozda ceketin dışına taşıp kolda
 # beyaz üçgen görünüyordu); kol ucuna `margin` (m) kadar yakın olanlar ve manşet kalır.
 COVERED_SHIRT = {"male": {"margin": 0.012}}

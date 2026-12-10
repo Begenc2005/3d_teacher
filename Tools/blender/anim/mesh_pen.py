@@ -23,6 +23,10 @@ ARM_KEYS = ("ForeArm", "Hand")
 TORSO_KEYS = ("Spine", "Hips", "Neck", "Head")
 PARTS = ("Body", "Outfit", "Headscarf")
 CLEAR = 0.003          # köşe yüzeyden en az bu kadar dışarıda kalsın (ölçü eşiği 5 mm)
+# Klipler erkek iskeletinde yazılır; kadına Unity Humanoid kas eşlemesiyle geçer ve
+# orada sağ önkol bu yerel-dönüş kopyasından 2-7 mm daha içeride kalır (CI ölçümü).
+# Kadın için pay bu farkı karşılayacak kadar büyük tutulur.
+EXTRA_CLEAR = {"TeacherFemale": 0.010}
 
 
 class Character:
@@ -53,6 +57,7 @@ class Character:
         del names
         self.tag = tag
         self.fwd_bias = 0.8
+        self.clear = CLEAR + EXTRA_CLEAR.get(tag, 0.0)
         self.cls = {}
         for o in self.meshes:
             gname = {g.index: g.name for g in o.vertex_groups}
@@ -168,7 +173,7 @@ class Character:
                     deepest = -sd
                     self.where[side] = (tuple(np.round(p, 3)), round(t, 2), tuple(np.round(nrm, 2)),
                                         tuple(np.round(loc, 3)), self.pinfo[pi])
-                need = CLEAR - sd
+                need = self.clear - sd
                 if need <= 0:
                     continue
                 # yana itmek eli kadrajdan çıkarır: itme yönü öne (kameraya) eğilir

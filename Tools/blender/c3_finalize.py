@@ -209,9 +209,41 @@ def drop_covered_shirt(obj, margin):
     print("GÖMLEK %s: ceket kolunun altındaki %d gömlek yüzü silindi" % (obj.name, len(dead)))
 
 
+def lift_brow_inner(obj, h):
+    """Kaş kartlarının iç ucunu h (m) kaldırır; dış uca doğru yumuşakça sıfırlanır (bütün anahtarlara)."""
+    me = obj.data
+    vs = set()
+    for p in me.polygons:
+        if me.materials and S.part_of(me.materials[p.material_index].name, obj.name) == "eyebrows":
+            vs.update(p.vertices)
+    if not vs or not h:
+        return
+    idx = np.array(sorted(vs))
+    n = len(me.vertices)
+    co = np.empty(n * 3, np.float32)
+    me.vertices.foreach_get("co", co)
+    ax = np.abs(co.reshape(-1, 3)[idx, 0])
+    xi, xo = ax.min(), ax.max()
+    u = np.clip((xi + 0.66 * (xo - xi) - ax) / (0.66 * (xo - xi)), 0.0, 1.0)   # iç uç 1, dış üçte bir 0
+    lift = h * u * u * (3 - 2 * u)
+    off = np.zeros((n, 3), np.float32)
+    off[idx, 2] = lift
+    off = off.ravel()
+    keys = me.shape_keys
+    if keys is not None:
+        for kb in keys.key_blocks:
+            c = np.empty_like(co)
+            kb.data.foreach_get("co", c)
+            kb.data.foreach_set("co", c + off)
+    me.vertices.foreach_set("co", co + off)
+    me.update()
+    print("KAŞ İÇ UCU %s: %d köşe, en çok %.1f mm" % (obj.name, len(idx), 1000 * lift.max()))
+
+
 for o in MESHES:
     if o.name == "Head":
         bake_neutral(o, S.NEUTRAL_BAKE.get(WHO, {}))
+        lift_brow_inner(o, S.BROW_INNER_LIFT.get(WHO, 0.0))
     if o.name == "Outfit" and WHO in S.COVERED_SHIRT:
         drop_covered_shirt(o, **S.COVERED_SHIRT[WHO])
 
