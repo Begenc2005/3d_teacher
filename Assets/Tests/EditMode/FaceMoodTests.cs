@@ -140,5 +140,33 @@ namespace UmmanMekdep.Teacher.Tests
             CollectionAssert.DoesNotContain(driven, TeacherNames.EyeBlinkRight);
             Assert.AreEqual(11, driven.Count);
         }
+
+        /// <summary>Faz 4b: konuşurken yanak/göz ve kaş hareket eder, baş hafifçe salınır; susunca söner.</summary>
+        [Test]
+        public void SpeechAnimatesEyesBrowsAndHeadThenFades()
+        {
+            var m = Settle(new FaceMood(), FaceMood.Mood.Rest);
+            float squint0 = m.Get(FaceMood.Channel.Squint);
+            float brow0 = m.Get(FaceMood.Channel.BrowInnerUp);
+            float maxSquint = 0f, maxBrow = 0f, maxPitch = 0f, maxYaw = 0f;
+            for (int i = 0; i < 120; i++) // 4 sn hece ritmi: 0,25 sn'de bir açılıp kapanan ağız
+            {
+                float open = (i % 8) < 4 ? 0.7f : 0.1f;
+                m.Step(Dt, FaceMood.Mood.Rest, open);
+                maxSquint = System.Math.Max(maxSquint, m.Get(FaceMood.Channel.Squint));
+                maxBrow = System.Math.Max(maxBrow, m.Get(FaceMood.Channel.BrowInnerUp));
+                maxPitch = System.Math.Max(maxPitch, System.Math.Abs(m.HeadPitch));
+                maxYaw = System.Math.Max(maxYaw, System.Math.Abs(m.HeadYaw));
+            }
+            Assert.Greater(maxSquint, squint0 + 0.04f, "konuşurken göz çevresi (yanak) çalışmalı");
+            Assert.Greater(maxBrow, brow0 + 0.05f, "hece vurgusunda iç kaş kalkmalı");
+            Assert.That(maxPitch, Is.InRange(0.5f, 4f), "vurguda küçük baş inişi");
+            Assert.That(maxYaw, Is.InRange(0.2f, 3f), "küçük baş salınımı");
+
+            Settle(m, FaceMood.Mood.Rest, 0f, 3f);
+            Assert.AreEqual(squint0, m.Get(FaceMood.Channel.Squint), 0.01f);
+            Assert.AreEqual(brow0, m.Get(FaceMood.Channel.BrowInnerUp), 0.01f);
+            Assert.Less(System.Math.Abs(m.HeadPitch) + System.Math.Abs(m.HeadYaw) + System.Math.Abs(m.HeadRoll), 0.1f);
+        }
     }
 }

@@ -10,6 +10,8 @@ namespace UmmanMekdep.Teacher
     /// - GestureController'daki tek seferlik jest (greet, praise, think, encourage) veya dinleme
     ///   durumu ruh hâlini belirler; <see cref="SetMood"/> ile elle de tetiklenebilir.
     /// - VisemeDriver'ın o karedeki ağırlıklarına bakar: konuşurken gülümseme kısılır, mouthPress sıfırlanır.
+    /// - Konuşurken yanak/göz çevresi ve kaş vurgusu (FaceMood) ile baş kemiğine küçük iniş/salınım eklenir
+    ///   (Animator'ın yazdığı pozun üstüne, her kare yeniden; birikmez).
     /// - Göz kırpmaya dokunmaz (BlinkController). LateUpdate'te yazar: Animator'daki yüz eğrilerinin üzerine geçer.
     /// Blendshape'ler eksikse tek uyarı loglar ve o kanalları atlar.
     /// </summary>
@@ -47,11 +49,15 @@ namespace UmmanMekdep.Teacher
         [Range(0f, 1f)] [SerializeField] private float talkingSmileScale = 0.45f;
         [Range(0f, 1f)] [SerializeField] private float talkingSmileCap = 0.3f;
 
+        [Tooltip("Konuşurken baş mikro hareketi (vurguda hafif iniş, yavaş salınım).")]
+        [SerializeField] private bool speechHeadMotion = true;
+
         [Tooltip("SetMood ile tetiklenen ruh hâlinin varsayılan süresi (sn).")]
         [Range(0.2f, 6f)] [SerializeField] private float defaultHold = 2f;
 
         private FaceMood _mood;
         private BlendShapeSet[] _channels;
+        private Transform _head;
         private FaceMood.Mood _manual = FaceMood.Mood.Rest;
         private float _manualUntil = -1f;
 
@@ -81,6 +87,23 @@ namespace UmmanMekdep.Teacher
             for (int i = 0; i < FaceMood.ChannelCount; i++)
             {
                 _channels[i] = BlendShapeSet.Find(FaceMood.ShapeNames[i], root, targetRenderers, this, Tag);
+            }
+            _head = null;
+            Animator anim = root.GetComponentInChildren<Animator>();
+            if (anim != null && anim.isHuman)
+            {
+                _head = anim.GetBoneTransform(HumanBodyBones.Head);
+            }
+            if (_head == null)
+            {
+                foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
+                {
+                    if (t.name == "mixamorig:Head")
+                    {
+                        _head = t;
+                        break;
+                    }
+                }
             }
         }
 
@@ -135,6 +158,7 @@ namespace UmmanMekdep.Teacher
             CurrentMood = ResolveMood();
             _mood.Step(Time.deltaTime, CurrentMood, SpeechOpenness());
             WriteShapes();
+            WriteHead();
         }
 
         /// <summary>
@@ -167,6 +191,20 @@ namespace UmmanMekdep.Teacher
             CurrentMood = mood;
             _mood.Step(deltaTime, mood, speechOpenness);
             WriteShapes();
+            WriteHead();
+        }
+
+        /// <summary>Konuşma baş hareketini (FaceMood.HeadPitch/Yaw/Roll) öğretmen eksenlerinde başa ekler.</summary>
+        private void WriteHead()
+        {
+            if (!speechHeadMotion || _head == null || _mood == null)
+            {
+                return;
+            }
+            Transform b = transform;
+            Quaternion q = Quaternion.AngleAxis(_mood.HeadYaw, b.up) * Quaternion.AngleAxis(_mood.HeadPitch, b.right) *
+                           Quaternion.AngleAxis(_mood.HeadRoll, b.forward);
+            _head.rotation = q * _head.rotation;
         }
 
         private void WriteShapes()

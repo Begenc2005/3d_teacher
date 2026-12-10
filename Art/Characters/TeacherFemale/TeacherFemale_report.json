@@ -1,9 +1,9 @@
 {
  "name": "TeacherFemale",
- "bones": 61,
+ "bones": 65,
  "lods": {
   "LOD0": {
-   "tris": 24885,
+   "tris": 24889,
    "materials": [
     "TeacherFemale_LOD0_Cards",
     "TeacherFemale_LOD0_Cloth",
@@ -12,7 +12,7 @@
    ],
    "meshes": {
     "Body": {
-     "tris": 2612,
+     "tris": 2614,
      "materials": [
       "TeacherFemale_LOD0_Skin"
      ],
@@ -91,7 +91,7 @@
      "max_influences": 4
     },
     "Outfit": {
-     "tris": 2501,
+     "tris": 2503,
      "materials": [
       "TeacherFemale_LOD0_Cloth"
      ],
@@ -109,7 +109,7 @@
    ],
    "meshes": {
     "Body": {
-     "tris": 800,
+     "tris": 799,
      "materials": [
       "TeacherFemale_LOD1_SkinMisc"
      ],
@@ -187,7 +187,7 @@
      "max_influences": 4
     },
     "Outfit": {
-     "tris": 2299,
+     "tris": 2300,
      "materials": [
       "TeacherFemale_LOD1_Cloth"
      ],
