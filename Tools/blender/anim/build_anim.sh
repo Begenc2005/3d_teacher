@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Faz 2 jest klipleri: Rocketbox (MIT) retarget + elle anahtarlanan IK klipleri -> Unity FBX + önizlemeler.
+# Jest klipleri (Faz 2, Faz 4): Rocketbox (MIT) mocap retarget + IK düzeltmeleri -> Unity FBX + önizlemeler.
 #
 #   Tools/blender/anim/build_anim.sh <rocketbox_anim_dir> [--no-preview]
 #
@@ -7,9 +7,12 @@
 #   git clone --filter=blob:none --sparse https://github.com/microsoft/Microsoft-Rocketbox
 #   git -C Microsoft-Rocketbox sparse-checkout set Assets/Animations/all_animations_max_motextr_static
 # Adımlar:
-#   1. build_clips.py   12 klip (.npz): retarget, IK, kadraj ve gövdeye girmeme düzeltmeleri, kadraj raporu
+#   1. build_clips.py   12 klip (.npz): retarget, IK, kadraj ve gövdeye girmeme düzeltmeleri, kadraj raporu.
+#                       Faz 4b: kol itmesi iki öğretmenin LOD0 ağıyla ölçülür (mesh_pen.py; kadına Humanoid
+#                       eşleme farkı için ek pay), "İÇE GEÇME" satırları klip başına en derin teması yazar
 #   2. check_clips.py   iki öğretmende kol->gövde ve başörtüsü->kol çakışma raporu (LOD0 ağlarıyla)
-#   3. export_clips.py  Assets/Animations/Teacher/<klip>.fbx + .meta (Humanoid eşlemesi dahil)
+#   3. export_clips.py  Assets/Animations/Teacher/<klip>.fbx + .meta (Humanoid eşlemesi dahil; avatar iskeleti
+#                       T-pozunda: tpose_meta.py, kol kas sınırları: human_limits.py)
 #   4. preview_clips.py + compose_faz2.py   docs/previews/faz2 (kontak sayfası + klip başına MP4 + birleşik video)
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"

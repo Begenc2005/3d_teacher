@@ -2,6 +2,8 @@
 import numpy as np
 import bpy
 
+import apose
+
 P = "mixamorig:"
 
 
@@ -11,7 +13,9 @@ def load(path):
 
 
 def to_action(rig, bones, quats, name, frame_start=0):
-    """Her kemiğe rotation_quaternion eğrileri (doğrusal ara değer; klipler zaten her karede örneklenmiş)."""
+    """Her kemiğe rotation_quaternion eğrileri (doğrusal ara değer; klipler zaten her karede örneklenmiş).
+    Klipler A-poz dinlenmesine göredir; iskelet doğal dinlenme pozundaysa (Faz 4) apose.to_current ile çevrilir."""
+    quats = apose.to_current(rig, bones, quats)
     act = bpy.data.actions.get(name)
     if act:
         bpy.data.actions.remove(act)

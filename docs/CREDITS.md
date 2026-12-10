@@ -92,3 +92,28 @@ klip FBX'leriyle birlikte dağıtılmalıdır). Kaynak: <https://github.com/micr
 
 Retarget, IK, kadraj ve çakışma düzeltmeleri bu depodaki koddur (`Tools/blender/anim/`). Elle anahtarlanan
 klipler ve tüm düzeltmeler CC0 1.0 olarak sunulur; Rocketbox'tan türeyen klipler MIT koşullarına tabidir.
+
+## Faz 4: doğal duruş ve mocap tabanlı jestler
+
+Faz 4'te jestlerin çoğu yeniden **Rocketbox mocap**'inden (MIT, yukarıdaki lisans ve depo sürümü) üretildi.
+**Mixamo kullanılmadı; ticari olmayan (NC) lisanslı hiçbir veri kullanılmadı.**
+
+| Klip | Kaynak (Rocketbox, kare aralığı) | İşlem |
+|---|---|---|
+| idle_breathe | `m_idle_breathe_03` (0–135) | retarget, eller önde birleşik (IK), duruş düzeltmesi, katmanlı mikro hareket (nefes, ağırlık salınımı, baş) |
+| talk_1 / talk_2 / talk_3 | `m_gestic_talk_relaxed_01` (175–290), `m_gestic_talk_neutral_01` (10–125), `m_gestic_talk_neutral_03` (530–640) | retarget, alçak kollar birleşik ele yumuşak geçer |
+| listen | `m_gestic_listen_neutral_01` (160–250) | retarget, eller önde birleşik |
+| think | `f_gestic_thoughtful_01` (34–222, zaman bükmeli) | gövde yatıklığı düzeltmesi, sağ el çeneye (IK, baş uzayında) |
+| nod | `m_gestic_listen_accept_01` (18–58) | retarget, eller önde birleşik |
+| point_board | `m_gestic_presentation_right_01` (20–150, zaman bükmeli) | sağ el tahtaya açık avuçla (IK) |
+| explain | `f_gestic_talk_self-assured_02` (150–232, zaman bükmeli) | gövde yatıklığı düzeltmesi |
+| praise | `f_gestic_talk_self-assured_02` (248–318, zaman bükmeli) | onay eli (IK), baş onayı, gülümseme eğrisi |
+| greet, encourage | — | elle anahtarlandı (IK), zaman yumuşatma ve örtüşen hareket gecikmesi |
+
+Ortak işlemler (`Tools/blender/anim/build_clips.py`): monoton kübik zaman bükme (kılavuz süreleri), kenar
+yumuşatma (ease in/out), kemik başına gecikme (omuz → kol → ön kol → el → parmak; boyun → baş: örtüşen
+hareket), omuz aşağı/geri ve göğüs açık duruş katmanı, kadraj ve gövdeye girmeme düzeltmeleri.
+
+**CMU Graphics Lab Motion Capture Database** değerlendirildi (lisans: ticari kullanım dahil serbest, verinin
+kendisi satılamaz; uygun). Ancak öğretmen jestine uygun ayakta konuşma/sunum kayıtları sınırlı ve bu ortamdan
+sunucusuna erişilemedi; kullanılmadı.

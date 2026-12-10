@@ -56,8 +56,10 @@ build_one() {  # build_one <male|female> <iş klasörü>
   blender -b --python-exit-code 1 "$wd/b_$w.blend" -P "$HERE/c1_export_tris.py" -- "$w" "$wd/tri_$w.npz"
   echo "=== $w ${TEACHER_FACE:-}: C2 dokular"
   python3 "$HERE/textures.py" "$w" "$wd/tri_$w.npz"
+  echo "=== $w ${TEACHER_FACE:-}: B2 doğal dinlenme pozuna yeniden bağlama"
+  blender -b --python-exit-code 1 "$wd/b_$w.blend" -P "$HERE/b2_rest_pose.py" -- "$w" "$wd/b2_$w.blend"
   echo "=== $w ${TEACHER_FACE:-}: C3 atlas, LOD1, FBX"
-  blender -b --python-exit-code 1 "$wd/b_$w.blend" -P "$HERE/c3_finalize.py" -- "$w"
+  blender -b --python-exit-code 1 "$wd/b2_$w.blend" -P "$HERE/c3_finalize.py" -- "$w"
   if [ "$PREVIEWS" != "none" ]; then
     echo "=== $w ${TEACHER_FACE:-}: önizlemeler ($PREVIEWS)"
     local name vdir

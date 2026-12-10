@@ -4,7 +4,8 @@ namespace UmmanMekdep.Teacher
 {
     /// <summary>
     /// Çalışırken bir öğretmen modelinden (FBX, Humanoid) tam bir öğretmen kurar: kök nesnede AudioSource,
-    /// VisemeDriver, BlinkController, GazeController, GestureController, FaceMoodController, TeacherPacketPlayer;
+    /// VisemeDriver, BlinkController, GazeController, GestureController, FaceMoodController, TeacherPacketPlayer,
+    /// ArmHelperBones;
     /// modelin Animator'ında Teacher.controller. Öğretmen/LOD değiştirmek için eski kök yok edilip yenisi kurulur
     /// (aynı iskelet ve şekil adları sayesinde aynı kod iki öğretmende de çalışır).
     /// Bileşenler kök etkinleştirilmeden eklenir: Awake'leri model ve tüm bileşenler hazırken çalışır.
@@ -47,6 +48,7 @@ namespace UmmanMekdep.Teacher
             root.AddComponent<GestureController>();
             root.AddComponent<FaceMoodController>();
             root.AddComponent<TeacherPacketPlayer>();
+            root.AddComponent<ArmHelperBones>();
 
             root.SetActive(true);
             return root;

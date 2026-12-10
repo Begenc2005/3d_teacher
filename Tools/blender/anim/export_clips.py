@@ -21,7 +21,10 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.dirname(HERE))
+import human_limits  # noqa: E402
+import tpose_meta  # noqa: E402
 import anim_common as A  # noqa: E402
+import apose  # noqa: E402
 import clips_spec as C  # noqa: E402
 import unity_skeleton as U  # noqa: E402
 
@@ -37,6 +40,8 @@ for o in list(bpy.data.objects):
 for c in list(bpy.data.collections):
     if c.name != "Collection":
         bpy.data.collections.remove(c)
+# klipler ve .meta iskeleti A-poz dinlenmesine göre (karakter .meta'larındaki Humanoid referansı ile aynı)
+apose.restore(RIG)
 scene = bpy.context.scene
 scene.render.fps = C.FPS
 SMILE = ("mouthSmileLeft", "mouthSmileRight")
@@ -127,7 +132,8 @@ def meta_text(guid, hd):
           "  avatarSetup: 1", "  addHumanoidExtraRootOnlyWhenUsingAvatar: 0",
           "  importBlendShapeDeformPercent: 0", "  remapMaterialsIfMaterialImportModeIsNone: 1",
           "  additionalBone: 0", "  userData: ", "  assetBundleName: ", "  assetBundleVariant: ", ""]
-    return "\n".join(L)
+    # kol kas sınırları karakterlerle aynı ve geniş; avatar açıklamasında kollar T-pozda (karakterlerle aynı)
+    return tpose_meta.patch(human_limits.patch("\n".join(L))[0])[0]
 
 
 report = {}

@@ -816,8 +816,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: UmmanMekdep.Teacher::UmmanMekdep.Teacher.GestureController
   animator: {fileID: 0}
   gestureLayerName: Gestures
-  crossFadeTime: 0.25
-  layerFadeTime: 0.3
+  crossFadeTime: 0.3
+  layerFadeTime: 0.35
   randomTalkOrder: 1
 --- !u!114 &2131812322
 MonoBehaviour:
@@ -1009,8 +1009,9 @@ MonoBehaviour:
   searchRoot: {fileID: 0}
   gestures: {fileID: 0}
   visemes: {fileID: 0}
-  restSmile: 0.18
-  restSquint: 0.07
+  restSmile: 0.2
+  restSquint: 0.08
+  restBrowInnerUp: 0.06
   greetSmile: 0.65
   praiseSmile: 0.8
   encourageSmile: 0.4

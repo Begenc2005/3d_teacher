@@ -15,6 +15,10 @@ namespace UmmanMekdep.Teacher
     /// - Geçişler üstel yumuşatmayla (zaman sabiti <see cref="Settings.SmoothTime"/>).
     /// - Konuşurken (vizem açıklığı) gülümseme kısılır ve mouthPress sıfırlanır: dudak şekilleri
     ///   vizemlerle toplandığında kırılmaz.
+    /// - Faz 4b, "konuşan maske" olmasın: konuşurken yanak/göz çevresi ağızla birlikte çalışır (açık vizemde
+    ///   hafif eyeSquint = yanak kalkar), hece vurgularında (açıklığın ani artışı) iç kaş kısa süre kalkar;
+    ///   baş vurgularda hafifçe öne iner ve konuşma boyunca yavaşça salınır (<see cref="HeadPitch"/> vb.,
+    ///   derece; FaceMoodController baş kemiğine ekler). Konuşma bitince hepsi yumuşakça söner.
     /// </summary>
     public sealed class FaceMood
     {
@@ -56,10 +60,13 @@ namespace UmmanMekdep.Teacher
         public sealed class Settings
         {
             /// <summary>Dinlenme gülümsemesi (kılavuz turu: %15–20).</summary>
-            public float RestSmile = 0.18f;
+            public float RestSmile = 0.2f;
 
             /// <summary>Dinlenme göz kısması (%5–10).</summary>
-            public float RestSquint = 0.07f;
+            public float RestSquint = 0.08f;
+
+            /// <summary>Dinlenmede çok hafif iç kaş kaldırma: yüz açık ve yumuşak görünür (sert değil).</summary>
+            public float RestBrowInnerUp = 0.06f;
 
             public float GreetSmile = 0.65f;
             public float PraiseSmile = 0.8f;
@@ -77,10 +84,35 @@ namespace UmmanMekdep.Teacher
 
             /// <summary>Konuşurken gülümsemenin mutlak üst sınırı (dudak kırılmasın).</summary>
             public float TalkingSmileCap = 0.3f;
+
+            /// <summary>Konuşurken göz çevresi: tam açık vizemde eklenen eyeSquint (yanak kalkar).</summary>
+            public float SpeechSquint = 0.12f;
+
+            /// <summary>Hece vurgusunda eklenen browInnerUp tepe değeri.</summary>
+            public float SpeechBrow = 0.18f;
+
+            /// <summary>Vurguda başın öne inişi (derece, tepe).</summary>
+            public float SpeechNodDegrees = 2.2f;
+
+            /// <summary>Konuşma boyunca baş salınımı (derece): sapma, yuvarlanma.</summary>
+            public float SpeechSwayYaw = 1.6f;
+            public float SpeechSwayRoll = 1.0f;
         }
 
         private readonly float[] _current = new float[ChannelCount];
         private readonly float[] _target = new float[ChannelCount];
+        private readonly float[] _speech = new float[ChannelCount]; // konuşma katkısı (yumuşatılmış, _current'a eklenir)
+
+        private float _active;      // konuşma etkinliği (açıklığın yavaş zarfı, 0..1)
+        private float _slowOpen;    // açıklığın yavaş ortalaması (vurgu = ani artış)
+        private float _accent;      // vurgu zarfı (hızlı yükselir, yavaş söner)
+        private float _nod;         // baş öne iniş (vurgudan, yumuşatılmış)
+        private float _phase;       // salınım zamanı (yalnız konuşurken ilerler)
+
+        /// <summary>Konuşmadan gelen baş mikro hareketi (derece, baş kemiğinin dinlenmesine göre eklenir).</summary>
+        public float HeadPitch { get; private set; }
+        public float HeadYaw { get; private set; }
+        public float HeadRoll { get; private set; }
 
         public FaceMood(Settings settings = null)
         {
@@ -90,8 +122,8 @@ namespace UmmanMekdep.Teacher
 
         public Settings Config { get; }
 
-        /// <summary>Kanalın son değeri (0..1).</summary>
-        public float Get(Channel c) => _current[(int)c];
+        /// <summary>Kanalın son değeri (0..1): ruh hâli + konuşma katkısı.</summary>
+        public float Get(Channel c) => Clamp01(_current[(int)c] + _speech[(int)c]);
 
         /// <summary>Paketteki jest adını ruh hâline çevirir. Bilinmeyen/konuşma klipleri dinlenmedir.</summary>
         public static Mood MoodForGesture(string gesture)
@@ -114,6 +146,7 @@ namespace UmmanMekdep.Teacher
             Array.Clear(into, 0, ChannelCount);
             into[(int)Channel.Smile] = s.RestSmile;
             into[(int)Channel.Squint] = s.RestSquint;
+            into[(int)Channel.BrowInnerUp] = s.RestBrowInnerUp;
             switch (mood)
             {
                 case Mood.Greet:
@@ -148,6 +181,9 @@ namespace UmmanMekdep.Teacher
         {
             TargetsFor(mood, _target);
             Array.Copy(_target, _current, ChannelCount);
+            Array.Clear(_speech, 0, ChannelCount);
+            _active = _slowOpen = _accent = _nod = _phase = 0f;
+            HeadPitch = HeadYaw = HeadRoll = 0f;
         }
 
         /// <summary>
@@ -176,6 +212,39 @@ namespace UmmanMekdep.Teacher
             {
                 _current[i] = Clamp01(_current[i] + (_target[i] - _current[i]) * k);
             }
+            StepSpeech(dt, open);
+        }
+
+        private static float Ease(float dt, float tau) => dt <= 0f ? 0f : 1f - (float)Math.Exp(-dt / tau);
+
+        /// <summary>Konuşma mikro hareketi: yanak/göz çevresi, kaş vurgusu, baş inişi ve salınımı.</summary>
+        private void StepSpeech(float dt, float open)
+        {
+            if (dt <= 0f)
+            {
+                return;
+            }
+            Settings s = Config;
+            // etkinlik: hece aralarında düşmesin (hızlı yükselir, ~0,6 sn'de söner)
+            _active += (Math.Min(1f, open * 2.5f) - _active) * Ease(dt, open * 2.5f > _active ? 0.08f : 0.6f);
+            // vurgu: açıklık yavaş ortalamasını belirgin aşınca (vurgulu hece) hızla yükselir, yavaşça söner
+            float rise = Math.Max(0f, open - _slowOpen - 0.12f) * 2.5f;
+            _slowOpen += (open - _slowOpen) * Ease(dt, 0.35f);
+            _accent += (Math.Min(1f, rise) - _accent) * Ease(dt, rise > _accent ? 0.05f : 0.35f);
+            _phase += dt * _active;
+
+            float squint = s.SpeechSquint * (0.35f * _active + 0.65f * open);
+            float brow = s.SpeechBrow * _accent;
+            float kk = Ease(dt, 0.06f);
+            _speech[(int)Channel.Squint] += (squint - _speech[(int)Channel.Squint]) * kk;
+            _speech[(int)Channel.BrowInnerUp] += (brow - _speech[(int)Channel.BrowInnerUp]) * kk;
+
+            // baş: vurguda öne iniş (yumuşatılmış), konuşma boyunca birbirine kilitlenmeyen iki yavaş salınım
+            _nod += (_accent - _nod) * Ease(dt, 0.12f);
+            const double Tau = 2.0 * Math.PI;
+            HeadPitch = s.SpeechNodDegrees * _nod + 0.5f * _active * (float)Math.Sin(Tau * 0.31 * _phase);
+            HeadYaw = s.SpeechSwayYaw * _active * (float)Math.Sin(Tau * 0.23 * _phase + 0.7);
+            HeadRoll = s.SpeechSwayRoll * _active * (float)Math.Sin(Tau * 0.17 * _phase + 2.1);
         }
 
         private static float Clamp01(float v) => v < 0f ? 0f : (v > 1f ? 1f : v);

@@ -20,6 +20,7 @@ sys.path.insert(0, HERE)
 import clips_spec as C  # noqa: E402
 import retarget as RT  # noqa: E402
 import framing as FR  # noqa: E402
+import apose  # noqa: E402
 
 P = "mixamorig:"
 argv = sys.argv[sys.argv.index("--") + 1:]
@@ -28,6 +29,9 @@ ONLY = set(argv[2:])
 os.makedirs(OUT_DIR, exist_ok=True)
 
 RIG = bpy.data.objects["Armature"]
+# klipler Unity Humanoid referansı olan A-poz dinlenmesine göre üretilir (ağların bağlı olduğu doğal poz değil);
+# gövde vekili yalnız gövde kemiklerine bağlı yüzleri kullanır, onların dinlenmesi iki pozda aynıdır
+apose.restore(RIG)
 for o in bpy.data.objects:
     if o.type == 'MESH':
         for m in o.modifiers:
@@ -38,6 +42,8 @@ ORDER = []
 
 
 def _walk(b):
+    if b.name.endswith("Twist"):        # kol yardımcı kemikleri kliplerde yok (Unity: ArmHelperBones)
+        return
     ORDER.append(b.name)
     for c in b.children:
         _walk(c)
@@ -165,8 +171,19 @@ def resample(src, seg):
 
 
 ISRC, IA, IB = C.IDLE_SOURCE
-IDLE = source(ISRC)[IA].copy()
+MOCAP_IDLE = source(ISRC)[IA].copy()   # mocap duruşu (kollar yanda): parmak kıvrımı ölçüsü
+IDLE = MOCAP_IDLE.copy()                 # klip başı/sonu pozu: idle_breathe kurulunca onun ilk karesi olur
 FINGERS = [n for n in ORDER if "Hand" in n and any(f in n for f in ("Thumb", "Index", "Middle", "Ring", "Pinky"))]
+
+
+def keep_fixed_upright(q):
+    """keep_fixed + omurga telafisi: kaynakta kalça öne/yana eğikse omurga bunu ters yönde telafi eder; kalça
+    sabitlenince bu telafi gövdeyi geriye yatırıyordu. Spine'ın dünya yönü korunur (oyuncunun gerçek duruşu)."""
+    W, _ = fk(q)
+    want = W[P + "Spine"].copy()
+    keep_fixed(q)
+    W, _ = fk(q)
+    set_world(q, W, P + "Spine", want)
 
 
 def keep_fixed(q):
@@ -178,19 +195,103 @@ def keep_fixed(q):
             q[IDX[n]] = IDLE[IDX[n]]
 
 
-def edge_blend(clip, n_edge):
+# Örtüşen hareket (overlapping action): zincirde uca doğru gecikme (kare). Jeste girerken omuz önce, sonra dirsek,
+# bilek ve parmaklar; dönüşte omuz önce yerine oturur, el ve parmaklar arkadan gelir. Baş gövdeyi izler.
+def _lag_of(n):
+    short = n[len(P):] if n.startswith(P) else n
+    if any(f in short for f in ("Thumb", "Index", "Middle", "Ring", "Pinky")):
+        return 4.0
+    for key, v in (("ForeArm", 2.0), ("Hand", 3.0), ("Arm", 1.0), ("Shoulder", 0.0), ("Head", 2.0), ("Neck", 1.0)):
+        if key in short:
+            return v
+    return 0.0
+
+
+LAG = np.array([_lag_of(n) for n in ORDER])
+MAXLAG = float(LAG.max())
+
+
+def edge_blend(clip, n_edge, ref=None, lag=True):
+    """Uçlarda ref pozuna (idle) yumuşak geçiş; lag: kemik başına gecikmeli (örtüşen) zamanlama."""
+    ref = IDLE if ref is None else ref
     N = clip.shape[0] - 1
     for i in range(N + 1):
-        w = 1.0
-        if i < n_edge:
-            w = smooth(i / n_edge)
-        if N - i < n_edge:
-            w = min(w, smooth((N - i) / n_edge))
-        if w < 1.0:
-            clip[i] = blend_pose(IDLE, clip[i], w)
-    clip[0] = IDLE
-    clip[N] = IDLE
+        if n_edge + MAXLAG <= i <= N - n_edge - MAXLAG:
+            continue
+        for b in range(len(ORDER)):
+            L = LAG[b] if lag else 0.0
+            w = 1.0
+            w = min(w, smooth((i - L) / n_edge))
+            w = min(w, smooth((N - i - ((MAXLAG - L) if lag else 0.0)) / n_edge))
+            if w < 1.0:
+                clip[i][b] = slerp_q(ref[b], clip[i][b], w)
+    clip[0] = ref
+    clip[N] = ref
     return clip
+
+
+def pchip(xs, ys, x):
+    """Monoton kübik ara değer (Fritsch–Carlson): zaman eğrisi geri gitmez, düğümlerde hız sürekli."""
+    xs, ys = np.asarray(xs, float), np.asarray(ys, float)
+    h = np.diff(xs)
+    d = np.diff(ys) / h
+    m = np.zeros(len(xs))
+    m[0], m[-1] = d[0], d[-1]
+    for k in range(1, len(xs) - 1):
+        if d[k - 1] * d[k] > 0:
+            w1, w2 = 2 * h[k] + h[k - 1], h[k] + 2 * h[k - 1]
+            m[k] = (w1 + w2) / (w1 / d[k - 1] + w2 / d[k])
+    k = int(np.clip(np.searchsorted(xs, x) - 1, 0, len(xs) - 2))
+    t = (x - xs[k]) / h[k]
+    h00, h10, h01, h11 = 2 * t ** 3 - 3 * t ** 2 + 1, t ** 3 - 2 * t ** 2 + t, -2 * t ** 3 + 3 * t ** 2, t ** 3 - t ** 2
+    return h00 * ys[k] + h10 * h[k] * m[k] + h01 * ys[k + 1] + h11 * h[k] * m[k + 1]
+
+
+def warp_sample(src, knots):
+    """knots: [(çıktı_karesi, kaynak_karesi)] -> kaynak, monoton kübik zaman eğrisiyle örneklenir."""
+    xs, ys = zip(*knots)
+    return np.array([sample(src, pchip(xs, ys, f)) for f in range(int(xs[-1]) + 1)])
+
+
+def curve(keys, f, n=1):
+    """[(kare, değer|demet)] yumuşak (smootherstep) eğri."""
+    for (f0, v0), (f1, v1) in zip(keys, keys[1:]):
+        if f0 <= f <= f1:
+            u = smooth((f - f0) / max(1, f1 - f0))
+            if isinstance(v0, tuple):
+                return tuple(a + (b - a) * u for a, b in zip(v0, v1))
+            return v0 + (v1 - v0) * u
+    return keys[-1][1]
+
+
+# ------------------------------------------------------------------ duruş ve canlı dinlenme katmanı
+def posture(q, k=1.0):
+    """Öğretmen duruşu: omuzlar hafif aşağı ve geride, göğüs açık, baş dik (kılavuz: güvenli, sıcak duruş)."""
+    PO = C.POSTURE
+    for side, sx in (("Left", 1.0), ("Right", -1.0)):
+        # köprücük: dünya Y (ön-arka) ekseni çevresinde aşağı, Z çevresinde geriye
+        rot_world(q, P + side + "Shoulder",
+                  Matrix.Rotation(math.radians(sx * PO["shoulder_down"] * k), 3, 'Y')
+                  @ Matrix.Rotation(math.radians(sx * PO["shoulder_back"] * k), 3, 'Z'))
+    apply_spine(q, (PO["chest_open"] * k, 0, 0), ("Spine1", "Spine2"), (0.4, 0.6))
+    apply_neck(q, (PO["head_level"] * k, 0, 0))
+
+
+def micro(q, f, n):
+    """Katmanlı mikro hareket (döngüyle tam örtüşen tam sayı periyotlar): gövde salınımı (ağırlık aktarımı hissi),
+    omuz nefesi, küçük baş hareketleri. Genlikler derece."""
+    MI = C.MICRO
+    t = 2 * math.pi * f / n
+    sway_roll = MI["sway_roll"] * math.sin(t + 0.4)
+    sway_yaw = MI["sway_yaw"] * math.sin(t + 1.9)
+    sway_pitch = MI["sway_pitch"] * math.sin(2 * t + 0.7)
+    apply_spine(q, (sway_pitch, sway_yaw, sway_roll))
+    breath = 0.5 - 0.5 * math.cos(2 * t)                       # iki nefes / döngü
+    for side, sx in (("Left", 1.0), ("Right", -1.0)):
+        rot_world(q, P + side + "Shoulder", Matrix.Rotation(math.radians(-sx * MI["shoulder_breath"] * breath), 3, 'Y'))
+    apply_neck(q, (MI["head_pitch"] * math.sin(3 * t + 2.2) - 0.5 * sway_pitch,
+                   MI["head_yaw"] * math.sin(t + 4.0) - 0.6 * sway_yaw,
+                   MI["head_roll"] * math.sin(2 * t + 5.1) - 0.7 * sway_roll))
 
 
 def head_curve(keys, f):
@@ -201,20 +302,154 @@ def head_curve(keys, f):
     return keys[-1][1]
 
 
-def build_mocap(name, spec):
+def build_idle(name, spec):
+    """Dinlenme: mocap nefesi (gövde, omuz, baş) + duruş + katmanlı mikro hareket; eller önde, bel hizasında hafifçe
+    birleşik (IK, göğüsle birlikte hareket eder), parmaklar gevşek."""
     clip = resample(source(spec["src"]), spec["seg"])
+    clip = edge_blend(clip, 18, ref=MOCAP_IDLE, lag=False)
+    n = clip.shape[0] - 1
+    for f in range(n + 1):
+        q = clip[f]
+        keep_fixed_upright(q)
+        for nm in ("Neck", "Head"):
+            j = IDX[P + nm]
+            q[j] = slerp_q(MOCAP_IDLE[j], q[j], spec.get("head_damp", 1.0))
+        posture(q)
+        micro(q, f, n)
+        for key, side in SIDES.items():
+            solve_arm(q, side, dict(spec["hands"][key]))
+    clip[n] = clip[0]
+    return clip, np.zeros(len(clip))
+
+
+def lean_fix(src):
+    """Kaynağın nötr ilk karesindeki göğüs yönünü erkek nötr duruşuna (MOCAP_IDLE) hizalayan dünya döndürmesi:
+    farklı oyuncu iskeletinden (ör. kadın oyuncu) aktarılan kliplerde gövdenin sabit geriye yatıklığı kalkar."""
+    q0 = src[0].copy()
+    keep_fixed_upright(q0)
+    W0, _ = fk(q0)
+    Wm, _ = fk(MOCAP_IDLE)
+    return Wm[P + "Spine2"] @ W0[P + "Spine2"].inverted()
+
+
+def build_mocap(name, spec):
+    src = source(spec["src"])
+    Rc = lean_fix(src)
+    clip = warp_sample(src, spec["warp"]) if "warp" in spec else resample(src, spec["seg"])
     damp = spec.get("head_damp", 1.0)
     for i in range(len(clip)):
-        keep_fixed(clip[i])
+        keep_fixed_upright(clip[i])
+        W_, _ = fk(clip[i])
+        set_world(clip[i], W_, P + "Spine", Rc @ W_[P + "Spine"])
         if damp < 1.0:
             # kaynağın baş/boyun dönüşleri kısılır: öğrenciye bakış (GazeController) baskın kalsın
             for n in ("Neck", "Head"):
                 j = IDX[P + n]
                 clip[i][j] = slerp_q(IDLE[j], clip[i][j], damp)
+        if "torso_damp" in spec:
+            # kaynaktaki gövde dönüşü kısılır (öğretmen öğrenciden tamamen dönmesin)
+            for nm in ("Spine", "Spine1", "Spine2"):
+                j = IDX[P + nm]
+                clip[i][j] = slerp_q(IDLE[j], clip[i][j], spec["torso_damp"])
         if "head" in spec:
             apply_neck(clip[i], head_curve(spec["head"], i))
-    clip = edge_blend(clip, 12 if name != "idle_breathe" else 18)
-    return clip, np.zeros(len(clip))
+        if "spine" in spec:
+            apply_spine(clip[i], curve(spec["spine"], i))
+        if "scale_arm" in spec:
+            # kolun kaynakta fazla açılması (ör. tahtayı gösterirken tam uzanma) idle'a doğru kısılır
+            for side in SIDES.values():
+                for b in ("Arm", "ForeArm"):
+                    j = IDX[P + side + b]
+                    clip[i][j] = slerp_q(IDLE[j], clip[i][j], spec["scale_arm"].get(side, 1.0))
+        posture(clip[i])
+        # eller idle'daki gibi birleşik kalır (yalnız baş/gövde jesti: nod)
+        if "hands" in spec:
+            for key, side in SIDES.items():
+                solve_arm(clip[i], side, dict(spec["hands"][key]))
+        # el kalça hizasına indiğinde kol birleşik-el pozuna karışır: öğretmen jestler arasında ellerini önde
+        # birleştirir; kollar yanda sarkıp bol elbiseye/ceket eteğine girmez
+        if spec.get("low_to_clasp"):
+            for key, side in SIDES.items():
+                W_, P_ = fk(clip[i])
+                z = P_[P + side + "Hand"].z
+                w = smooth((C.LOW_Z[1] - z) / (C.LOW_Z[1] - C.LOW_Z[0]))
+                if w > 1e-3:
+                    cur = arm_spec_from_pose(clip[i], side, (0.0, 0.0, 0.0))
+                    fj = [IDX[n] for n in FINGERS if n.startswith(P + side)]
+                    before = clip[i][fj].copy()
+                    solve_arm(clip[i], side, interp_arm(cur, world_spec(clip[i], C.CLASP[key]), w))
+                    for k_, j_ in enumerate(fj):          # parmaklar da aynı oranda gevşek kıvrıma
+                        clip[i][j_] = slerp_q(before[k_], clip[i][j_], w)
+        # kol mocap zamanlamasıyla bir IK hedefine karışır (kadraja sığan, gövdeye girmeyen uzanma)
+        for key, (tgt, wkeys) in spec.get("arm_ik", {}).items():
+            w = curve(wkeys, i)
+            if w > 1e-3:
+                side = SIDES[key]
+                cur = arm_spec_from_pose(clip[i], side, (0.0, 0.0, 0.0))
+                t = world_spec(clip[i], dict(tgt, space=tgt.get("space", "world")))
+                fk_ = t.get("fingers")
+                t["fingers"] = None
+                fj = [IDX[n] for n in FINGERS if n.startswith(P + side)]
+                before = clip[i][fj].copy()
+                solve_arm(clip[i], side, interp_arm(cur, t, w))
+                if os.environ.get("HAND_DEBUG") == name and i == 30:
+                    W_, P_ = fk(clip[i])
+                    print("IK hedef", tuple(round(x, 3) for x in Vector(t["pos"]) + CHEST_REST), "w", round(w, 2),
+                          "bilek", tuple(round(x, 3) for x in P_[P + side + "Hand"]),
+                          "baş", tuple(round(x, 3) for x in P_[P + "Head"]),
+                          "omuz", tuple(round(x, 3) for x in P_[P + side + "Arm"]))
+                if fk_ is not None:
+                    tmp = clip[i].copy()
+                    for n in FINGERS:
+                        if n.startswith(P + side):
+                            tmp[IDX[n]] = curl_q(MOCAP_IDLE[IDX[n]], min(fk_, 1.5) if "Thumb" in n else fk_)
+                    for k_, j_ in enumerate(fj):
+                        clip[i][j_] = slerp_q(before[k_], tmp[j_], w)
+    clip = edge_blend(clip, spec.get("edge", 12))
+    smile = np.array([curve(spec["smile"], i) for i in range(len(clip))]) if "smile" in spec else np.zeros(len(clip))
+    return clip, smile
+
+
+def world_spec(q, spec):
+    """Göğüs uzayı kol tarifini o karedeki göğüse göre dünya tarifine çevirir (CHEST_REST'e göre konum)."""
+    W, Pz = fk(q)
+    s_ = dict(spec)
+    if s_["space"] in ("chest", "head"):
+        sp = s_["space"]
+        s_["pos"] = tuple(chest_to_world(W, Pz, s_["pos"], sp) - CHEST_REST)
+        for k in ("fwd", "palm", "pole"):
+            s_[k] = tuple(chest_to_world(W, Pz, s_[k], "chest" if k == "pole" else sp, True))
+    s_["space"] = "world"
+    return s_
+
+
+def flow(clip, sigma=1.6):
+    """Anahtarlı klipleri akıcılaştırır: (1) kemik başına zamanda Gauss yumuşatma (anahtarlarda tam durma olmasın),
+    (2) zincir boyunca gecikme (örtüşen hareket), (3) uçlar yine idle."""
+    N = clip.shape[0]
+    out = clip.copy()
+    r = int(3 * sigma)
+    ker = np.exp(-0.5 * (np.arange(-r, r + 1) / sigma) ** 2)
+    ker /= ker.sum()
+    for b in range(len(ORDER)):
+        qs = clip[:, b].copy()
+        for f in range(1, N):
+            if np.dot(qs[f], qs[f - 1]) < 0:
+                qs[f] = -qs[f]
+        pad = np.pad(qs, ((r, r), (0, 0)), mode="edge")
+        sm = np.stack([np.convolve(pad[:, c], ker, "valid") for c in range(4)], 1)
+        sm /= np.linalg.norm(sm, axis=1, keepdims=True)
+        L = LAG[b]
+        if L > 0:
+            sm = np.array([_qsample(sm, max(0.0, f - L)) for f in range(N)])
+        out[:, b] = sm
+    return edge_blend(out, 4, lag=False)
+
+
+def _qsample(qs, t):
+    i0 = int(math.floor(t))
+    i1 = min(i0 + 1, len(qs) - 1)
+    return np.array(slerp_q(qs[i0], qs[i1], t - i0))
 
 
 # ------------------------------------------------------------------ elle anahtarlanan klipler (IK)
@@ -252,6 +487,10 @@ CHEST_REST = _P0[P + "Spine2"]
 
 def chest_to_world(W, Pz, v, space, is_dir=False):
     v = Vector(v)
+    if space == "head":
+        # baş uzayı (Head kemiğinin başına ve dönüşüne göre): çeneye el gibi yüze bağlı hedefler
+        d = W[P + "Head"] @ REST_W[P + "Head"].inverted()
+        return d @ v if is_dir else Pz[P + "Head"] + d @ v
     if space == "chest":
         d = W[P + "Spine2"] @ REST_W[P + "Spine2"].inverted()
         return d @ v if is_dir else Pz[P + "Spine2"] + d @ v
@@ -294,7 +533,9 @@ def interp_arm(a, b, u):
         qb.negate()
     m = qa.slerp(qb, u).to_matrix()
     out["fwd"], out["palm"] = tuple(m.col[1]), tuple(m.col[2])
-    out["fingers"] = a["fingers"] + (b["fingers"] - a["fingers"]) * u
+    fa, fb = a.get("fingers"), b.get("fingers")
+    out["fingers"] = None if fa is None and fb is None else \
+        (fb if fa is None else fa if fb is None else fa + (fb - fa) * u)
     # uzay: iki uç farklıysa göğüs uzayı ağırlıklı (dönüş başlarken el gövdeyle gelir)
     out["space"] = a["space"] if a["space"] == b["space"] else ("chest" if u < 0.5 else b["space"])
     return out
@@ -345,7 +586,7 @@ def solve_arm(q, side, spec):
         return
     for n in FINGERS:
         if n.startswith(P + side):
-            q[IDX[n]] = curl_q(IDLE[IDX[n]], min(k, 1.5) if "Thumb" in n else k)
+            q[IDX[n]] = curl_q(MOCAP_IDLE[IDX[n]], min(k, 1.5) if "Thumb" in n else k)
 
 
 def key_value(keys, f, field, default):
@@ -393,7 +634,7 @@ def build_keys(name, spec, breath):
         smile[f] = a + (b - a) * u
         keep_fixed(q)
         clip[f] = q
-    return edge_blend(clip, 3), smile
+    return flow(edge_blend(clip, 3, lag=False)), smile
 
 
 # ------------------------------------------------------------------ kadraja sığdırma
@@ -445,8 +686,10 @@ def fit_frame(name, clip):
     """Pencereden taşan elleri içeri çeker (IK; el yönü, dirsek yönü ve parmaklar korunur), zamanda yumuşatılır."""
     N = clip.shape[0]
     for side in SIDES.values():
-        for _ in range(2):
+        for _ in range(4):
             need = np.array([overflow_shift(*fk(clip[f]), side) for f in range(N)])
+            if os.environ.get("FIT_DEBUG"):
+                print("FIT", name, side, "en çok %.3f" % np.abs(need).max(), "kare", int(np.argmax(np.abs(need))))
             if not np.any(need):
                 break
             # zarf: ±8 kare içindeki en büyük kaydırma, sonra yumuşatma (titreme olmasın)
@@ -456,7 +699,7 @@ def fit_frame(name, clip):
                 env[f] = w[np.argmax(np.abs(w))]
             ker = np.exp(-0.5 * (np.arange(-8, 9) / 4.0) ** 2)
             ker /= ker.sum()
-            env = np.convolve(np.pad(env, 8, mode="edge"), ker, mode="valid") * edge_taper(N)
+            env = 1.1 * np.convolve(np.pad(env, 8, mode="edge"), ker, mode="valid") * edge_taper(N)
             for f in range(1, N - 1):
                 if abs(env[f]) > 1e-4:
                     # alçaktaki el (kalça hizası) içeri çekilirken öne de alınır: kalçaya/ceket eteğine girmesin
@@ -555,34 +798,70 @@ def penetration(W, Pz, bvh, side):
     return best
 
 
-def push_out(name, clip):
+# Faz 4b: gerçek ağlarla ölçüm (iki öğretmen; mesh_pen.py). PEN_MESH=0 ile yalnız vekil (hızlı deneme).
+PROBE = None
+if os.environ.get("PEN_MESH", "1") == "1":
+    import mesh_pen  # noqa: E402
+    _ART = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(HERE))), "Art", "Characters")
+    for _o in bpy.context.scene.objects:          # bu dosyanın ağları (A-poza dönen iskelette bozuk) hesaplanmasın
+        if _o.type == 'MESH':
+            _o.hide_viewport = True
+    PROBE = mesh_pen.Probe([os.path.join(_ART, w, w + ".blend") for w in ("TeacherMale", "TeacherFemale")], ORDER)
+
+
+def push_out(name, clip, iters=int(os.environ.get("PUSH_ITERS", "4"))):
     N = clip.shape[0]
     total = 0
-    for side in SIDES.values():
-        for _ in range(3):
-            need = np.zeros((N, 3))
-            for f in range(1, N - 1):
-                W, Pz = fk(clip[f])
-                need[f] = tuple(penetration(W, Pz, torso_bvh(W, Pz), side))
-            mag = np.linalg.norm(need, axis=1)
+    for _ in range(iters):
+        need = {s: np.zeros((N, 3)) for s in SIDES.values()}
+        for f in range(1, N - 1):
+            W, Pz = fk(clip[f])
+            bvh = torso_bvh(W, Pz)
+            mesh = PROBE.needs(clip[f], step=1) if PROBE is not None else {}
+            for side in SIDES.values():
+                v = penetration(W, Pz, bvh, side)
+                if side in mesh and mesh[side][0].length > v.length:
+                    v = mesh[side][0]
+                need[side][f] = tuple(v)
+        done = True
+        for side in SIDES.values():
+            mag = np.linalg.norm(need[side], axis=1)
             if mag.max() < 0.002:
-                break
+                continue
+            done = False
             total += int((mag > 0.002).sum())
             env = np.zeros((N, 3))
             for f in range(N):
                 lo, hi = max(0, f - 5), f + 6
                 k = lo + int(np.argmax(mag[lo:hi]))
-                env[f] = need[k]
+                env[f] = need[side][k]
             ker = np.exp(-0.5 * (np.arange(-5, 6) / 2.5) ** 2)
             ker /= ker.sum()
             env = np.stack([np.convolve(np.pad(env[:, c], 5, mode="edge"), ker, mode="valid") for c in range(3)], 1)
-            env *= 1.15 * edge_taper(N)[:, None]      # yumuşatmanın tepe kaybını telafi; uçlar idle kalır
+            env *= 1.15 * edge_taper(N, 2)[:, None]   # tepe kaybını telafi; uç kareler idle (idle temiz)
             for f in range(1, N - 1):
                 if np.linalg.norm(env[f]) > 1e-4:
                     solve_arm(clip[f], side, arm_spec_from_pose(clip[f], side, tuple(env[f])))
+        if os.environ.get("PEN_DEBUG"):
+            print("  itme turu", _, {s_: (round(float(np.linalg.norm(need[s_], axis=1).max()), 4),
+                                          int(np.argmax(np.linalg.norm(need[s_], axis=1)))) for s_ in need})
+        if done:
+            break
     if total:
         print("İTME %-13s %d kare-kol düzeltildi" % (name, total))
     return clip
+
+
+def mesh_report(name, clip, step=2):
+    """İki öğretmende en derin kol-gövde içe geçmesi (mm), gerçek ağlarla."""
+    if PROBE is None:
+        return
+    worst = {}
+    for f in range(0, clip.shape[0], step):
+        for k, d in PROBE.depth(clip[f]).items():
+            if d > worst.get(k, (0.0, -1))[0]:
+                worst[k] = (d, f)
+    print("İÇE GEÇME %-13s " % name + "  ".join("%s %.1f mm (kare %d)" % (k, 1000 * d, f) for k, (d, f) in worst.items()))
 
 
 # ------------------------------------------------------------------ çalıştır
@@ -590,16 +869,55 @@ results = {}
 order_names = ["idle_breathe"] + [n for n in C.CLIPS if n != "idle_breathe"]
 for name in order_names:
     spec = C.CLIPS[name]
-    if spec["kind"] == "mocap":
+    if spec["kind"] == "idle":
+        results[name] = build_idle(name, spec)
+        # klipler bu pozda başlar ve biter
+        IDLE = results[name][0][0].copy()
+        IDLE_ARM = {s: idle_arm_spec(s) for s in SIDES.values()}
+    elif spec["kind"] == "mocap":
         results[name] = build_mocap(name, spec)
     else:
         results[name] = build_keys(name, spec, results["idle_breathe"][0])
+    if name == "idle_breathe" and PROBE is not None:
+        for f in (0, 67):
+            nd = PROBE.needs(results[name][0][f], step=1)
+            print("IDLE PEN", f, {k: (tuple(round(x, 3) for x in v), round(1000 * d, 1)) for k, (v, d) in nd.items()})
+            PROBE.depth(results[name][0][f])
+    if name == "idle_breathe" and os.environ.get("PEN_DEBUG"):
+        for f in (0, 34, 67, 100):
+            W_, P_ = fk(results[name][0][f])
+            for sd_ in SIDES.values():
+                v_ = penetration(W_, P_, torso_bvh(W_, P_), sd_)
+                E_, H_ = P_[P + sd_ + "ForeArm"], P_[P + sd_ + "Hand"]
+                print("PEN", f, sd_, "itme %.3f" % v_.length, tuple(round(x, 3) for x in v_),
+                      "dirsek", tuple(round(x, 3) for x in E_), "bilek", tuple(round(x, 3) for x in H_))
+    if os.environ.get("HEAD_DEBUG"):
+        cl_ = results[name][0]
+        ys_ = [fk(cl_[f])[1][P + "Head"].y for f in range(0, len(cl_), 5)]
+        print("BAŞ %-13s y en çok %.3f en az %.3f (idle %.3f)" % (name, max(ys_), min(ys_), fk(IDLE)[1][P + "Head"].y))
+    if os.environ.get("HAND_DEBUG") == name:
+        W_, P_ = fk(results[name][0][30])
+        print("EL önce", tuple(round(x, 3) for x in P_[P + "RightHand"]))
     if name != "idle_breathe" and (not ONLY or name in ONLY):
-        # kadraj ile gövdeye girmeme çelişirse son söz gövdenin (kadraj raporu sonra yine denetlenir)
+        # kadraj ile gövdeye girmeme çelişirse önce kadraj (kılavuz: eller pencerede); kalan küçük
+        # temaslar check_clips raporunda izlenir
         for _ in range(2):
             push_out(name, results[name][0])
             fit_frame(name, results[name][0])
-        push_out(name, results[name][0])
+        # son söz gövdenin: kadraj itmesi kolu yeniden gövdeye sokmuş olabilir (itme öne eğik: kadraj korunur)
+        if PROBE is not None:                      # son itmeler daha çok öne: kadraj kenarına itmesin
+            for c_ in PROBE.chars:
+                c_.fwd_bias = 2.0
+        push_out(name, results[name][0], iters=6)
+        fit_frame(name, results[name][0])
+        push_out(name, results[name][0], iters=6)
+        if PROBE is not None:
+            for c_ in PROBE.chars:
+                c_.fwd_bias = 0.8
+        mesh_report(name, results[name][0])
+    if os.environ.get("HAND_DEBUG") == name:
+        W_, P_ = fk(results[name][0][30])
+        print("EL sonra", tuple(round(x, 3) for x in P_[P + "RightHand"]))
     if ONLY and name not in ONLY:
         continue
     clip, smile = results[name]

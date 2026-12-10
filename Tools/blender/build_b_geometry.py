@@ -74,7 +74,7 @@ print("gövde köşeleri:", len(H.data.vertices))
 LEG_BONES = [S.BONE_PREFIX + s + b for s in ("Left", "Right") for b in ("UpLeg", "Leg", "Foot", "ToeBase")]
 ARM_KEYS = ("Shoulder", "Arm", "ForeArm", "Hand")
 HIPS = S.BONE_PREFIX + "Hips"
-CUT_Z = bone_head(HIPS).z + 0.03
+CUT_Z = bone_head(HIPS).z - S.CUT_BELOW_HIPS
 
 
 def is_arm(name):
@@ -103,6 +103,12 @@ def bisect_cut(obj, z, keep_mask_fn):
     G.delete_verts(obj, (co[:, 2] < z - 1e-4) & (arm_w < 0.5))
 
 
+if WHO == "female":
+    # Faz 4: kazak kalçanın üstünde bitiyordu ve vücuda yapışıktı -> etek + dökümlü (bol) kesim
+    import drape  # noqa: E402
+    drape.extend_skirt(outfit, H, RIG, CUT_Z)
+    drape.loosen(outfit, RIG)
+
 for obj in [H, outfit]:
     for lb in LEG_BONES:
         G.merge_vertex_group(obj, lb, HIPS)
@@ -121,7 +127,18 @@ _TORSO = [S.BONE_PREFIX + b for b in ("Hips", "Spine", "Spine1", "Spine2", "Left
 _torso_w = G.group_sum(H, lambda n: n in _TORSO)
 _neck_w = G.group_sum(H, lambda n: n in (S.BONE_PREFIX + "Neck", S.BONE_PREFIX + "Head"))
 _neckish = neck_cylinder(H)
-_hid = G.hidden_under(H, [outfit], protect=_moved, only=~_neckish)
+# bilek: kol ağzının içindeki son 3,5 cm deri silinmez. Bilek bükülünce/döndüğünde kol ağzından deri
+# görünür; silinmişse kesik kenarı (erkekte birleşik ellerde bilek üstünde üçgen boşluk) açığa çıkıyordu.
+_wco = G.world_coords(H)
+_wrist = np.zeros(len(_wco), bool)
+for _sd in ("Left", "Right"):
+    _e = np.array(bone_head(S.BONE_PREFIX + _sd + "ForeArm"))
+    _h = np.array(bone_head(S.BONE_PREFIX + _sd + "Hand"))
+    _ax = (_h - _e) / np.linalg.norm(_h - _e)
+    _t = (_wco - _h) @ _ax
+    _r = np.linalg.norm((_wco - _h) - np.outer(_t, _ax), axis=1)
+    _wrist |= (_t > -0.035) & (_t < 0.03) & (_r < 0.06)
+_hid = G.hidden_under(H, [outfit], protect=_moved | _wrist, only=~_neckish)
 # boyun: yalnızca yakanın hemen altındaki (≤1,5 cm) deri, iki halka pay bırakarak
 # boyun: kıyafetin yaka üst kenarı (açıya göre en yüksek sınır köşesi) bulunur; deri bu kenarın
 # 1,2 cm altına kadar tutulur (boşluk kalmaz), daha aşağısı silinir (yakadan taşmaz).

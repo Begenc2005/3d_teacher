@@ -235,6 +235,53 @@ def dark_hair(col):
     return out
 
 
+def _symmetric_hairline(color, tri, bones):
+    """Saç kartının ön saç çizgisini 3B konumdan yeniden kurar. Kaynak dokuda başın sol ve sağ yarısının
+    alfa sınırı farklıydı: Unity'de (alfa kırpma) alnın ortasında basamak görünüyordu. Ön yarıda saç çizgisi
+    yüksekliği her açı için iki yarının ortalamasıdır, açıya göre yumuşatılır; kenar ince tel gürültüsüyle
+    yumuşak ama simetriktir. Arka/yan (kulak arkası) kaynak alfası korunur."""
+    h, w = color.shape[:2]
+    uv = tri["hair__uv"].astype(np.float64)
+    att, m = rasterize(np.stack([uv[..., 0] * w, uv[..., 1] * h], -1), tri["hair__co"].astype(np.float64), h, w)
+    att, m = dilate(att, m, 6)
+    head = np.array(bones["mixamorig:Head"][:3])
+    x, y, z = att[..., 0], att[..., 1] - head[1], att[..., 2]
+    th = np.degrees(np.arctan2(x, -y))
+    a = color[..., 3]
+    nb = 72
+    bins = np.clip(((th + 180) / 360 * nb).astype(int), 0, nb - 1)
+    zl = np.full(nb, np.nan)
+    sel = m & (a > 0.5) & (z > head[2] - 0.02)
+    for i in range(nb):
+        q = sel & (bins == i)
+        if q.sum() > 20:
+            zl[i] = np.percentile(z[q], 3)
+    ang = (np.arange(nb) + 0.5) / nb * 360 - 180
+    mir = np.array([np.argmin(np.abs(ang + t)) for t in ang])
+    both = np.where(np.isnan(zl), zl[mir], np.where(np.isnan(zl[mir]), zl, 0.5 * (zl + zl[mir])))
+    idx = np.arange(nb)
+    ok = ~np.isnan(both)
+    both = np.interp(idx, idx[ok], both[ok], period=nb)
+    k = np.exp(-0.5 * (np.arange(-4, 5) / 1.8) ** 2)
+    k /= k.sum()
+    both = np.convolve(np.pad(both, 4, mode="wrap"), k, "valid")
+    zline = np.interp(th, ang, both, period=360)
+    # Faz 4b: kenar yumuşak ve düzgün (yakın planda testere dişi görünmesin): çizgi yalnız geniş ölçekte hafif
+    # dalgalanır (24 px hücre, ±1,5 mm), geçiş 14 mm boyunca yumuşak artar; ince tel dokusu konumu değil yalnız
+    # yarı saydam saçaktaki alfayı biraz kırar (Unity'de çekirdek alfa >= 0,85 opak, altı karışımla çizilir)
+    wave = (fbm(h, w, 24, 2, 41) - 0.5) * 0.003
+    edge = np.clip((z - zline + wave) / 0.014 + 0.5, 0, 1)
+    edge = edge * edge * (3 - 2 * edge)
+    fine = fbm(h, w, 3, 2, 43)
+    edge = edge * (1.0 - 0.35 * (1.0 - edge) * fine)
+    front = np.clip((100 - np.abs(th)) / 15, 0, 1) * m
+    out = color.copy()
+    out[..., 3] = a * (1 - front) + edge * front
+    print("saç çizgisi: ön merkez z %.3f, şakak (±50°) %.3f / %.3f" % (
+        np.interp(0, ang, both), np.interp(-50, ang, both), np.interp(50, ang, both)))
+    return out
+
+
 def dark_brows(col):
     out = col.copy()
     base = hexc(S.LOOK.get("brow_color", "#1a120e"))
@@ -243,6 +290,10 @@ def dark_brows(col):
     dens = float(S.LOOK.get("brow_density", 1.0))
     if dens != 1.0:
         out[..., 3] = 1.0 - (1.0 - np.clip(out[..., 3], 0, 1)) ** dens
+    # incelik: a' = a^k (k > 1): yarı saydam kenar telleri silinir, kaş çizgisi incelir (Faz 4b, kadın)
+    thin = float(S.LOOK.get("brow_thin", 1.0))
+    if thin != 1.0:
+        out[..., 3] = np.clip(out[..., 3], 0, 1) ** thin
     return out
 
 
@@ -250,11 +301,30 @@ def soft_lashes(col):
     """Kirpik: siyah yerine çok koyu kahve, biraz daha az opak (alt kirpik sürme gibi durmasın)."""
     out = col.copy()
     out[..., :3] = np.minimum(out[..., :3], 1.0) * 0.0 + hexc("#22170f")
-    out[..., 3] = out[..., 3] * 0.8
+    out[..., 3] = out[..., 3] * float(S.LOOK.get("lash_alpha", 0.8) if S.LOOK else 0.8)
     return out
 
 
-def suit_part(src_dir, size):
+def combine_normals(a, b):
+    """İki [0,1] kodlu teğet uzayı normalini birleştirir (UDN)."""
+    na, nb = a * 2 - 1, b * 2 - 1
+    n = np.stack([na[..., 0] + nb[..., 0], na[..., 1] + nb[..., 1], na[..., 2]], -1)
+    n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-6)
+    return n * 0.5 + 0.5
+
+
+def _inner_distance(mask, n):
+    """Maske içinde kenara piksel uzaklığı (n'de doyar)."""
+    d = np.zeros(mask.shape, np.float32)
+    im = Image.fromarray((mask * 255).astype(np.uint8))
+    for _ in range(n):
+        a = np.asarray(im) > 0
+        d += a
+        im = im.filter(ImageFilter.MinFilter(3))
+    return d
+
+
+def suit_part(src_dir, size, tri=None, bones=None):
     """Takım: lacivert korunur, açık mavi gömlek beyaza çekilir, kırmızı kravat bordo + göl motifi."""
     col = load_rgba(os.path.join(src_dir, "NewSuit3.png"), (size, size))
     nrm = load_rgba(os.path.join(src_dir, "NewSuit3-norm.png"), (size, size))[..., :3]
@@ -341,6 +411,29 @@ def suit_part(src_dir, size):
     col[..., :3] = np.where(wool[..., None], np.clip(navy * (1.0 + 0.06 * weave[..., None]), 0, 1), col[..., :3])
     nrm = np.where(wool[..., None], normal_from_height(weave, 0.12), nrm)
     ms[..., 3] = np.where(wool, 0.16, ms[..., 3])
+    # Faz 4 ayrıntıları. Kaynak UV adaları gerçek kalıp parçaları: ada kenarı = dikiş ya da katlanmış kenar.
+    # (a) kenar boyunca bastırılmış dikiş oluğu + dikiş payı kabarıklığı ve ince gölge (küçük ekranda da okunur)
+    # (b) yün twill dokusu (çapraz ince çizgi), (c) dirsek içi akordeon ve koltuk altı kırışıkları (3B konumdan)
+    jacket = island & ~keep
+    dist = _inner_distance(jacket, 12)
+    sc = size / 2048.0
+    groove = np.exp(-0.5 * ((dist - 2.5 * sc) / (1.6 * sc)) ** 2)
+    ridge = np.exp(-0.5 * ((dist - 6.5 * sc) / (2.2 * sc)) ** 2)
+    hgt2 = np.where(jacket, -1.6 * groove + 0.6 * ridge, 0.0)
+    twill = np.sin((xx + yy) * (2 * np.pi / (3.2 * sc)))
+    hgt2 += np.where(jacket, 0.08 * twill, 0.0)
+    if tri is not None and "suit__uv" in tri:
+        uv = tri["suit__uv"].astype(np.float64)
+        att, m3 = rasterize(np.stack([uv[..., 0] * w, uv[..., 1] * h], -1),
+                            tri["suit__co"].astype(np.float64), h, w)
+        att, m3 = dilate(att, m3, 8)
+        fold = _dress_folds(att, m3, bones, torso_folds=False, elbow=1.6, pit=1.0)
+        hgt2 += np.where(jacket & ~tie_m, fold * 1.6 / max(sc, 1e-3) * 0.5, 0.0)
+    detail = normal_from_height(hgt2.astype(np.float32), 0.9)
+    nrm = np.where(jacket[..., None], combine_normals(nrm, detail), nrm)
+    # dikiş çizgisinde hafif koyuluk (mikro gölge) ve dikiş payında çok hafif parlaklık
+    shade = 1.0 - 0.30 * groove + 0.05 * ridge
+    col[..., :3] = np.where(jacket[..., None], col[..., :3] * shade[..., None], col[..., :3])
     col[..., 3] = 1.0
     return Part(col, nrm, ms)
 
@@ -360,9 +453,10 @@ def dress_part(tri, region_px, bones):
     # kadife: düşük frekanslı ışıltı + ince hav
     sheen = fbm(H, W, 64, 3, 5) - 0.5
     pile = fbm(H, W, 2, 2, 9) - 0.5
-    col = BORDO[None, None, :] * (1.0 + 0.22 * sheen[..., None] + 0.08 * pile[..., None])
+    # Faz 4b: mat kadife (parlak lekeler olmasın): ışıltı farkı azaltıldı, pürüzsüzlük düşük
+    col = BORDO[None, None, :] * (1.0 + 0.12 * sheen[..., None] + 0.08 * pile[..., None])
     hgt = 0.25 * pile
-    smooth = np.full((H, W), 0.30, np.float32)
+    smooth = np.full((H, W), 0.12, np.float32)
     metal = np.zeros((H, W), np.float32)
 
     def b(name):
@@ -383,7 +477,7 @@ def dress_part(tri, region_px, bones):
         col = np.where(sel[..., None], c, col)
         raised = sel & m
         hgt = np.where(raised, 1.0 + 0.3 * (np.sin(xx * 2.2) * np.sin(yy * 2.2)), hgt)
-        smooth[raised] = 0.55
+        smooth[raised] = 0.35
         emb[sel] = True
 
     # 1) yaka: üst kenardan 3,2 cm'lik şerit (boyun çevresinde açı boyunca)
@@ -408,6 +502,14 @@ def dress_part(tri, region_px, bones):
         v = (P - hh)
         a = np.arctan2(v @ np.cross(axis, ref), v @ ref)
         paint(cuff, a * 0.035, d / 0.06, 0.016)
+    # Faz 4: kumaş kıvrımları (normal haritasında). Gövdede göğüs altından aşağı yumuşak dikey dökümler,
+    # kollarda dirsek içinde akordeon kırışıklar, koltuk altında ışınsal kırışıklar. Nakışlı yerler düz kalır.
+    fold = _dress_folds(P, mask2, bones) * (~emb)
+    hgt = hgt + fold
+    # ezik kadife: havın yönü bölgeden bölgeye değişir -> parlaklıkta düşük frekanslı lekeler
+    crush = fbm(H, W, 24, 3, 31) - 0.5
+    col = col * (1.0 + 0.10 * crush[..., None] * (~emb)[..., None])
+    smooth = np.where(emb, smooth, np.clip(0.30 + 0.12 * crush, 0.18, 0.42))
     color = np.concatenate([np.clip(col, 0, 1), np.ones((H, W, 1), np.float32)], -1)
     normal = normal_from_height(hgt, 1.2)
     ms = np.zeros((H, W, 4), np.float32)
@@ -415,6 +517,78 @@ def dress_part(tri, region_px, bones):
     ms[..., 3] = smooth
     print("nakış piksel oranı: %.3f" % emb.mean())
     return Part(color, normal, ms)
+
+
+def _dress_folds(P, mask, bones, torso_folds=True, elbow=1.1, pit=0.9):
+    """Kıvrım yüksekliği (piksel başına 3B konumdan). Değer ~±2 (normal_from_height güç 1.2 ile)."""
+    def b(name):
+        v = bones["mixamorig:" + name]
+        return np.array(v[:3]), np.array(v[3:])
+    hips, _ = b("Hips")
+    neck, _ = b("Neck")
+    x, y, z = P[..., 0], P[..., 1], P[..., 2]
+    th = np.arctan2(x, -(y - hips[1]))
+    hgt = np.zeros(x.shape, np.float32)
+    # kol (Arm/ForeArm) mesafesi: gövdeyi koldan ayırmak için
+    arm_d = np.full(x.shape, 9.0)
+    for side in ("Left", "Right"):
+        for seg in ("Arm", "ForeArm"):
+            h, t = b(side + seg)
+            ax = t - h
+            L = np.linalg.norm(ax)
+            ax = ax / L
+            v = P - h
+            a = np.clip(v @ ax, 0, L)
+            d = np.linalg.norm(v - a[..., None] * ax, axis=-1)
+            arm_d = np.minimum(arm_d, d)
+        # dirsek akordeonu: dirsekten ±7 cm, iç (ön) tarafta güçlü
+        e, _ = b(side + "ForeArm")
+        h, _ = b(side + "Arm")
+        wv, _ = b(side + "Hand")
+        ua = (e - h) / np.linalg.norm(e - h)
+        fa = (wv - e) / np.linalg.norm(wv - e)
+        axis = (ua + fa) / np.linalg.norm(ua + fa)
+        v = P - e
+        along = v @ axis
+        radial = v - along[..., None] * axis
+        rn = np.linalg.norm(radial, axis=-1)
+        near = (rn < 0.075) & (np.abs(along) < 0.12)
+        front = np.clip(-(radial[..., 1]) / np.maximum(rn, 1e-6), 0, 1)       # -Y ön: dirsek içi
+        env = np.exp(-0.5 * (along / 0.055) ** 2) * (0.35 + 0.65 * front)
+        wav = np.sin(along / 0.017 * np.pi + 1.3 * np.sin(np.arctan2(radial[..., 2], radial[..., 0]) * 2))
+        hgt += np.where(near, elbow * env * np.sign(wav) * np.abs(wav) ** 0.6, 0)
+        # koltuk altı: omuzdan gövdeye ışınsal kısa kırışıklar
+        sh = h
+        v = P - sh
+        r = np.linalg.norm(v, axis=-1)
+        pitm = (r < 0.11) & (v[..., 2] < 0.0)
+        ang = np.arctan2(v[..., 2], v[..., 1])
+        hgt += np.where(pitm, pit * np.exp(-((r - 0.05) / 0.035) ** 2) * np.sin(ang * 9.0), 0)
+    torso = (arm_d > 0.075) & torso_folds
+    # gövde: göğüs altından aşağı artan dikey dökümler (geniş, düzensiz aralıklı)
+    z_bust = neck[2] - 0.22
+    ramp = np.clip((z_bust - z) / 0.25, 0, 1) ** 1.2
+    warp = 0.25 * np.sin(z * 9.0 + th * 2.0)
+    f = (0.55 * np.sin(th * 7.0 + 0.6 + warp) + 0.35 * np.sin(th * 11.0 + 2.1 - warp)
+         + 0.20 * np.sin(th * 17.0 + 4.0))
+    hgt += np.where(torso, 1.7 * ramp * np.tanh(1.6 * f), 0)
+    # sırtta kürek kemiği altında hafif yatay gerginlik
+    back = np.clip((np.abs(th) - 2.0) / 0.6, 0, 1)
+    hgt += np.where(torso, 0.4 * back * np.exp(-((z - (neck[2] - 0.18)) / 0.05) ** 2) * np.sin(z / 0.03 * np.pi), 0)
+    return _blur2(hgt.astype(np.float32), 2) * mask
+
+
+def _blur2(a, r, passes=2):
+    """2B float kutu bulanıklığı (ayrılabilir, kenarda yansıma)."""
+    k = 2 * r + 1
+    for _ in range(passes):
+        for ax in (0, 1):
+            p = np.pad(a, [(r, r) if i == ax else (0, 0) for i in range(2)], mode="reflect")
+            c = np.cumsum(p, axis=ax, dtype=np.float64)
+            c = np.concatenate([np.zeros_like(np.take(c, [0], axis=ax)), c], axis=ax)
+            a = ((np.take(c, range(k, c.shape[ax]), axis=ax) - np.take(c, range(0, c.shape[ax] - k), axis=ax)) / k
+                 ).astype(np.float32)
+    return a
 
 
 def _blur(a, r):
@@ -907,11 +1081,13 @@ def main():
         if part == "skin":
             p = skin_part(tri, bones, src["skin"]["DiffuseTexture"], 2048, S.STYLE)
         elif part == "suit":
-            p = suit_part(os.path.join(data, "clothes", "toigo_male_suit_3"), 2048)
+            p = suit_part(os.path.join(data, "clothes", "toigo_male_suit_3"), 2048, tri, bones)
         elif part == "hair":
             hp = src["hair"]["DiffuseTexture"]
             p = part_from_source(hp, 2048, 0.22, recolor=dark_hair, normal_path=(hp.replace("_diffuse", "_normal")
                                  if os.path.exists(hp.replace("_diffuse", "_normal")) else None))
+            if "hair__uv" in tri:
+                p = Part(_symmetric_hairline(p.color, tri, bones), p.normal, p.ms)
         elif part == "eyebrows":
             p = part_from_source(src["eyebrows"]["DiffuseTexture"], 512, 0.2, recolor=dark_brows)
         elif part == "eyelashes":
