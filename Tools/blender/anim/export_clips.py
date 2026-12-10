@@ -21,6 +21,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.dirname(HERE))
+import human_limits  # noqa: E402
 import anim_common as A  # noqa: E402
 import apose  # noqa: E402
 import clips_spec as C  # noqa: E402
@@ -130,7 +131,7 @@ def meta_text(guid, hd):
           "  avatarSetup: 1", "  addHumanoidExtraRootOnlyWhenUsingAvatar: 0",
           "  importBlendShapeDeformPercent: 0", "  remapMaterialsIfMaterialImportModeIsNone: 1",
           "  additionalBone: 0", "  userData: ", "  assetBundleName: ", "  assetBundleVariant: ", ""]
-    return "\n".join(L)
+    return human_limits.patch("\n".join(L))[0]   # kol kas sınırları karakterlerle aynı, geniş
 
 
 report = {}

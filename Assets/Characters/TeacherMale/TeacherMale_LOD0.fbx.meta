@@ -179,35 +179,35 @@ ModelImporter:
     - boneName: mixamorig:LeftShoulder
       humanName: LeftShoulder
       limit:
-        min: {x: 0, y: 0, z: 0}
-        max: {x: 0, y: 0, z: 0}
+        min: {x: -170, y: -170, z: -170}
+        max: {x: 170, y: 170, z: 170}
         value: {x: 0, y: 0, z: 0}
-        length: 0
-        modified: 0
+        length: 0.170458
+        modified: 1
     - boneName: mixamorig:LeftArm
       humanName: LeftUpperArm
       limit:
-        min: {x: 0, y: 0, z: 0}
-        max: {x: 0, y: 0, z: 0}
+        min: {x: -170, y: -170, z: -170}
+        max: {x: 170, y: 170, z: 170}
         value: {x: 0, y: 0, z: 0}
-        length: 0
-        modified: 0
+        length: 0.252589
+        modified: 1
     - boneName: mixamorig:LeftForeArm
       humanName: LeftLowerArm
       limit:
-        min: {x: 0, y: 0, z: 0}
-        max: {x: 0, y: 0, z: 0}
+        min: {x: -170, y: -170, z: -170}
+        max: {x: 170, y: 170, z: 170}
         value: {x: 0, y: 0, z: 0}
-        length: 0
-        modified: 0
+        length: 0.255887
+        modified: 1
     - boneName: mixamorig:LeftHand
       humanName: LeftHand
       limit:
-        min: {x: 0, y: 0, z: 0}
-        max: {x: 0, y: 0, z: 0}
+        min: {x: -170, y: -170, z: -170}
+        max: {x: 170, y: 170, z: 170}
         value: {x: 0, y: 0, z: 0}
-        length: 0
-        modified: 0
+        length: 0.110086
+        modified: 1
     - boneName: mixamorig:LeftUpLeg
       humanName: LeftUpperLeg
       limit:
@@ -363,35 +363,35 @@ ModelImporter:
     - boneName: mixamorig:RightShoulder
       humanName: RightShoulder
       limit:
-        min: {x: 0, y: 0, z: 0}
-        max: {x: 0, y: 0, z: 0}
+        min: {x: -170, y: -170, z: -170}
+        max: {x: 170, y: 170, z: 170}
         value: {x: 0, y: 0, z: 0}
-        length: 0
-        modified: 0
+        length: 0.170458
+        modified: 1
     - boneName: mixamorig:RightArm
       humanName: RightUpperArm
       limit:
-        min: {x: 0, y: 0, z: 0}
-        max: {x: 0, y: 0, z: 0}
+        min: {x: -170, y: -170, z: -170}
+        max: {x: 170, y: 170, z: 170}
         value: {x: 0, y: 0, z: 0}
-        length: 0
-        modified: 0
+        length: 0.252589
+        modified: 1
     - boneName: mixamorig:RightForeArm
       humanName: RightLowerArm
       limit:
-        min: {x: 0, y: 0, z: 0}
-        max: {x: 0, y: 0, z: 0}
+        min: {x: -170, y: -170, z: -170}
+        max: {x: 170, y: 170, z: 170}
         value: {x: 0, y: 0, z: 0}
-        length: 0
-        modified: 0
+        length: 0.255887
+        modified: 1
     - boneName: mixamorig:RightHand
       humanName: RightHand
       limit:
-        min: {x: 0, y: 0, z: 0}
-        max: {x: 0, y: 0, z: 0}
+        min: {x: -170, y: -170, z: -170}
+        max: {x: 170, y: 170, z: 170}
         value: {x: 0, y: 0, z: 0}
-        length: 0
-        modified: 0
+        length: 0.110086
+        modified: 1
     - boneName: mixamorig:RightUpLeg
       humanName: RightUpperLeg
       limit:
