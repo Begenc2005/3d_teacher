@@ -680,7 +680,7 @@ def _blur(a, r):
     return out
 
 
-def skin_part(tri, bones, path, size, style):
+def skin_part(tri, bones, path, size, style, who=None):
     """Sıcak cilt: hafif sıcak ton, yanaklarda allık, dudakta renk, büyük ölçekli doğal ton farkı.
     Telefonda SSS yok: sıcaklık dokuya pişirilir. B (yarı stilize): ince gözenek/leke ayrıntısı
     yumuşatılır, renk daha düz ve temiz."""
@@ -773,8 +773,9 @@ def skin_part(tri, bones, path, size, style):
     lumn = rgb.mean(-1)
     hgt = lumn - _blur(lumn[..., None], 6)[..., 0] - 0.05 * age_h
     normal = normal_from_height(hgt, 1.5 * (1 - 0.6 * simplify))
-    # pürüzsüzlük: dudakta biraz daha parlak (ıslak), alında/burunda hafif yağ parlaması
-    smooth = 0.36 + 0.18 * lipzone + 0.05 * ellipse(eye_c + np.array([0, 0, 0.04]), 0.04, 0.03)
+    # pürüzsüzlük: dudakta biraz daha parlak (ıslak), alında/burunda hafif yağ parlaması. Faz 4d (kadın): ıslak
+    # dudak yarım profilde uzak köşede ince parlak çizgi yapıp gülümsemeyi sırıtma gibi gösteriyordu
+    smooth = 0.36 + S.LIP_GLOSS.get(who, 0.18) * lipzone + 0.05 * ellipse(eye_c + np.array([0, 0, 0.04]), 0.04, 0.03)
     return Part(col, normal, np.stack([np.zeros_like(smooth), np.zeros_like(smooth),
                                         np.zeros_like(smooth), smooth], -1).astype(np.float32))
 
@@ -1159,7 +1160,7 @@ def main():
             return cache[part]
         p = None
         if part == "skin":
-            p = skin_part(tri, bones, src["skin"]["DiffuseTexture"], 2048, S.STYLE)
+            p = skin_part(tri, bones, src["skin"]["DiffuseTexture"], 2048, S.STYLE, who)
         elif part == "suit":
             p = suit_part(os.path.join(data, "clothes", "toigo_male_suit_3"), 2048, tri, bones)
         elif part == "hair":

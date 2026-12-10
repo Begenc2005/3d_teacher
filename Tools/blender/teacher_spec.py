@@ -67,8 +67,12 @@ REST_FACE = {"mouthSmileLeft": 0.2, "mouthSmileRight": 0.2, "eyeSquintLeft": 0.0
 NEUTRAL_BAKE = {
     "female": {"browInnerUp": 0.8, "browOuterUpLeft": 0.3, "browOuterUpRight": 0.3,
                "eyeSquintLeft": -0.04, "eyeSquintRight": -0.04,
-               "mouthSmileLeft": 0.55, "mouthSmileRight": 0.55},
+               "mouthSmileLeft": 0.40, "mouthSmileRight": 0.40},
 }
+# Faz 4d (kadın): 0,55 pişmiş gülümseme + Unity dinlenme gülümsemesi (0,2) yarım profilde uzak ağız köşesini fazla
+# kaldırıyor, sırıtma gibi görünüyordu: 0,40. Şekiller ayna simetrik (L = R).
+# Faz 4d (C2): dudak bölgesinin pürüzsüzlük artışı (ıslak dudak); kadında azaltıldı, yoksa 0,18
+LIP_GLOSS = {"female": 0.08}
 # Faz 4c (C2; erkek): saç kabuğunun açık kenarlarında (tepe/arka pul kartlar, ense) alfa bu kadar piksel (2048'lik
 # saç dokusunda) boyunca yumuşakça sıfıra iner: yakın planda siluet köşeli görünmesin (textures.feather_open_borders)
 HAIR_EDGE_FEATHER_PX = {"male": 22}
