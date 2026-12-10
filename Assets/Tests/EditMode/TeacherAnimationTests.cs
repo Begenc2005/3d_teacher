@@ -341,16 +341,8 @@ namespace UmmanMekdep.Teacher.Tests
                     {
                         anyDetail |= RenderPhoneDemo(cam, go, framing);
                     }
-                    anyDetail |= RenderFaceShots(cam, go, who);
-                    // Faz 4e: aynı yakın plan, Android'deki ASTC dokularla (önce / sonra)
-                    using (AstcPreview astc = AstcPreview.Swap(go))
-                    {
-                        Log($"[ASTC] {who}: {astc.Replaced} doku ASTC gidiş-dönüş kopyasıyla değiştirildi");
-                        if (astc.Replaced > 0)
-                        {
-                            RenderFaceShots(cam, go, who, "_astc");
-                        }
-                    }
+                    // Faz 4e: her yakın plan aynı pozla bir de Android'deki ASTC dokularla çizilir (önce / sonra)
+                    anyDetail |= RenderFaceShots(cam, go, who, astc: true);
                 }
                 AstcPreview.ClearCache();
                 Assert.Greater(written, 0);
@@ -468,7 +460,7 @@ namespace UmmanMekdep.Teacher.Tests
         /// hedef göz ortasının 3,5 cm altı, 0,62 m uzaklık, göz hizasının 1 cm altından, 85 mm (36 mm sensör),
         /// 400x450; önden ve 35° yarım profil. docs/previews/faz3/compare_*.jpg bunlardan oluşturulur.
         /// </summary>
-        private static bool RenderFaceShots(Camera cam, GameObject go, string who, string suffix = "")
+        private static bool RenderFaceShots(Camera cam, GameObject go, string who, bool astc = false)
         {
             var animator = go.GetComponent<Animator>();
             Transform le = animator.GetBoneTransform(HumanBodyBones.LeftEye);
@@ -527,24 +519,44 @@ namespace UmmanMekdep.Teacher.Tests
                     }
                     LogHeadPose(go, who + " " + view, cam.transform.position);
                     List<GameObject> baked = BakeSkinning(go);
-                    Texture2D tex;
+                    var shots = new List<(string suffix, Texture2D tex)>();
                     try
                     {
-                        tex = RenderCamera(cam, w, h);
+                        shots.Add(("", RenderCamera(cam, w, h)));
+                        if (astc)
+                        {
+                            // aynı kare, aynı poz: yalnız dokular ASTC gidiş-dönüş kopyaları
+                            var renderers = new List<Renderer>();
+                            foreach (GameObject b in baked)
+                            {
+                                renderers.Add(b.GetComponent<Renderer>());
+                            }
+                            using (AstcPreview preview = AstcPreview.Swap(renderers))
+                            {
+                                Log($"[ASTC] {who} {view}: {preview.Replaced} doku ASTC gidiş-dönüş kopyasıyla değiştirildi");
+                                if (preview.Replaced > 0)
+                                {
+                                    shots.Add(("_astc", RenderCamera(cam, w, h)));
+                                }
+                            }
+                        }
                     }
                     finally
                     {
                         UnbakeSkinning(go, baked);
                     }
-                    bool d = HasDetail(tex);
-                    detail |= d;
-                    string name = $"{who}_face_{view}{suffix}";
-                    File.WriteAllBytes(Path.Combine(OutDir("renders"), name + ".png"), tex.EncodeToPNG());
-                    if (d)
+                    foreach ((string suffix, Texture2D tex) in shots)
                     {
-                        DumpToLog("renders/" + name + ".jpg", tex.EncodeToJPG(92));
+                        bool d = HasDetail(tex);
+                        detail |= d;
+                        string name = $"{who}_face_{view}{suffix}";
+                        File.WriteAllBytes(Path.Combine(OutDir("renders"), name + ".png"), tex.EncodeToPNG());
+                        if (d)
+                        {
+                            DumpToLog("renders/" + name + ".jpg", tex.EncodeToJPG(92));
+                        }
+                        Object.DestroyImmediate(tex);
                     }
-                    Object.DestroyImmediate(tex);
                 }
             }
             finally

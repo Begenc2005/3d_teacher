@@ -97,6 +97,17 @@ POINT_R = dict(pos=(-0.17, -0.38, 0.02), fwd=(-0.42, -0.88, 0.2), palm=(0.15, -0
 REST_L = dict(pos=(0.15, -0.25, -0.17), fwd=(-0.3, -0.55, -0.78), palm=(-0.85, 0.35, 0.1), pole=(0.5, 0.4, -0.75),
               fingers=1.1, space="chest")
 
+# Faz 4e: avuç koruması (build_clips.palm_guard). Karın hizasında (kalça - 5 cm .. Spine2) ve öbür elden ayrı
+# (avuç merkezleri arası > apart m) duran el, avuç normali yataydan max_deg'den fazla yukarı bakıyorsa ön kol ekseni
+# çevresinde içe çevrilir (zamanda yumuşatılmış). Ölçü iki karakterin avuç normalinin büyüğü; EditMode testi
+# (TeacherPalmTests) 60° ve 0,3 sn'de uyarır, burada pay bırakılır.
+PALM_GUARD = dict(max_deg=52.0, apart=0.08)
+# Avuç normali, elin kendi eklem çerçevesinde (f: bilek->orta parmak kökü, a: serçe->işaret kökü (f'ye dik),
+# u = f x a): bağlama pozunda el ağının (el kemiğine ağırlığı > 0,9 köşeler) en ince ekseni, işareti parmak
+# kıvrımı yönünde (avuç içi). Tools/blender/anim/palm_normals.py ile ölçüldü.
+PALM_NF = {"male": {"Left": (-0.349, 0.314, 0.883), "Right": (-0.165, 0.178, -0.970)},
+           "female": {"Left": (-0.470, 0.427, 0.773), "Right": (-0.122, 0.130, -0.984)}}
+
 # el bu yüksekliğin (m) altına inerken birleşik-el pozuna karışır: (tam karışım, başlangıç)
 LOW_Z = (1.03, 1.13)
 
@@ -105,8 +116,10 @@ CLIPS = {
                          head_damp=0.7),
     "talk_1": dict(kind="mocap", src="m_gestic_talk_relaxed_01", seg=[(175, 290, 105)], loop=True, head_damp=0.6,
                    low_to_clasp=True, edge=16),
+    # Faz 4e: kaynakta eller bütün klip boyunca alçakta; kısmi birleşik-el karışımı sol eli tek başına avuç
+    # yukarı ("tepsi") bırakıyordu. Eller dinlenmedeki gibi birleşik kalır, konuşma gövde/omuz/baştan gelir.
     "talk_2": dict(kind="mocap", src="m_gestic_talk_neutral_01", seg=[(10, 125, 105)], loop=True, head_damp=0.6,
-                   low_to_clasp=True, edge=16),
+                   hands=CLASP, edge=16),
     "talk_3": dict(kind="mocap", src="m_gestic_talk_neutral_03", seg=[(530, 640, 105)], loop=True, head_damp=0.6,
                    low_to_clasp=True, edge=16),
     "listen": dict(kind="mocap", src="m_gestic_listen_neutral_01", seg=[(160, 250, 90)], loop=True, head_damp=0.25,

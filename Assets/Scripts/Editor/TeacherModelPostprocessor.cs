@@ -269,7 +269,7 @@ namespace UmmanMekdep.Teacher.Editor
         /// dokuları 6x6 (3,56 bit/piksel). MetallicSmoothness yalnız düşük frekanslı pürüzsüzlük taşır: 8x8 ve
         /// yarı çözünürlük. Göz/diş/kaş (Misc) ve saç kartı (Cards) normalleri yarı çözünürlük (ayrıntı renk
         /// dokusunda). Editör ve EditMode önizlemeleri (Standalone) sıkıştırmasız kalır; ASTC'nin görüntüye
-        /// etkisi TeacherApkTextureTests'te gidiş-dönüş sıkıştırmayla ölçülür.
+        /// etkisi EditMode yakın planlarında gidiş-dönüş sıkıştırmayla gösterilir (Tests/EditMode/AstcPreview).
         /// </summary>
         public static void AndroidTexturePlan(string name, out TextureImporterFormat format, out int maxSize)
         {

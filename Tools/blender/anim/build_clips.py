@@ -474,6 +474,85 @@ def world_spec(q, spec):
     return s_
 
 
+def palm_frame(Pz, side):
+    """Elin eklem çerçevesi (f, a, u) ve avuç merkezi (bilek ile orta parmak kökü arası)."""
+    wr, ix = Pz[P + side + "Hand"], Pz[P + side + "HandIndex1"]
+    md, pk = Pz[P + side + "HandMiddle1"], Pz[P + side + "HandPinky1"]
+    f = (md - wr).normalized()
+    a = ix - pk
+    a = (a - f * a.dot(f)).normalized()
+    return f, a, f.cross(a), (wr + md) * 0.5
+
+
+def palm_elevation(Pz, side):
+    """Avuç normalinin yataydan yükselişi (derece), iki karakterin büyüğü (clips_spec.PALM_NF)."""
+    f, a, u, _ = palm_frame(Pz, side)
+    el = -90.0
+    for nf in C.PALM_NF.values():
+        x, y, z = nf[side]
+        n = (f * x + a * y + u * z).normalized()
+        el = max(el, math.degrees(math.asin(max(-1.0, min(1.0, n.z)))))
+    return el
+
+
+def palm_excess(Pz, side, other):
+    """Korumanın düzeltmesi gereken açı (derece): karın hizasında, öbür elden ayrı ve sınırın üstündeyse."""
+    g = C.PALM_GUARD
+    _, _, _, c = palm_frame(Pz, side)
+    _, _, _, oc = palm_frame(Pz, other)
+    hz, sz = Pz[P + "Hips"].z, Pz[P + "Spine2"].z
+    band = smooth((c.z - (hz - 0.08)) / 0.03) * smooth(((sz + 0.03) - c.z) / 0.03)
+    # birleşik eller (avuç merkezleri <= apart, dinlenme pozu gibi üst üste) muaf: test ölçütüyle aynı sınır
+    apart = smooth(((c - oc).length - g["apart"]) / 0.02)
+    return max(0.0, palm_elevation(Pz, side) - g["max_deg"]) * band * apart
+
+
+def palm_guard(name, clip):
+    """Faz 4e: karın önünde tek başına avuç yukarı duran el ("tepsi") olmasın: ön kol kendi ekseni çevresinde
+    içe döner (yarısı ön kolda, yarısı elde; bilek yerinde kalır). Düzeltme zamanda genişletilip yumuşatılır."""
+    N = len(clip)
+    pairs = (("Left", "Right"), ("Right", "Left"))
+    ex = {s_: np.zeros(N) for s_, _ in pairs}
+    for i in range(N):
+        _, Pz = fk(clip[i])
+        for s_, o_ in pairs:
+            ex[s_][i] = palm_excess(Pz, s_, o_)
+    ker = np.exp(-0.5 * (np.arange(-7, 8) / 2.5) ** 2)
+    ker /= ker.sum()
+    report = []
+    for s_, o_ in pairs:
+        if ex[s_].max() < 0.2:
+            continue
+        wide = np.array([ex[s_][max(0, i - 5):i + 6].max() for i in range(N)])
+        need = np.convolve(np.pad(wide, 7, mode="edge"), ker, mode="valid")
+        fa, hd = P + s_ + "ForeArm", P + s_ + "Hand"
+        worst = 0.0
+        for i in range(N):
+            ang = float(need[i])
+            for _ in range(3):
+                if ang < 0.05:
+                    break
+                W, Pz = fk(clip[i])
+                axis = (Pz[hd] - Pz[fa]).normalized()
+                base = palm_elevation(Pz, s_)
+                best = None
+                for sg in (1.0, -1.0):
+                    R = Matrix.Rotation(math.radians(sg * ang), 3, axis)
+                    tq = clip[i].copy()
+                    Rh = Matrix.Rotation(math.radians(sg * ang * 0.5), 3, axis)
+                    rot_world(tq, fa, Rh)
+                    rot_world(tq, hd, Rh)
+                    el = palm_elevation(fk(tq)[1], s_)
+                    if best is None or el < best[0]:
+                        best = (el, tq)
+                clip[i] = best[1]
+                _, Pz = fk(clip[i])
+                ang = palm_excess(Pz, s_, o_)          # kalan (ör. eksen avuç normaline dik değilse)
+            worst = max(worst, palm_excess(fk(clip[i])[1], s_, o_))
+        report.append("%s en çok %.0f° düzeltme, kalan %.1f°" % (s_[0], wide.max(), worst))
+    print("AVUÇ %-13s %s" % (name, " | ".join(report) if report else "düzeltme yok"))
+
+
 def flow(clip, sigma=1.6):
     """Anahtarlı klipleri akıcılaştırır: (1) kemik başına zamanda Gauss yumuşatma (anahtarlarda tam durma olmasın),
     (2) zincir boyunca gecikme (örtüşen hareket), (3) uçlar yine idle."""
@@ -1000,6 +1079,7 @@ for name in order_names:
         if PROBE is not None:
             for c_ in PROBE.chars:
                 c_.fwd_bias = 0.8
+        palm_guard(name, results[name][0])
         mesh_report(name, results[name][0])
     if os.environ.get("HAND_DEBUG") == name:
         W_, P_ = fk(results[name][0][30])
