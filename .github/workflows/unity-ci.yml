@@ -128,14 +128,19 @@ jobs:
       # Android imajı büyük (~9 GB sıkıştırılmış); runner'da yer aç.
       - name: Disk alanı aç
         uses: jlumbroso/free-disk-space@v1.3.1
+        # Unity derlemesi kapsayıcıda çalışır: runner'ın araç önbelleği, büyük paketler ve takas
+        # dosyası gerekmez. Bunlar kalınca IL2CPP derlemesi sırasında disk doluyordu (Faz 4b).
         with:
-          tool-cache: false
+          tool-cache: true
           android: true
           dotnet: true
           haskell: true
-          large-packages: false
+          large-packages: true
           docker-images: true
-          swap-storage: false
+          swap-storage: true
+
+      - name: Boş disk
+        run: df -h / /home/runner || true
 
       - name: Checkout
         uses: actions/checkout@v4
@@ -161,9 +166,14 @@ jobs:
         with:
           path: Library
           key: Library-android-${{ hashFiles('Packages/manifest.json', 'Packages/packages-lock.json', 'ProjectSettings/ProjectVersion.txt') }}-${{ hashFiles('Assets/**/*.cs', 'Assets/**/*.asmdef') }}
+          # Yalnızca aynı paket/sürüm kümesinin Library'si geri yüklenir; eski, şişmiş önbellekler alınmaz.
           restore-keys: |
             Library-android-${{ hashFiles('Packages/manifest.json', 'Packages/packages-lock.json', 'ProjectSettings/ProjectVersion.txt') }}-
-            Library-android-
+
+      - name: Derleme öncesi disk
+        run: |
+          du -sh Library .git 2>/dev/null || true
+          df -h / || true
 
       - name: Android APK derle
         uses: game-ci/unity-builder@v4
@@ -177,6 +187,10 @@ jobs:
           buildMethod: UmmanMekdep.Teacher.Editor.AndroidBuild.Build
           buildName: UmmanMekdep
           androidExportType: androidPackage
+
+      - name: Derleme sonrası disk
+        if: always()
+        run: df -h / || true
 
       - name: APK var mı?
         run: ls -la build/Android && test -n "$(find build/Android -name '*.apk' -print -quit)"
