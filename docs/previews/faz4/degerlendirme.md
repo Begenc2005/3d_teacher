@@ -1,12 +1,12 @@
-# Faz 4 / 4b — dürüst değerlendirme: "robot / manken gibi mi?"
+# Faz 4 / 4b / 4c — dürüst değerlendirme: "robot / manken gibi mi?"
 
 Kaynak: CI'daki Unity (URP, TeacherDemo sahnesi, telefon penceresi 1:1,85) görüntüleri ve 30 sn video
 (`TeacherFaz4Previews`). Faz 3 görüntüleri main'deki son CI çalışmasından alındı. Bu sayfadaki bütün
-görüntüler Faz 4b (PR #6 incelemesinden sonraki düzeltmeler) sonrasıdır.
+görüntüler Faz 4c (Faz 4b önizlemelerinin incelemesinden sonraki küçük düzeltmeler) sonrasıdır.
 
 | Dosya | İçerik |
 |---|---|
-| `compare_faz3_faz4.jpg` | Önce (Faz 3) / sonra (Faz 4b): idle, greet, point_board, explain, yüz yakın planı |
+| `compare_faz3_faz4.jpg` | Önce (Faz 3) / sonra (Faz 4c): idle, greet, point_board, explain, yüz yakın planı |
 | `rest_TeacherMale.jpg`, `rest_TeacherFemale.jpg` | Dinlenme pozu önden ve yarım profilden (telefon kadrajı) |
 | `gestures_TeacherMale.jpg`, `gestures_TeacherFemale.jpg` | 11 jestin her birinden 3 kare (%25, %50, %75) |
 | `faz4_video.mp4` | 30 sn, iki öğretmen yan yana: örnek cümle 4 kez (vizemler), araya bütün jestler; geçişler GestureController kurallarıyla (0,3 sn crossfade, smoothstep katman). **Sessiz**: depoda örnek cümlenin sesi yok, ağız vizem zamanlarıyla oynar |
@@ -17,7 +17,42 @@ görüntüler Faz 4b (PR #6 incelemesinden sonraki düzeltmeler) sonrasıdır.
 **Faz 3'e göre belirgin şekilde daha az robotik. PR #6 incelemesindeki yedi madde giderildi.
 Yine de "iyi bir oyun karakteri" düzeyinde; gerçek insan gibi değil.**
 
-## PR #6 incelemesi: madde madde
+## Faz 4c: Faz 4b önizleme incelemesi, madde madde
+
+1. **encourage.** Piyano çalar gibi havada duran iki el kaldırıldı. Sağ el göğüs hizasından öğrenciye doğru
+   hafifçe uzanıyor; avuç yukarı-öne, parmaklar gevşek. Gövde 5–7° öne eğiliyor, baş hafif yana yatıyor,
+   gülümseme artıyor ("olur, yapabilirsin"). Sol el dinlenme pozunda kalıyor.
+2. **Bakış ve göz teması.** İki katman:
+   - *Kliplerde:* başın aşağı eğimi sınırlandı (`GAZE_LIFT`, `build_clips.py`). Dinlenmeye göre −9°'den
+     derin eğimler sıkıştırılıyor. point_board, nod ve think'e dokunulmadı. En derin eğim örnekleri
+     şöyle değişti:
+
+     | Klip | Önce | Sonra |
+     |---|---|---|
+     | praise | −35,9° | −17,1° |
+     | explain | −29,7° | −15,2° |
+     | listen | −23,5° | −13,4° |
+     | greet | −21,9° | −12,9° |
+     | talk_3 | −20,0° | −12,3° |
+
+     greet'te boyun eğimi yarıya indi.
+   - *Unity'de:* `GazeController` artık gözlerden önce başı da kameraya (öğrenciye) çeviriyor. 5°'lik ölü
+     bölgenin dışındaki sapmanın %80'ini düzeltiyor, en çok 30°; düzeltmenin %35'i boyuna dağılıyor.
+     Jest başında ve sonunda 0,25 sn'de yumuşakça devreye girip çıkıyor.
+   - point_board'da baş ve gözler tahtaya bakıyor. nod ve think'te baş klipteki gibi bırakılıyor, gözler
+     yine öğrenciye bakıyor.
+   - Yeni birim testi: `HeadTurnsBackTowardStudentBeyondDeadZone`.
+3. **think.** Alt koldaki sert yumruk kaldırıldı. Sol kol dinlenme pozunda, parmaklar hafif kıvrık ve
+   gevşek.
+4. **Erkek saç siluet kenarı.** İki katman:
+   - Saç kartlarının açık kenarları (tepe, arka, yan) dokuda 22 piksel boyunca yumuşak alfa ile
+     soluyor; önceden yalnız alın çizgisi yumuşaktı.
+   - `TeacherHair` shader'ı, kameraya yan duran saç kartlarını (siluet) yumuşakça şeffaflaştırıyor.
+     Bloklu tepe ve arka kenar yakın planda ve yarım profilde artık kırık bir kenar gibi görünmüyor.
+5. **praise.** Sağ el yaklaşık 11 cm aşağı alındı; göğüs hizasında kalıyor, çeneye yaklaşmıyor. Baş
+   sallanması yarıya indi.
+
+## PR #6 incelemesi (Faz 4b): madde madde
 
 1. **point_board omzu (erkek ve kadın).** İki öğretmene 4 kol yardımcı kemiği eklendi: üst kol büküm ve
    ön kol büküm (65 kemik, sınır ≤70). Blender'da ve Unity'de (`ArmHelperBones`) kol dönüşünün yarısını
@@ -57,7 +92,7 @@ Yine de "iyi bir oyun karakteri" düzeyinde; gerçek insan gibi değil.**
 
 ## İçe geçme (CI, Unity, eşik 5 mm)
 
-`TeacherPenetrationTests`, CI çalıştırması 48477094014 (172/172 test geçti). En derin temas:
+`TeacherPenetrationTests`, CI çalıştırması 48521087666 (Faz 4c, 173/173 test geçti). En derin temas:
 
 | Klip | Erkek | Kadın |
 |---|---|---|

@@ -69,6 +69,9 @@ NEUTRAL_BAKE = {
                "eyeSquintLeft": -0.04, "eyeSquintRight": -0.04,
                "mouthSmileLeft": 0.55, "mouthSmileRight": 0.55},
 }
+# Faz 4c (C2; erkek): saç kabuğunun açık kenarlarında (tepe/arka pul kartlar, ense) alfa bu kadar piksel (2048'lik
+# saç dokusunda) boyunca yumuşakça sıfıra iner: yakın planda siluet köşeli görünmesin (textures.feather_open_borders)
+HAIR_EDGE_FEATHER_PX = {"male": 22}
 # Faz 4b (C3; kadın): kaş kartlarının iç ucu doğrudan kaldırılır (m). browInnerUp şekli kaş kartlarını çok az
 # oynatıyor; Unity yakın planında iç uçlar burna doğru inip "V" (sert bakış) çiziyordu. Kaldırma iç uçta tam,
 # kaşın dış üçte birinde sıfır; bütün şekil anahtarlarına aynı kayma eklenir.

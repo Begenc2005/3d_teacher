@@ -4,6 +4,8 @@
 //     birbirini doğru örter; sıralama sorunu yok).
 //  2) Saçak: çekirdeğin olmadığı yumuşak kenar (alfa 0,02 .. 0,85) alfa karışımıyla, derinlik yazmadan
 //     (yumuşak saç çizgisi, kaş ve kirpik uçları; Blender önizlemesindeki gibi).
+// Faz 4c: saç kabuğunun silueti (yüzey bakışa teğet olduğunda) alfa yumuşakça azalır: yakın planda saçın tepe/arka
+// kenarı köşeli görünmez. Yalnız Cards atlasının saç bölgesinde (v >= 0,25; kaş/kirpik altta, teacher_spec.ATLAS).
 // Çift yüzlü. AlphaTest kuyruğunda: opak cilt/kumaştan sonra çizilir. URP/Lit'in saydam modu kullanılamaz:
 // malzeme her yüklendiğinde doğrulanır ve derinlik yazımı kapatılır.
 Shader "Umman Mekdep/Teacher Hair"
@@ -61,7 +63,7 @@ Shader "Umman Mekdep/Teacher Hair"
             HLSLPROGRAM
             #pragma target 2.0
             #pragma vertex LitPassVertex
-            #pragma fragment LitPassFragment
+            #pragma fragment CoreFragment
 
             #pragma shader_feature_local _NORMALMAP
             #pragma shader_feature_local_fragment _ALPHATEST_ON
@@ -73,6 +75,29 @@ Shader "Umman Mekdep/Teacher Hair"
 
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl"
+
+            // Faz 4c: saç bölgesinde siluet yumuşatma (bkz. dosya başı)
+            #define HAIR_ATLAS_MIN_V 0.25
+            #define HAIR_SIL_EDGE0 0.0
+            #define HAIR_SIL_EDGE1 0.18
+
+            half HairSilhouette(Varyings input)
+            {
+                if (input.uv.y < HAIR_ATLAS_MIN_V)
+                {
+                    return 1.0h;
+                }
+                half3 v = GetWorldSpaceNormalizeViewDir(input.positionWS);
+                half ndv = abs(dot(normalize(input.normalWS), v));
+                return smoothstep(HAIR_SIL_EDGE0, HAIR_SIL_EDGE1, ndv);
+            }
+
+            void CoreFragment(Varyings input, out half4 outColor : SV_Target0)
+            {
+                half a = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv).a * _BaseColor.a * HairSilhouette(input);
+                clip(a - _Cutoff);
+                LitPassFragment(input, outColor);
+            }
             ENDHLSL
         }
 
@@ -104,9 +129,25 @@ Shader "Umman Mekdep/Teacher Hair"
 
             #define FRINGE_MIN_ALPHA 0.02
 
+            // Faz 4c: saç bölgesinde siluet yumuşatma (bkz. dosya başı)
+            #define HAIR_ATLAS_MIN_V 0.25
+            #define HAIR_SIL_EDGE0 0.0
+            #define HAIR_SIL_EDGE1 0.18
+
+            half HairSilhouette(Varyings input)
+            {
+                if (input.uv.y < HAIR_ATLAS_MIN_V)
+                {
+                    return 1.0h;
+                }
+                half3 v = GetWorldSpaceNormalizeViewDir(input.positionWS);
+                half ndv = abs(dot(normalize(input.normalWS), v));
+                return smoothstep(HAIR_SIL_EDGE0, HAIR_SIL_EDGE1, ndv);
+            }
+
             half4 FringeFragment(Varyings input) : SV_Target
             {
-                half a = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv).a * _BaseColor.a;
+                half a = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv).a * _BaseColor.a * HairSilhouette(input);
                 clip(a - FRINGE_MIN_ALPHA);
                 half4 color;
                 LitPassFragment(input, color);

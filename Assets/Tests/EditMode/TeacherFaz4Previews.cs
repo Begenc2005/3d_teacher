@@ -57,11 +57,16 @@ namespace UmmanMekdep.Teacher.Tests
                 var animator = go.GetComponent<Animator>();
                 AnimationClip idle = TeacherAnimationSetup.LoadClip(TeacherNames.IdleBreathe);
                 bool detail = false;
+                var gaze = go.GetComponentInParent<GazeController>();
                 foreach ((string view, float yaw) in new[] { ("front", 0f), ("halfprofile", 30f) })
                 {
                     T.SamplePose(animator, idle, 0f);
                     Quaternion r0 = go.transform.rotation;
                     go.transform.rotation = Quaternion.Euler(0f, yaw, 0f) * r0;
+                    if (gaze != null)
+                    {
+                        gaze.SettleNow(null); // Faz 4c: baş ve gözler öğrenciye (kameraya)
+                    }
                     try
                     {
                         detail |= Shoot(cam, framing, go, StillW, StillH, Dir("stills"), $"{who}_rest_{view}");
@@ -82,6 +87,10 @@ namespace UmmanMekdep.Teacher.Tests
                     for (int k = 1; k <= 3; k++)
                     {
                         T.SamplePose(animator, clip, clip.length * k / 4f);
+                        if (gaze != null)
+                        {
+                            gaze.SettleNow(TeacherNames.IsLoopingClip(clipName) ? null : clipName);
+                        }
                         detail |= Shoot(cam, framing, go, VideoW, VideoH, Dir("stills"), $"{who}_{clipName}_{k}");
                     }
                 }
@@ -215,6 +224,7 @@ namespace UmmanMekdep.Teacher.Tests
             private readonly Transform _hips;
             private readonly Dictionary<string, AnimationClip> _clips = new Dictionary<string, AnimationClip>();
             private readonly FaceMoodController _face;
+            private readonly GazeController _gaze;
             private readonly BlinkController _blink;
             private readonly BlendShapeSet _visemeShapes;
             private readonly VisemeTimeline _timeline;
@@ -256,6 +266,7 @@ namespace UmmanMekdep.Teacher.Tests
                     _clips[c] = TeacherAnimationSetup.LoadClip(c);
                 }
                 _face = go.GetComponentInParent<FaceMoodController>();
+                _gaze = go.GetComponentInParent<GazeController>();
                 _blink = go.GetComponentInParent<BlinkController>();
                 if (_blink != null)
                 {
@@ -371,6 +382,12 @@ namespace UmmanMekdep.Teacher.Tests
                     _bones[i].localRotation = pose[i];
                 }
                 _hips.localPosition = hipsPos;
+
+                // --- Bakış (Faz 4c): baş ve gözler öğrenciye, point_board'da tahtaya (GazeController.LateUpdate gibi)
+                if (_gaze != null)
+                {
+                    _gaze.StepNow(dt, _oneShot);
+                }
 
                 // --- Yüz: vizemler, ruh hâli, göz kırpma
                 float speechT = -1f;
