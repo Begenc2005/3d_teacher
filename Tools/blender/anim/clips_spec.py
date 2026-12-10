@@ -74,7 +74,7 @@ CLASP = {"R": dict(pos=(-0.01, -0.315, -0.14), fwd=(0.8, -0.15, -0.55), palm=(0.
                    pole=(0.85, 0.4, -0.4), fingers=1.55, space="chest")}
 
 # point_board: sunum eli (göğüs uzayı, Spine2 başına göre) ve tek başına duran sol el
-POINT_R = dict(pos=(-0.29, -0.33, 0.03), fwd=(-0.6, -0.78, 0.12), palm=(0.1, -0.4, 0.9), pole=(-0.55, 0.3, -0.8),
+POINT_R = dict(pos=(-0.17, -0.38, 0.02), fwd=(-0.42, -0.88, 0.2), palm=(0.15, -0.35, 0.92), pole=(-0.5, 0.35, -0.8),
                fingers=0.25, space="chest")
 REST_L = dict(pos=(0.15, -0.25, -0.17), fwd=(-0.3, -0.55, -0.78), palm=(-0.85, 0.35, 0.1), pole=(0.5, 0.4, -0.75),
               fingers=1.1, space="chest")

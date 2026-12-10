@@ -905,9 +905,11 @@ for name in order_names:
             push_out(name, results[name][0])
             fit_frame(name, results[name][0])
         # son söz gövdenin: kadraj itmesi kolu yeniden gövdeye sokmuş olabilir (itme öne eğik: kadraj korunur)
-        if PROBE is not None:                      # son itme daha çok öne: kadraj kenarına itmesin
+        if PROBE is not None:                      # son itmeler daha çok öne: kadraj kenarına itmesin
             for c_ in PROBE.chars:
                 c_.fwd_bias = 2.0
+        push_out(name, results[name][0], iters=6)
+        fit_frame(name, results[name][0])
         push_out(name, results[name][0], iters=6)
         if PROBE is not None:
             for c_ in PROBE.chars:
