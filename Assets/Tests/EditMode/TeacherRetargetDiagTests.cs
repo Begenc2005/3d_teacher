@@ -111,6 +111,10 @@ namespace UmmanMekdep.Teacher.Tests
                     T.StopSampling();
                     T.Log(sb.ToString());
                 }
+                foreach ((float up, float low, float stretch) in new[] { (0f, 0f, 0.05f), (1f, 1f, 0.05f), (0.5f, 0.5f, 0f) })
+                {
+                    Variant(clipName, src, times, up, low, stretch);
+                }
                 var hd = ((ModelImporter)AssetImporter.GetAtPath(TeacherAnimationSetup.MaleModelPath)).humanDescription;
                 foreach (HumanBone hb in hd.human)
                 {
@@ -127,6 +131,55 @@ namespace UmmanMekdep.Teacher.Tests
                 Object.DestroyImmediate(genGo);
                 Object.DestroyImmediate(humGo);
                 Object.DestroyImmediate(chrGo);
+            }
+        }
+
+        /// <summary>Klip ve erkek modelinin kopyaları, başka büküm dağıtımı / esneme ile: Humanoid poz.</summary>
+        private static void Variant(string clipName, string src, float[] times, float up, float low, float stretch)
+        {
+            string tag = $"{up:0.0}_{low:0.0}_{stretch:0.00}".Replace('.', 'p');
+            string clipPath = $"{Dir}/{clipName}_{tag}.fbx";
+            string chrPath = $"{Dir}/male_{tag}.fbx";
+            foreach ((string from, string to) in new[] { (src, clipPath), (TeacherAnimationSetup.MaleModelPath, chrPath) })
+            {
+                if (AssetImporter.GetAtPath(to) == null)
+                {
+                    Assert.IsTrue(AssetDatabase.CopyAsset(from, to), to);
+                }
+                var mi = (ModelImporter)AssetImporter.GetAtPath(to);
+                HumanDescription hd = mi.humanDescription;
+                hd.upperArmTwist = up;
+                hd.lowerArmTwist = low;
+                hd.armStretch = stretch;
+                mi.humanDescription = hd;
+                mi.animationType = ModelImporterAnimationType.Human;
+                mi.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+                mi.SaveAndReimport();
+            }
+            AnimationClip clip = null;
+            foreach (Object o in AssetDatabase.LoadAllAssetsAtPath(clipPath))
+            {
+                if (o is AnimationClip c && !c.name.StartsWith("__preview__"))
+                {
+                    clip = c;
+                }
+            }
+            var go = (GameObject)Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(chrPath));
+            try
+            {
+                Animator a = go.GetComponent<Animator>();
+                a.runtimeAnimatorController = null;
+                foreach (float t in times)
+                {
+                    T.SamplePose(a, clip, t);
+                    T.Log($"[Yeniden-hedef] {clipName} t={t:0.0} büküm {up}/{low} esneme {stretch} human={a.isHuman}: {Arm(go.transform)}");
+                    T.StopSampling();
+                }
+            }
+            finally
+            {
+                T.StopSampling();
+                Object.DestroyImmediate(go);
             }
         }
 
