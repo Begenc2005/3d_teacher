@@ -470,6 +470,13 @@ namespace UmmanMekdep.Teacher.Tests
             }
             Vector3 eye = 0.5f * (le.position + re.position);
             var target = new Vector3(eye.x, eye.y - 0.035f, eye.z);
+            // Faz 4d: dinlenme gülümsemesi iki yanda eşit olmalı; çene Animator'dan saparsa ağız yana kayar
+            (float sl, float sr) = SmileWeights(go);
+            var faceCtl = go.GetComponentInParent<FaceMoodController>();
+            Log($"[Gülümseme] {who} yakın plan: mouthSmileLeft={sl:F1} mouthSmileRight={sr:F1} " +
+                $"asimetri={100f * SmileAsymmetry(sl, sr):F1}% çene sapması (kilitten önce)=" +
+                $"{(faceCtl != null ? faceCtl.JawDeviationDegrees : -1f):F2}°");
+            Assert.LessOrEqual(SmileAsymmetry(sl, sr), 0.1f, who + ": dinlenme gülümsemesi asimetrik");
             const int w = 400, h = 450;
             float fov = 2f * Mathf.Atan(18f / 85f) * Mathf.Rad2Deg; // dikey (yükseklik büyük kenar)
             Vector3 p0 = cam.transform.position;
@@ -513,6 +520,30 @@ namespace UmmanMekdep.Teacher.Tests
             }
             return detail;
         }
+
+        /// <summary>Yüz ağındaki mouthSmileLeft/Right ağırlıkları (0..100); yoksa (-1, -1).</summary>
+        internal static (float left, float right) SmileWeights(GameObject go)
+        {
+            foreach (SkinnedMeshRenderer smr in go.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                Mesh m = smr.sharedMesh;
+                if (m == null)
+                {
+                    continue;
+                }
+                int l = m.GetBlendShapeIndex(TeacherNames.MouthSmileLeft);
+                int r = m.GetBlendShapeIndex(TeacherNames.MouthSmileRight);
+                if (l >= 0 && r >= 0 && smr.gameObject.activeInHierarchy)
+                {
+                    return (smr.GetBlendShapeWeight(l), smr.GetBlendShapeWeight(r));
+                }
+            }
+            return (-1f, -1f);
+        }
+
+        /// <summary>Sol/sağ gülümseme farkının büyüğe oranı (0 = simetrik).</summary>
+        internal static float SmileAsymmetry(float l, float r) =>
+            Mathf.Max(l, r) < 0.5f ? 0f : Mathf.Abs(l - r) / Mathf.Max(l, r);
 
         internal static void Log(string msg)
         {

@@ -119,6 +119,9 @@ namespace UmmanMekdep.Teacher.Tests
                     detail |= d;
                 }
                 T.Log($"[Faz4] {who} video: {frames} kare, durumlar: {string.Join(" | ", sim.Events)}");
+                T.Log($"[Gülümseme] {who} video: en büyük L/R asimetrisi {100f * sim.MaxSmileAsymmetry:F1}% " +
+                      $"(kare {sim.MaxSmileAsymmetryFrame}), çene sapması en çok {sim.MaxJawDeviation:F2}°");
+                Assert.LessOrEqual(sim.MaxSmileAsymmetry, 0.1f, who + ": konuşmada gülümseme asimetrisi %10'u aşıyor");
                 return detail;
             });
         }
@@ -238,9 +241,14 @@ namespace UmmanMekdep.Teacher.Tests
             private int _nextOneShot;
 
             public readonly List<string> Events = new List<string>();
+            public float MaxSmileAsymmetry;
+            public int MaxSmileAsymmetryFrame;
+            public float MaxJawDeviation;
+            private readonly GameObject _go;
 
             public Simulation(GameObject go)
             {
+                _go = go;
                 _animator = go.GetComponent<Animator>();
                 var bones = new List<Transform>();
                 var masked = new List<bool>();
@@ -426,6 +434,14 @@ namespace UmmanMekdep.Teacher.Tests
                         mood = FaceMood.Mood.Listen;
                     }
                     _face.StepNow(dt, mood, open);
+                    MaxJawDeviation = Mathf.Max(MaxJawDeviation, _face.JawDeviationDegrees);
+                }
+                (float sl, float sr) = T.SmileWeights(_go);
+                float asym = T.SmileAsymmetry(sl, sr);
+                if (asym > MaxSmileAsymmetry)
+                {
+                    MaxSmileAsymmetry = asym;
+                    MaxSmileAsymmetryFrame = Mathf.RoundToInt(t * Fps);
                 }
                 if (_blink != null)
                 {

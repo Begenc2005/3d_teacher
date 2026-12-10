@@ -72,6 +72,11 @@ NEUTRAL_BAKE = {
 # Faz 4c (C2; erkek): saç kabuğunun açık kenarlarında (tepe/arka pul kartlar, ense) alfa bu kadar piksel (2048'lik
 # saç dokusunda) boyunca yumuşakça sıfıra iner: yakın planda siluet köşeli görünmesin (textures.feather_open_borders)
 HAIR_EDGE_FEATHER_PX = {"male": 22}
+# Faz 4d (C2; erkek): alın saç çizgisi (textures._symmetric_hairline). Önceki 14 mm geçiş + piksel gürültüsü Unity
+# yakın planında yırtık/tırtıklı kenar gibi görünüyordu. width: yumuşak geçiş (m), wave: geniş ölçekli dalga
+# genliği (m), tip/tip_deg: saç çizgisine dik tel uçlarının genliği (m) ve aralığı (derece). Unity'de alfa >= 0,85
+# opak çekirdek olduğundan tel uçları çekirdek kenarını testere dişi yapar: 0.
+HAIRLINE_SOFT = {"male": {"width": 0.020, "wave": 0.0012, "tip": 0.0, "tip_deg": 0.8}}
 # Faz 4b (C3; kadın): kaş kartlarının iç ucu doğrudan kaldırılır (m). browInnerUp şekli kaş kartlarını çok az
 # oynatıyor; Unity yakın planında iç uçlar burna doğru inip "V" (sert bakış) çiziyordu. Kaldırma iç uçta tam,
 # kaşın dış üçte birinde sıfır; bütün şekil anahtarlarına aynı kayma eklenir.

@@ -52,18 +52,27 @@ namespace UmmanMekdep.Teacher
         [Tooltip("Konuşurken baş mikro hareketi (vurguda hafif iniş, yavaş salınım).")]
         [SerializeField] private bool speechHeadMotion = true;
 
+        [Tooltip("Çene kemiğini her karede bağlama (bind) pozunda tutar. Ağız vizem/mimik blendshape'leriyle oynar; " +
+                 "Humanoid çene kası ağzı yana çekip gülümsemeyi asimetrik (sırıtma) gösterebiliyordu.")]
+        [SerializeField] private bool lockJaw = true;
+
         [Tooltip("SetMood ile tetiklenen ruh hâlinin varsayılan süresi (sn).")]
         [Range(0.2f, 6f)] [SerializeField] private float defaultHold = 2f;
 
         private FaceMood _mood;
         private BlendShapeSet[] _channels;
         private Transform _head;
+        private Transform _jaw;
+        private Quaternion _jawRestLocal = Quaternion.identity;
         private FaceMood.Mood _manual = FaceMood.Mood.Rest;
         private float _manualUntil = -1f;
 
         public FaceMood Logic => _mood;
 
         public FaceMood.Mood CurrentMood { get; private set; }
+
+        /// <summary>Son karede Animator'ın çeneyi bağlama pozundan saptırdığı açı (derece; kilitlemeden önce).</summary>
+        public float JawDeviationDegrees { get; private set; }
 
         private void Awake()
         {
@@ -96,14 +105,78 @@ namespace UmmanMekdep.Teacher
             }
             if (_head == null)
             {
-                foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
+                _head = FindByName(root, "mixamorig:Head");
+            }
+            _jaw = anim != null && anim.isHuman ? anim.GetBoneTransform(HumanBodyBones.Jaw) : null;
+            if (_jaw == null)
+            {
+                _jaw = FindByName(root, "mixamorig:Jaw");
+            }
+            if (_jaw != null)
+            {
+                _jawRestLocal = _jaw.parent != null &&
+                                TryBindRotation(root, _jaw, out Quaternion jawBind) &&
+                                TryBindRotation(root, _jaw.parent, out Quaternion parentBind)
+                    ? Quaternion.Inverse(parentBind) * jawBind
+                    : _jaw.localRotation;
+            }
+        }
+
+        private static Transform FindByName(Transform root, string name)
+        {
+            foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
+            {
+                if (t.name == name)
                 {
-                    if (t.name == "mixamorig:Head")
+                    return t;
+                }
+            }
+            return null;
+        }
+
+        /// <summary>Kemiğin bağlama (bind) pozundaki dünya döndürmesi: deri ağının bindpose'undan.</summary>
+        public static bool TryBindRotation(Transform root, Transform bone, out Quaternion rotation)
+        {
+            foreach (SkinnedMeshRenderer smr in root.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                if (smr.sharedMesh == null)
+                {
+                    continue;
+                }
+                Transform[] bones = smr.bones;
+                Matrix4x4[] binds = smr.sharedMesh.bindposes;
+                for (int i = 0; i < bones.Length && i < binds.Length; i++)
+                {
+                    if (bones[i] != bone)
                     {
-                        _head = t;
+                        continue;
+                    }
+                    Matrix4x4 m = smr.transform.localToWorldMatrix * binds[i].inverse;
+                    Vector3 fwd = m.GetColumn(2);
+                    Vector3 up = m.GetColumn(1);
+                    if (fwd.sqrMagnitude < 1e-10f || up.sqrMagnitude < 1e-10f)
+                    {
                         break;
                     }
+                    rotation = Quaternion.LookRotation(fwd, up);
+                    return true;
                 }
+            }
+            rotation = Quaternion.identity;
+            return false;
+        }
+
+        /// <summary>Çeneyi bağlama pozuna geri koyar (Animator'ın yazdığı pozun üstüne).</summary>
+        private void WriteJaw()
+        {
+            if (_jaw == null)
+            {
+                return;
+            }
+            JawDeviationDegrees = Quaternion.Angle(_jaw.localRotation, _jawRestLocal);
+            if (lockJaw)
+            {
+                _jaw.localRotation = _jawRestLocal;
             }
         }
 
@@ -159,6 +232,7 @@ namespace UmmanMekdep.Teacher
             _mood.Step(Time.deltaTime, CurrentMood, SpeechOpenness());
             WriteShapes();
             WriteHead();
+            WriteJaw();
         }
 
         /// <summary>
@@ -175,6 +249,7 @@ namespace UmmanMekdep.Teacher
             _mood.Snap(mood);
             CurrentMood = mood;
             WriteShapes();
+            WriteJaw();
         }
 
         /// <summary>
@@ -192,6 +267,7 @@ namespace UmmanMekdep.Teacher
             _mood.Step(deltaTime, mood, speechOpenness);
             WriteShapes();
             WriteHead();
+            WriteJaw();
         }
 
         /// <summary>Konuşma baş hareketini (FaceMood.HeadPitch/Yaw/Roll) öğretmen eksenlerinde başa ekler.</summary>

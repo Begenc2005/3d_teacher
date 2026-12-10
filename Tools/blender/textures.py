@@ -235,7 +235,7 @@ def dark_hair(col):
     return out
 
 
-def _symmetric_hairline(color, tri, bones):
+def _symmetric_hairline(color, tri, bones, who=None):
     """Saç kartının ön saç çizgisini 3B konumdan yeniden kurar. Kaynak dokuda başın sol ve sağ yarısının
     alfa sınırı farklıydı: Unity'de (alfa kırpma) alnın ortasında basamak görünüyordu. Ön yarıda saç çizgisi
     yüksekliği her açı için iki yarının ortalamasıdır, açıya göre yumuşatılır; kenar ince tel gürültüsüyle
@@ -269,20 +269,53 @@ def _symmetric_hairline(color, tri, bones):
     # Faz 4b: kenar yumuşak ve düzgün (yakın planda testere dişi görünmesin): çizgi yalnız geniş ölçekte hafif
     # dalgalanır (24 px hücre, ±1,5 mm), geçiş 14 mm boyunca yumuşak artar; ince tel dokusu konumu değil yalnız
     # yarı saydam saçaktaki alfayı biraz kırar (Unity'de çekirdek alfa >= 0,85 opak, altı karışımla çizilir)
-    wave = (fbm(h, w, 24, 2, 41) - 0.5) * 0.003
-    edge = np.clip((z - zline + wave) / 0.014 + 0.5, 0, 1)
-    edge = edge * edge * (3 - 2 * edge)
-    fine = fbm(h, w, 3, 2, 43)
-    edge = edge * (1.0 - 0.35 * (1.0 - edge) * fine)
-    front = np.clip((100 - np.abs(th)) / 15, 0, 1) * m
+    soft = S.HAIRLINE_SOFT.get(who)
     out = color.copy()
+    front = np.clip((100 - np.abs(th)) / 15, 0, 1) * m
+    if soft:
+        # Faz 4d: alın çizgisi yakın planda yırtık/tırtıklı görünmesin. Alfa yalnız 3B konumun düzgün bir
+        # fonksiyonu: geniş (soft["width"]) yumuşak geçiş, çok hafif geniş ölçekli dalga; piksel gürültüsü yok.
+        # Tel uçları yalnız açıya bağlı (saç çizgisine dik, düzenli ince taraklar; soft["tip"] m genlik,
+        # soft["tip_deg"] derece aralık). Geçiş bandında tel renk kontrastı bulanık renge karışır: yarı saydam
+        # bantta koyu/açık tel çizgileri "yırtık" gibi okunmasın.
+        wave = (fbm(h, w, 64, 2, 41) - 0.5) * soft["wave"]
+        nt = int(round(360 / soft["tip_deg"]))
+        rng = np.random.default_rng(47)
+        tips = rng.random(nt + 1)
+        tips[-1] = tips[0]
+        ti = (th + 180) / 360 * nt
+        i0 = np.clip(np.floor(ti).astype(int), 0, nt - 1)
+        fr = ti - i0
+        fr = fr * fr * (3 - 2 * fr)
+        tip = (tips[i0] * (1 - fr) + tips[i0 + 1] * fr - 0.5) * soft["tip"]
+        edge = np.clip((z - zline + wave + tip) / soft["width"] + 0.5, 0, 1)
+        edge = edge * edge * (3 - 2 * edge)
+        band = front * (1 - edge)
+        blur = np.stack([_blur2(color[..., c], 10) for c in range(3)], -1)
+        out[..., :3] = color[..., :3] * (1 - band[..., None]) + blur * band[..., None]
+    else:
+        wave = (fbm(h, w, 24, 2, 41) - 0.5) * 0.003
+        edge = np.clip((z - zline + wave) / 0.014 + 0.5, 0, 1)
+        edge = edge * edge * (3 - 2 * edge)
+        fine = fbm(h, w, 3, 2, 43)
+        edge = edge * (1.0 - 0.35 * (1.0 - edge) * fine)
     out[..., 3] = a * (1 - front) + edge * front
     print("saç çizgisi: ön merkez z %.3f, şakak (±50°) %.3f / %.3f" % (
         np.interp(0, ang, both), np.interp(-50, ang, both), np.interp(50, ang, both)))
+    # alın çizgisinin altındaki ağ sınırı (önde, alfanın zaten ~0 olduğu yer): açık kenar yumuşatması burada
+    # uygulanmaz; çizginin üstündeki kart kenarları yine yumuşatılır
+    lim = -0.25 * soft["width"] if soft else -0.004
+    def on_hairline(pa, pb):
+        for q in (pa, pb):
+            t = np.degrees(np.arctan2(q[0], -(q[1] - head[1])))
+            if abs(t) > 85 or q[2] - np.interp(t, ang, both, period=360) > lim:
+                return False
+        return True
+    _symmetric_hairline.on_hairline = on_hairline
     return out
 
 
-def feather_open_borders(color, tri, part, px):
+def feather_open_borders(color, tri, part, px, skip=None):
     """Faz 4c: saç kabuğunun açık kenarları (tepe ve arkadaki pul kartlar, ense) dokuda opak bitiyordu; yakın
     planda siluet köşeli/bloklu görünüyordu. Ağın sınır kenarlarına (3B'de tek üçgenin kullandığı kenar; UV dikişleri
     sayılmaz) UV'de px pikselden yakın alfa yumuşakça sıfıra iner. Unity: çekirdek alfa >= 0,85 opak, altı saçak
@@ -297,10 +330,13 @@ def feather_open_borders(color, tri, part, px):
         for a, b in ((0, 1), (1, 2), (2, 0)):
             cnt[frozenset((tuple(t[a]), tuple(t[b])))] += 1
     dist = np.full((h, w), np.inf, np.float32)
-    nseg = 0
+    nseg = nskip = 0
     for t, u in zip(key, uv):
         for a, b in ((0, 1), (1, 2), (2, 0)):
             if cnt[frozenset((tuple(t[a]), tuple(t[b])))] != 1:
+                continue
+            if skip is not None and skip(t[a], t[b]):
+                nskip += 1
                 continue
             nseg += 1
             p0 = np.array([u[a, 0] * w, (1 - u[a, 1]) * h])
@@ -320,7 +356,9 @@ def feather_open_borders(color, tri, part, px):
     k = k * k * (3 - 2 * k)
     out = color.copy()
     out[..., 3] = out[..., 3] * k
-    print("saç açık kenar: %d kenar, %d px yumuşak geçiş" % (nseg, px))
+    # Faz 4d: alın çizgisindeki kenarlar atlanır (skip): oranın alfası 3B'de zaten yumuşak (_symmetric_hairline);
+    # ağ sınırının üçgen zikzakı alın çizgisine taşınmasın
+    print("saç açık kenar: %d kenar (%d alın çizgisi kenarı atlandı), %d px yumuşak geçiş" % (nseg, nskip, px))
     return out
 
 
@@ -1129,10 +1167,11 @@ def main():
             p = part_from_source(hp, 2048, 0.22, recolor=dark_hair, normal_path=(hp.replace("_diffuse", "_normal")
                                  if os.path.exists(hp.replace("_diffuse", "_normal")) else None))
             if "hair__uv" in tri:
-                p = Part(_symmetric_hairline(p.color, tri, bones), p.normal, p.ms)
+                p = Part(_symmetric_hairline(p.color, tri, bones, who), p.normal, p.ms)
                 fpx = S.HAIR_EDGE_FEATHER_PX.get(who, 0)
                 if fpx:
-                    p = Part(feather_open_borders(p.color, tri, "hair", fpx), p.normal, p.ms)
+                    skip = getattr(_symmetric_hairline, "on_hairline", None) if S.HAIRLINE_SOFT.get(who) else None
+                    p = Part(feather_open_borders(p.color, tri, "hair", fpx, skip), p.normal, p.ms)
         elif part == "eyebrows":
             p = part_from_source(src["eyebrows"]["DiffuseTexture"], 512, 0.2, recolor=dark_brows)
         elif part == "eyelashes":
