@@ -604,6 +604,11 @@ ModelImporter:
       position: {x: -2.84635462e-08, y: 0.252589226, z: -2.79396772e-09}
       rotation: {x: 0.385886759, y: -0.0293647181, z: -0.0261808727, w: 0.921706975}
       scale: {x: 1, y: 1, z: 1}
+    - name: mixamorig:LeftForeArmTwist
+      parentName: 
+      position: {x: 1.04075298e-07, y: 0.127943501, z: 8.94069672e-08}
+      rotation: {x: -1.00582824e-07, y: 4.06987908e-07, z: 1.70897692e-07, w: 1}
+      scale: {x: 1, y: 1, z: 1}
     - name: mixamorig:LeftHand
       parentName: 
       position: {x: -2.81725079e-08, y: 0.255887032, z: 8.94069672e-08}
@@ -684,6 +689,11 @@ ModelImporter:
       position: {x: -1.95577741e-08, y: 0.0392335504, z: 5.21540642e-08}
       rotation: {x: 0.150802061, y: -0.0514854714, z: 0.0441278294, w: 0.986235678}
       scale: {x: 1, y: 1, z: 1}
+    - name: mixamorig:LeftArmTwist
+      parentName: 
+      position: {x: -2.56113708e-08, y: 0.170458063, z: 5.58793545e-09}
+      rotation: {x: 0.00340791955, y: -0.0216197148, z: 0.334380418, w: 0.942183971}
+      scale: {x: 1, y: 1, z: 1}
     - name: mixamorig:Neck
       parentName: 
       position: {x: 0, y: 0.332462788, z: 0.0928740054}
@@ -728,6 +738,11 @@ ModelImporter:
       parentName: 
       position: {x: 2.84635462e-08, y: 0.252589226, z: -2.79396772e-09}
       rotation: {x: 0.385886759, y: 0.0293647181, z: 0.0261808727, w: 0.921706975}
+      scale: {x: 1, y: 1, z: 1}
+    - name: mixamorig:RightForeArmTwist
+      parentName: 
+      position: {x: -1.04075298e-07, y: 0.127943501, z: 8.94069672e-08}
+      rotation: {x: -1.00582824e-07, y: -4.06987908e-07, z: -1.70897692e-07, w: 1}
       scale: {x: 1, y: 1, z: 1}
     - name: mixamorig:RightHand
       parentName: 
@@ -808,6 +823,11 @@ ModelImporter:
       parentName: 
       position: {x: 1.95577741e-08, y: 0.0392335504, z: 5.21540642e-08}
       rotation: {x: 0.150802061, y: 0.0514854714, z: -0.0441278294, w: 0.986235678}
+      scale: {x: 1, y: 1, z: 1}
+    - name: mixamorig:RightArmTwist
+      parentName: 
+      position: {x: 2.56113708e-08, y: 0.170458063, z: 5.58793545e-09}
+      rotation: {x: 0.00340791955, y: 0.0216197148, z: -0.334380418, w: 0.942183971}
       scale: {x: 1, y: 1, z: 1}
     - name: Scarf_TailL1
       parentName: 
