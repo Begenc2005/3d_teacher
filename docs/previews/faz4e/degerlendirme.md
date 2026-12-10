@@ -68,7 +68,7 @@ APK sonuçları `ANDROID_RUN` çalışmasından.
 
 | | Faz 4d | Faz 4e |
 |---|---|---|
-| APK | 109 MB (113,8 MB bayt) | APK_SIZE |
+| APK | 113,8 MB (113.802.859 bayt) | APK_SIZE |
 | Dokular (paket içi) | 526 MB sıkıştırmasız RGB24/RGBA32, %97 | ASTC |
 
 - **Android doku biçimleri** (`TeacherModelPostprocessor.AndroidTexturePlan`, platform geçersiz kılma, kalite
@@ -76,7 +76,9 @@ APK sonuçları `ANDROID_RUN` çalışmasından.
   - Yüz ve göz renk dokuları (Skin, Misc; LOD1'de SkinMisc): ASTC 4x4, 8 bit/piksel.
   - Öbür renk dokuları ve normal haritaları: ASTC 6x6.
   - MetallicSmoothness: ASTC 8x8, yarı çözünürlük. Yalnız düşük frekanslı pürüzsüzlük taşıyor.
-  - Göz/diş (Misc) ve saç kartı normalleri: yarı çözünürlük. Ayrıntı renk dokusunda.
+  - Göz/diş (Misc), saç kartı ve giysi normalleri: yarı çözünürlük. Göz/kartta ayrıntı renk dokusunda; giysi
+    telefon penceresinde ~1000 px yükseklikte, 1024'lük normal ekrandaki ayrıntıyı karşılıyor. Yalnız ASTC ile
+    APK 62,0 MB'tı; bu adım 60 MB'ın altına indirdi. Yüz (Skin) normali tam çözünürlükte.
   - Editör ve Standalone sıkıştırmasız kaldı. `AndroidTexturesAreAstcCompressed` testi bütün karakter
     dokularının ASTC olduğunu, yüz/göz dokularının 4x4 olduğunu denetliyor.
 - **Görüntüyü etkilemeyen kazançlar:**
@@ -88,7 +90,8 @@ APK sonuçları `ANDROID_RUN` çalışmasından.
   Burst hata ayıklama klasörü APK'da yoktu (Burst yalnız URP bağımlılığı, `lib_burst_generated.so` 0,1 MB).
   Kullanılmayan varlık da çıkmadı: paketlenen her şey sahnede kullanılıyor. En büyük 40 varlık CI günlüğünde
   `[AndroidBuild]` satırlarında.
-- **CI bütçesi.** "APK boyutu" adımı APK'nın en büyük 25 girdisini yazıyor; APK 60 MB'ı aşarsa iş kalıyor.
+- **CI bütçesi.** "APK boyutu" adımı APK'nın en büyük 25 girdisini yazıyor; APK 60 MB'ı (60.000.000 bayt; eski
+  "114 MB" ile aynı birim) aşarsa iş kalıyor.
 - **Görsel kalite** (`astc_once_sonra.jpg`). Önce/sonra aynı karede ve aynı pozda çizildi (`AstcPreview`).
   - Önizleme Android içe aktarıcısının işlemlerini aynen uyguluyor:
     - saydam piksellere komşu renk;

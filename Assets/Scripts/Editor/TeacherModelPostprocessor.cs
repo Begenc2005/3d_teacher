@@ -42,7 +42,7 @@ namespace UmmanMekdep.Teacher.Editor
         public override int GetPostprocessOrder() => 100;
 
         // Faz 4e: sürüm artınca bu işlemcinin dokunduğu varlıklar (Android ASTC ayarları) yeniden içe aktarılır.
-        public override uint GetVersion() => 2;
+        public override uint GetVersion() => 3;
 
         private static bool IsCharacterAsset(string path) =>
             path != null && path.Replace('\\', '/').StartsWith(CharactersRoot);
@@ -268,7 +268,8 @@ namespace UmmanMekdep.Teacher.Editor
         /// Yüz ve göz renk dokuları (Skin, Misc; LOD1'de SkinMisc) 4x4 (8 bit/piksel), öbür renk ve normal
         /// dokuları 6x6 (3,56 bit/piksel). MetallicSmoothness yalnız düşük frekanslı pürüzsüzlük taşır: 8x8 ve
         /// yarı çözünürlük. Göz/diş/kaş (Misc) ve saç kartı (Cards) normalleri yarı çözünürlük (ayrıntı renk
-        /// dokusunda). Editör ve EditMode önizlemeleri (Standalone) sıkıştırmasız kalır; ASTC'nin görüntüye
+        /// dokusunda); giysi normalleri de yarı çözünürlük (telefon penceresinde giysi ~1000 px: 1024 normal
+        /// ekrandaki ayrıntıyı karşılar; APK ≤ 60 MB). Editör ve EditMode önizlemeleri (Standalone) sıkıştırmasız kalır; ASTC'nin görüntüye
         /// etkisi EditMode yakın planlarında gidiş-dönüş sıkıştırmayla gösterilir (Tests/EditMode/AstcPreview).
         /// </summary>
         public static void AndroidTexturePlan(string name, out TextureImporterFormat format, out int maxSize)
@@ -283,7 +284,7 @@ namespace UmmanMekdep.Teacher.Editor
             else if (name.EndsWith("_Normal"))
             {
                 format = TextureImporterFormat.ASTC_6x6;
-                maxSize = name.Contains("_Misc_") || name.Contains("_Cards_") ? full / 2 : full;
+                maxSize = name.Contains("_Skin") ? full : full / 2; // yüz normali tam; giysi/göz/kart yarı
             }
             else
             {
