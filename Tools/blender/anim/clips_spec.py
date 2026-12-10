@@ -64,6 +64,12 @@ CLASP = {"R": dict(pos=(-0.03, -0.285, -0.155), fwd=(0.75, -0.05, -0.65), palm=(
          "L": dict(pos=(0.035, -0.272, -0.168), fwd=(-0.75, -0.05, -0.65), palm=(0.05, 1.0, 0.1),
                    pole=(0.7, 0.5, -0.5), fingers=1.3, space="chest")}
 
+# point_board: sunum eli (göğüs uzayı, Spine2 başına göre) ve tek başına duran sol el
+POINT_R = dict(pos=(-0.29, -0.33, 0.03), fwd=(-0.6, -0.78, 0.12), palm=(0.1, -0.4, 0.9), pole=(-0.55, 0.3, -0.8),
+               fingers=0.25, space="chest")
+REST_L = dict(pos=(0.15, -0.25, -0.17), fwd=(-0.3, -0.55, -0.78), palm=(-0.85, 0.35, 0.1), pole=(0.5, 0.4, -0.75),
+              fingers=1.1, space="chest")
+
 # el bu yüksekliğin (m) altına inerken birleşik-el pozuna karışır: (tam karışım, başlangıç)
 LOW_Z = (1.03, 1.13)
 
@@ -88,13 +94,14 @@ CLIPS = {
     # Baş sallama (mocap): tek, yumuşak «evet»
     "nod": dict(kind="mocap", src="m_gestic_listen_accept_01", seg=[(18, 58, 30)], head_damp=1.0, edge=6,
                 hands=CLASP),
-    # Tahtayı gösterme (mocap): gövde ve baş tahtaya döner, sağ kol avuç açık uzanır; kol tam açılmaz (kadraj)
+    # Tahtayı gösterme (mocap): gövde ve baş tahtaya döner; sağ üst kol gövde yanında hafif açık ve önde, dirsek
+    # aşağıda, ön kol öne-dışa, avuç yukarı ve izleyiciye açık, parmaklar tahtaya (omuz kalkmaz, ceket omzu düz
+    # kalır; kol çapraz uzanmaz). Sol el bel önünde gevşek durur.
     "point_board": dict(kind="mocap", src="m_gestic_presentation_right_01",
                         warp=[(0, 20), (30, 70), (55, 100), (72, 128), (84, 150)], head_damp=0.55, low_to_clasp=True, edge=16,
-                        torso_damp=0.5,
-                        arm_ik={"R": (dict(pos=(-0.27, -0.30, 0.12), fwd=(-0.95, -0.2, 0.12), palm=(0.0, -0.45, 0.9),
-                                           pole=(-0.6, 0.3, -0.6), fingers=SOFT),
-                                      [(0, 0.0), (14, 0.35), (30, 1.0), (84, 1.0)])}),
+                        torso_damp=0.35,
+                        arm_ik={"R": (POINT_R, [(0, 0.0), (14, 0.4), (26, 1.0), (70, 1.0), (84, 0.0)]),
+                                "L": (REST_L, [(0, 0.0), (16, 1.0), (70, 1.0), (84, 0.0)])}),
     # Açıklama (mocap, kadın oyuncu): iki avuç açık, göğüs önünde açıklayıcı jest
     "explain": dict(kind="mocap", src="f_gestic_talk_self-assured_02", warp=[(0, 150), (40, 190), (75, 232)],
                     head_damp=0.6, low_to_clasp=True, edge=14),

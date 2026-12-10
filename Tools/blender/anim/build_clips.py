@@ -42,6 +42,8 @@ ORDER = []
 
 
 def _walk(b):
+    if b.name.endswith("Twist"):        # kol yardımcı kemikleri kliplerde yok (Unity: ArmHelperBones)
+        return
     ORDER.append(b.name)
     for c in b.children:
         _walk(c)

@@ -266,8 +266,14 @@ def _symmetric_hairline(color, tri, bones):
     k /= k.sum()
     both = np.convolve(np.pad(both, 4, mode="wrap"), k, "valid")
     zline = np.interp(th, ang, both, period=360)
-    noise = (fbm(h, w, 2, 3, 41) - 0.5) * 0.008
-    edge = np.clip((z - zline + noise) / 0.005 + 0.5, 0, 1)
+    # Faz 4b: kenar yumuşak ve düzgün (yakın planda testere dişi görünmesin): çizgi yalnız geniş ölçekte hafif
+    # dalgalanır (24 px hücre, ±1,5 mm), geçiş 14 mm boyunca yumuşak artar; ince tel dokusu konumu değil yalnız
+    # yarı saydam saçaktaki alfayı biraz kırar (Unity'de çekirdek alfa >= 0,85 opak, altı karışımla çizilir)
+    wave = (fbm(h, w, 24, 2, 41) - 0.5) * 0.003
+    edge = np.clip((z - zline + wave) / 0.014 + 0.5, 0, 1)
+    edge = edge * edge * (3 - 2 * edge)
+    fine = fbm(h, w, 3, 2, 43)
+    edge = edge * (1.0 - 0.35 * (1.0 - edge) * fine)
     front = np.clip((100 - np.abs(th)) / 15, 0, 1) * m
     out = color.copy()
     out[..., 3] = a * (1 - front) + edge * front
@@ -284,6 +290,10 @@ def dark_brows(col):
     dens = float(S.LOOK.get("brow_density", 1.0))
     if dens != 1.0:
         out[..., 3] = 1.0 - (1.0 - np.clip(out[..., 3], 0, 1)) ** dens
+    # incelik: a' = a^k (k > 1): yarı saydam kenar telleri silinir, kaş çizgisi incelir (Faz 4b, kadın)
+    thin = float(S.LOOK.get("brow_thin", 1.0))
+    if thin != 1.0:
+        out[..., 3] = np.clip(out[..., 3], 0, 1) ** thin
     return out
 
 
@@ -291,7 +301,7 @@ def soft_lashes(col):
     """Kirpik: siyah yerine çok koyu kahve, biraz daha az opak (alt kirpik sürme gibi durmasın)."""
     out = col.copy()
     out[..., :3] = np.minimum(out[..., :3], 1.0) * 0.0 + hexc("#22170f")
-    out[..., 3] = out[..., 3] * 0.8
+    out[..., 3] = out[..., 3] * float(S.LOOK.get("lash_alpha", 0.8) if S.LOOK else 0.8)
     return out
 
 
@@ -443,9 +453,10 @@ def dress_part(tri, region_px, bones):
     # kadife: düşük frekanslı ışıltı + ince hav
     sheen = fbm(H, W, 64, 3, 5) - 0.5
     pile = fbm(H, W, 2, 2, 9) - 0.5
-    col = BORDO[None, None, :] * (1.0 + 0.22 * sheen[..., None] + 0.08 * pile[..., None])
+    # Faz 4b: mat kadife (parlak lekeler olmasın): ışıltı farkı azaltıldı, pürüzsüzlük düşük
+    col = BORDO[None, None, :] * (1.0 + 0.12 * sheen[..., None] + 0.08 * pile[..., None])
     hgt = 0.25 * pile
-    smooth = np.full((H, W), 0.30, np.float32)
+    smooth = np.full((H, W), 0.12, np.float32)
     metal = np.zeros((H, W), np.float32)
 
     def b(name):
@@ -466,7 +477,7 @@ def dress_part(tri, region_px, bones):
         col = np.where(sel[..., None], c, col)
         raised = sel & m
         hgt = np.where(raised, 1.0 + 0.3 * (np.sin(xx * 2.2) * np.sin(yy * 2.2)), hgt)
-        smooth[raised] = 0.55
+        smooth[raised] = 0.35
         emb[sel] = True
 
     # 1) yaka: üst kenardan 3,2 cm'lik şerit (boyun çevresinde açı boyunca)

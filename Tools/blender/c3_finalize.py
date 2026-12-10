@@ -17,6 +17,7 @@ import bpy
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import arm_helpers as H  # noqa: E402
 import geo_utils as G  # noqa: E402
 import teacher_spec as S  # noqa: E402
 
@@ -213,6 +214,12 @@ for o in MESHES:
         bake_neutral(o, S.NEUTRAL_BAKE.get(WHO, {}))
     if o.name == "Outfit" and WHO in S.COVERED_SHIRT:
         drop_covered_shirt(o, **S.COVERED_SHIRT[WHO])
+
+# Faz 4b: kol yardımcı (twist) kemikleri ve ağırlıkları (ceket omzu/kol ağzı bozulmasın; arm_helpers.py)
+H.apply(RIG, MESHES)
+for o in MESHES:
+    if o.vertex_groups:
+        G.clean_weights(o, {b.name for b in RIG.data.bones}, S.MAX_WEIGHTS)
 
 # yüz başına kaynak parçayı kaydet ve kaynak UV'yi sakla
 PARTS = {}

@@ -603,6 +603,7 @@ namespace UmmanMekdep.Teacher.Tests
         internal static List<GameObject> BakeSkinning(GameObject model)
         {
             var temps = new List<GameObject>();
+            ArmHelperBones.ApplyTo(model); // kol yardımcı kemikleri (çalışırken LateUpdate'te)
             foreach (SkinnedMeshRenderer smr in model.GetComponentsInChildren<SkinnedMeshRenderer>())
             {
                 if (!smr.enabled)

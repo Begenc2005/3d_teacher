@@ -61,9 +61,13 @@ REST_FACE = {"mouthSmileLeft": 0.2, "mouthSmileRight": 0.2, "eyeSquintLeft": 0.0
 # Faz 4: nötr yüze pişirilen ifade (C3; bütün şekil anahtarlarına aynı kayma eklenir, şekil farkları korunur).
 # Kadın: Unity'de kaşların iç uçları alçak ve kapaklar ağır görünüyordu (sert bakış). İç ve dış kaş hafif
 # yukarı, dinlenme kısıklığı (Unity'deki restSquint) kadında sıfırlanır.
+# Faz 4b (kadın, "sıcak, güler yüzlü öğretmen"): kaşların iç ucu belirgin yukarı, dinlenmede kapalı ağızlı
+# gülümseme (mouthSmile tarifi yanağı da kaldırır: cheekSquint + hafif eyeSquint); Unity'deki dinlenme
+# gülümsemesi (0,2) bunun üstüne eklenir.
 NEUTRAL_BAKE = {
-    "female": {"browInnerUp": 0.55, "browOuterUpLeft": 0.25, "browOuterUpRight": 0.25,
-               "eyeSquintLeft": -0.08, "eyeSquintRight": -0.08},
+    "female": {"browInnerUp": 0.8, "browOuterUpLeft": 0.3, "browOuterUpRight": 0.3,
+               "eyeSquintLeft": -0.04, "eyeSquintRight": -0.04,
+               "mouthSmileLeft": 0.55, "mouthSmileRight": 0.55},
 }
 # Faz 4 (C3; erkek): ceket kolunun altında kalan gömlek yüzleri silinir (pozda ceketin dışına taşıp kolda
 # beyaz üçgen görünüyordu); kol ucuna `margin` (m) kadar yakın olanlar ve manşet kalır.
@@ -122,8 +126,8 @@ DRESS = {
     "aline_side": 0.5,       # yanlarda
     "vertical_smooth": 0.05, # dikey yumuşatma (m, Gauss sigma)
     "hang_taper": 0.12,      # dik düşüşte içe eğim (m/m)
-    "ease": 0.006,           # her yere bolluk
-    "sleeve_ease": 0.006,
+    "ease": 0.013,           # her yere bolluk (Faz 4b: göğüs/gövde daha bol, 6 -> 13 mm)
+    "sleeve_ease": 0.010,
     "collar_keep": 0.05,     # boyun kemiğinin bu kadar altına kadar yaka değişmez
     "relax_iters": 6,
 }

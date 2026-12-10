@@ -61,6 +61,11 @@ namespace UmmanMekdep.Teacher
 
         private void Start()
         {
+            // kol yardımcı (twist) kemikleri Animator'dan sonra sürülmeli (sahnede elle kurulmuş öğretmenler dahil)
+            if (GetComponent<ArmHelperBones>() == null)
+            {
+                gameObject.AddComponent<ArmHelperBones>();
+            }
             Initialize();
         }
 
