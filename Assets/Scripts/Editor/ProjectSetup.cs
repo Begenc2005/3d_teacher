@@ -81,6 +81,10 @@ namespace UmmanMekdep.Teacher.Editor
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, ApplicationId);
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+            // Faz 4e (APK boyutu): IL2CPP boyut odaklı kod üretimi, Unity açılış logosu yok (Unity 6'da her
+            // lisansta kapatılabilir; 2,7 MB doku)
+            PlayerSettings.SetIl2CppCodeGeneration(NamedBuildTarget.Android, Il2CppCodeGeneration.OptimizeSize);
+            PlayerSettings.SplashScreen.show = false;
         }
 
         /// <summary>Demo sahnesi yoksa oluşturur: kamera (göz hizası, ~50 mm), ana + dolgu ışık, öğretmen kökü.</summary>

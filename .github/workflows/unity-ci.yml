@@ -195,6 +195,15 @@ jobs:
       - name: APK var mı?
         run: ls -la build/Android && test -n "$(find build/Android -name '*.apk' -print -quit)"
 
+      # Faz 4e: APK boyut bütçesi (≤ 60 MB) ve içeriğin dökümü (sıkıştırılmış boyuta göre en büyük 25 dosya)
+      - name: APK boyutu
+        run: |
+          apk=$(find build/Android -name '*.apk' -print -quit)
+          size=$(stat -c %s "$apk")
+          echo "APK: $apk $((size / 1048576)) MB ($size bayt)"
+          unzip -lv "$apk" | awk 'NR>3 && $3 ~ /^[0-9]+$/ {printf "%8.1f MB  %8.1f MB  %s\n", $3/1048576, $1/1048576, $8}' | sort -rn | head -25
+          test "$size" -le $((60 * 1048576)) || { echo "::error::APK 60 MB bütçesini aşıyor"; exit 1; }
+
       # Artefakt depolaması kotalı: APK yalnızca main'de, [android] etiketli commit'te ve elle tetiklenen
       # derlemede yüklenir, 1 gün saklanır. Telefona kurulum: docs/telefon_testi.md (debug imzalı APK).
       - name: APK'yı yükle

@@ -342,7 +342,17 @@ namespace UmmanMekdep.Teacher.Tests
                         anyDetail |= RenderPhoneDemo(cam, go, framing);
                     }
                     anyDetail |= RenderFaceShots(cam, go, who);
+                    // Faz 4e: aynı yakın plan, Android'deki ASTC dokularla (önce / sonra)
+                    using (AstcPreview astc = AstcPreview.Swap(go))
+                    {
+                        Log($"[ASTC] {who}: {astc.Replaced} doku ASTC gidiş-dönüş kopyasıyla değiştirildi");
+                        if (astc.Replaced > 0)
+                        {
+                            RenderFaceShots(cam, go, who, "_astc");
+                        }
+                    }
                 }
+                AstcPreview.ClearCache();
                 Assert.Greater(written, 0);
                 if (!anyDetail)
                 {
@@ -458,7 +468,7 @@ namespace UmmanMekdep.Teacher.Tests
         /// hedef göz ortasının 3,5 cm altı, 0,62 m uzaklık, göz hizasının 1 cm altından, 85 mm (36 mm sensör),
         /// 400x450; önden ve 35° yarım profil. docs/previews/faz3/compare_*.jpg bunlardan oluşturulur.
         /// </summary>
-        private static bool RenderFaceShots(Camera cam, GameObject go, string who)
+        private static bool RenderFaceShots(Camera cam, GameObject go, string who, string suffix = "")
         {
             var animator = go.GetComponent<Animator>();
             Transform le = animator.GetBoneTransform(HumanBodyBones.LeftEye);
@@ -528,7 +538,7 @@ namespace UmmanMekdep.Teacher.Tests
                     }
                     bool d = HasDetail(tex);
                     detail |= d;
-                    string name = $"{who}_face_{view}";
+                    string name = $"{who}_face_{view}{suffix}";
                     File.WriteAllBytes(Path.Combine(OutDir("renders"), name + ".png"), tex.EncodeToPNG());
                     if (d)
                     {
