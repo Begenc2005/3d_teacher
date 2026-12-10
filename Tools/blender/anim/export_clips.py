@@ -22,6 +22,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.dirname(HERE))
 import human_limits  # noqa: E402
+import tpose_meta  # noqa: E402
 import anim_common as A  # noqa: E402
 import apose  # noqa: E402
 import clips_spec as C  # noqa: E402
@@ -131,7 +132,8 @@ def meta_text(guid, hd):
           "  avatarSetup: 1", "  addHumanoidExtraRootOnlyWhenUsingAvatar: 0",
           "  importBlendShapeDeformPercent: 0", "  remapMaterialsIfMaterialImportModeIsNone: 1",
           "  additionalBone: 0", "  userData: ", "  assetBundleName: ", "  assetBundleVariant: ", ""]
-    return human_limits.patch("\n".join(L))[0]   # kol kas sınırları karakterlerle aynı, geniş
+    # kol kas sınırları karakterlerle aynı ve geniş; avatar açıklamasında kollar T-pozda (karakterlerle aynı)
+    return tpose_meta.patch(human_limits.patch("\n".join(L))[0])[0]
 
 
 report = {}

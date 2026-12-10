@@ -623,17 +623,17 @@ ModelImporter:
     - name: mixamorig:LeftArm
       parentName: 
       position: {x: 0.00000012473902, y: 0.14404032, z: -0.0000000023283064}
-      rotation: {x: 0.017191852, y: 0.004205506, z: 0.35101187, w: 0.9362037}
+      rotation: {x: 0.0133518359, y: 0.0105045223, z: -0.0552146993, w: 0.998329939}
       scale: {x: 0.99999994, y: 1.0000001, z: 1}
     - name: mixamorig:LeftForeArm
       parentName: 
       position: {x: -0.00000009930227, y: 0.27003008, z: -0.0000000036670826}
-      rotation: {x: 0.33328584, y: 0.027439889, z: 0.018297628, w: 0.9422488}
+      rotation: {x: 2.36459608e-08, y: 0.0291093523, z: 3.43966108e-07, w: 0.999576234}
       scale: {x: 0.9999999, y: 0.9999998, z: 1}
     - name: mixamorig:LeftHand
       parentName: 
       position: {x: 0.000000077299774, y: 0.23955134, z: -0.000000014901161}
-      rotation: {x: 0.11611906, y: -0.40555707, z: 0.022855079, w: 0.906376}
+      rotation: {x: 0.0563203079, y: -0.407173687, z: 0.0162500304, w: 0.911467788}
       scale: {x: 1, y: 0.99999994, z: 1}
     - name: mixamorig:LeftHandIndex1
       parentName: 
@@ -748,17 +748,17 @@ ModelImporter:
     - name: mixamorig:RightArm
       parentName: 
       position: {x: -0.00000012473902, y: 0.14404032, z: -0.0000000023283064}
-      rotation: {x: 0.017191852, y: -0.004205506, z: -0.35101187, w: 0.9362037}
+      rotation: {x: 0.0133518359, y: -0.0105045223, z: 0.0552146993, w: 0.998329939}
       scale: {x: 0.99999994, y: 1.0000001, z: 1}
     - name: mixamorig:RightForeArm
       parentName: 
       position: {x: 0.00000009930227, y: 0.27003008, z: -0.0000000036670826}
-      rotation: {x: 0.33328584, y: -0.027439889, z: -0.018297628, w: 0.9422488}
+      rotation: {x: 2.36459608e-08, y: -0.0291093523, z: -3.43966108e-07, w: 0.999576234}
       scale: {x: 0.9999999, y: 0.9999998, z: 1}
     - name: mixamorig:RightHand
       parentName: 
       position: {x: -0.000000077299774, y: 0.23955134, z: -0.000000014901161}
-      rotation: {x: 0.11611906, y: 0.40555707, z: -0.022855079, w: 0.906376}
+      rotation: {x: 0.0563203079, y: 0.407173687, z: -0.0162500304, w: 0.911467788}
       scale: {x: 1, y: 0.99999994, z: 1}
     - name: mixamorig:RightHandIndex1
       parentName: 
