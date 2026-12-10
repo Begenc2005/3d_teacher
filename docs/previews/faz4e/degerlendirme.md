@@ -1,7 +1,7 @@
 # Faz 4e: PR #8 incelemesi sonrası düzeltmeler
 
 Kaynak: CI'daki Unity (URP, TeacherDemo sahnesi, telefon penceresi 1:1,85) görüntüleri ve 30 sn video
-(`TeacherFaz4Previews`). Görüntüler bu dalın CI çalışmasından (`run 48578953623`, EditMode 188/188) alındı;
+(`TeacherFaz4Previews`). Görüntüler bu dalın CI çalışmasından (`run 48578953623`; son çalışma `48587896204`, EditMode 188/188) alındı;
 APK sonuçları `ANDROID_RUN` çalışmasından.
 
 | Dosya | İçerik |
@@ -36,10 +36,11 @@ APK sonuçları `ANDROID_RUN` çalışmasından.
   - hareketsiz (< 0,15 m/sn).
 
   Bu durum 0,3 sn'den uzun sürerse test kalıyor. İşaret denetimi `PalmNormalSignMatchesKnownPoses`:
-  point_board sunum eli +65°, dinlenmede üstteki el −58°.
+  point_board sunum eli +59°, dinlenmede üstteki el −45°.
   - Faz 4d klipleri bu testten **kalıyor**: talk_2 sol el (erkek 0,53 sn, kadın 1,53 sn), talk_3 sol el
     (0,60 / 0,90 sn), explain sağ el (0,50 / 0,70 sn).
-  - Faz 4e kliplerinde iki öğretmende de en uzun tepsi 0,10 sn (erkek talk_1, el hareket halinde).
+  - Faz 4e kliplerinde 12 klipte iki öğretmende de tepsi süresi 0,00 sn. Unity ve Blender ölçümü aynı
+    (ör. dinlenmede alttaki sol el erkek 65°, kadın 69°; birleşik olduğu için muaf).
 - **Avuç normali.** El köşe bulutunun en ince ekseni bağlama pozunda bir kez ölçüldü
   (`Tools/blender/anim/palm_normals.py`). Değer elin eklem çerçevesinde (bilek → orta parmak, serçe → işaret)
   sabit bir yön olarak hem Blender korumasında hem Unity testinde aynen kullanılıyor (`clips_spec.PALM_NF`).
@@ -101,8 +102,8 @@ APK sonuçları `ANDROID_RUN` çalışmasından.
     - yüz renk dokuları 54,9–55,6 dB;
     - göz/diş 54,0–54,1 dB;
     - saç/kaş/kirpik kartları 42–45 dB;
-    - giysi normalleri 36–40 dB (en düşük; dimi dokusu).
-  - Yakın plan görüntülerinin tamamında önce/sonra PSNR'si: erkek 45,5 / 46,5 dB, kadın 39,8 / 40,6 dB
+    - giysi normalleri 37–43 dB (yarı çözünürlükteki kaynağa göre; en düşük, dimi dokusu).
+  - Yakın plan görüntülerinin tamamında önce/sonra PSNR'si: erkek 45,2 / 46,4 dB, kadın 38,4 / 39,4 dB
     (önden / yarım profil).
   - Görülen tek fark: kadında kirpik çizgisi çok az yumuşak.
 
