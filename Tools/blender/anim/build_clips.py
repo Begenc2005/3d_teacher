@@ -686,7 +686,7 @@ def fit_frame(name, clip):
     """Pencereden taşan elleri içeri çeker (IK; el yönü, dirsek yönü ve parmaklar korunur), zamanda yumuşatılır."""
     N = clip.shape[0]
     for side in SIDES.values():
-        for _ in range(2):
+        for _ in range(4):
             need = np.array([overflow_shift(*fk(clip[f]), side) for f in range(N)])
             if os.environ.get("FIT_DEBUG"):
                 print("FIT", name, side, "en çok %.3f" % np.abs(need).max(), "kare", int(np.argmax(np.abs(need))))
@@ -699,7 +699,7 @@ def fit_frame(name, clip):
                 env[f] = w[np.argmax(np.abs(w))]
             ker = np.exp(-0.5 * (np.arange(-8, 9) / 4.0) ** 2)
             ker /= ker.sum()
-            env = np.convolve(np.pad(env, 8, mode="edge"), ker, mode="valid") * edge_taper(N)
+            env = 1.1 * np.convolve(np.pad(env, 8, mode="edge"), ker, mode="valid") * edge_taper(N)
             for f in range(1, N - 1):
                 if abs(env[f]) > 1e-4:
                     # alçaktaki el (kalça hizası) içeri çekilirken öne de alınır: kalçaya/ceket eteğine girmesin
@@ -905,7 +905,13 @@ for name in order_names:
             push_out(name, results[name][0])
             fit_frame(name, results[name][0])
         # son söz gövdenin: kadraj itmesi kolu yeniden gövdeye sokmuş olabilir (itme öne eğik: kadraj korunur)
+        if PROBE is not None:                      # son itme daha çok öne: kadraj kenarına itmesin
+            for c_ in PROBE.chars:
+                c_.fwd_bias = 2.0
         push_out(name, results[name][0], iters=6)
+        if PROBE is not None:
+            for c_ in PROBE.chars:
+                c_.fwd_bias = 0.8
         mesh_report(name, results[name][0])
     if os.environ.get("HAND_DEBUG") == name:
         W_, P_ = fk(results[name][0][30])

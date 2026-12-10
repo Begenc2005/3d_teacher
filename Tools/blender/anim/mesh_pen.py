@@ -52,6 +52,7 @@ class Character:
                 o.hide_viewport = True              # değerlendirilmesin (hız)
         del names
         self.tag = tag
+        self.fwd_bias = 0.8
         self.cls = {}
         for o in self.meshes:
             gname = {g.index: g.name for g in o.vertex_groups}
@@ -171,7 +172,7 @@ class Character:
                 if need <= 0:
                     continue
                 # yana itmek eli kadrajdan çıkarır: itme yönü öne (kameraya) eğilir
-                d = (nrm + Vector((0.0, -0.8, 0.0))).normalized()
+                d = (nrm + Vector((0.0, -self.fwd_bias, 0.0))).normalized()
                 v = d * (need / max(d.dot(nrm), 0.35) / max(t, 0.4))
                 if v.length > best.length:
                     best = v
