@@ -2,7 +2,7 @@
 
 Kaynak: CI'daki Unity (URP, TeacherDemo sahnesi, telefon penceresi 1:1,85) görüntüleri ve 30 sn video
 (`TeacherFaz4Previews`). Görüntüler bu dalın CI çalışmasından (`run 48578953623`; son çalışma `48587896204`, EditMode 188/188) alındı;
-APK sonuçları `ANDROID_RUN` çalışmasından.
+APK sonuçları `48587896204` çalışmasının Android işinden.
 
 | Dosya | İçerik |
 |---|---|
@@ -69,8 +69,8 @@ APK sonuçları `ANDROID_RUN` çalışmasından.
 
 | | Faz 4d | Faz 4e |
 |---|---|---|
-| APK | 113,8 MB (113.802.859 bayt) | APK_SIZE |
-| Dokular (paket içi) | 526 MB sıkıştırmasız RGB24/RGBA32, %97 | ASTC |
+| APK | 113,8 MB (113.802.859 bayt) | **58,1 MB** (58.142.521 bayt), %49 küçük |
+| Dokular (paket içi) | 526 MB sıkıştırmasız RGB24/RGBA32, %97 | ASTC; `data.unity3d` 37,4 MB |
 
 - **Android doku biçimleri** (`TeacherModelPostprocessor.AndroidTexturePlan`, platform geçersiz kılma, kalite
   "Best"):
