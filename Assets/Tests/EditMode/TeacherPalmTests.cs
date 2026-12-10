@@ -17,10 +17,13 @@ namespace UmmanMekdep.Teacher.Tests
     ///   alttaki elin avucu üstteki eli taşır, merkezler 5-8 cm arası);
     /// - hareketsiz (avuç merkezinin hızı &lt; 0,15 m/sn).
     /// Bu durum 0,3 sn'den uzun sürerse test başarısız olur.
-    /// Avuç normali kemik eksenlerinden değil el ağından ölçülür: bağlama pozunda el kemiğine ağırlığı > 0,9
-    /// köşelerin en ince ekseni (PCA), elin eklem çerçevesinde saklanır (f: bilek -> orta parmak kökü, a: serçe ->
-    /// işaret kökü, u = f x a; işaret avuç içine, parmak kıvrımı yönüne). Blender tarafındaki koruma
-    /// (build_clips.palm_guard) aynı ölçüyü 52°'de uygular.
+    /// Avuç normali elin eklem çerçevesinde sabit bir yöndür (f: bilek -> orta parmak kökü, a: serçe -> işaret
+    /// kökü (f'ye dik), u = f x a): Blender'da bağlama pozunda el ağından bir kez ölçülür
+    /// (Tools/blender/anim/palm_normals.py, clips_spec.PALM_NF) ve buraya aynen yazılır; Blender'daki koruma
+    /// (build_clips.palm_guard) aynı yönü 52°'de uygular. Unity'de yeniden ölçülmez: el köşe bulutunun en küçük
+    /// iki ekseni neredeyse eşit (tekil değerler ~0,104 / 0,096), dikiş köşelerindeki küçük fark en ince ekseni
+    /// 20°'ye kadar çevirebiliyor. Unity sol elli koordinat sistemi: FBX X ekseni aynalanır, çapraz çarpım
+    /// yüzünden u bileşeninin işareti değişir.
     /// </summary>
     public class TeacherPalmTests
     {
@@ -167,7 +170,16 @@ namespace UmmanMekdep.Teacher.Tests
             return (f, a, Vector3.Cross(f, a));
         }
 
-        /// <summary>Bağlama pozunda el ağından avuç normali (eklem çerçevesinde).</summary>
+        /// <summary>clips_spec.PALM_NF (Blender, sağ elli) -> Unity eklem çerçevesi (u işareti ters).</summary>
+        private static readonly Dictionary<string, Vector3> PalmNormals = new Dictionary<string, Vector3>
+        {
+            { "male Left", new Vector3(-0.349f, 0.314f, -0.883f) },
+            { "male Right", new Vector3(-0.165f, 0.178f, 0.970f) },
+            { "female Left", new Vector3(-0.470f, 0.427f, -0.773f) },
+            { "female Right", new Vector3(-0.122f, 0.130f, 0.984f) },
+        };
+
+        /// <summary>El eklemleri ve o öğretmenin avuç normali (eklem çerçevesinde).</summary>
         private static Hand BindHand(Animator animator, string side)
         {
             bool left = side == "Left";
@@ -179,122 +191,13 @@ namespace UmmanMekdep.Teacher.Tests
                 Middle = animator.GetBoneTransform(left ? HumanBodyBones.LeftMiddleProximal : HumanBodyBones.RightMiddleProximal),
                 Pinky = animator.GetBoneTransform(left ? HumanBodyBones.LeftLittleProximal : HumanBodyBones.RightLittleProximal),
             };
-            Transform distal = animator.GetBoneTransform(left ? HumanBodyBones.LeftMiddleDistal : HumanBodyBones.RightMiddleDistal);
             Assert.IsNotNull(h.Wrist, side + " el");
             Assert.IsNotNull(h.Index, side + " işaret");
             Assert.IsNotNull(h.Middle, side + " orta");
             Assert.IsNotNull(h.Pinky, side + " serçe");
-            Assert.IsNotNull(distal, side + " orta parmak ucu");
-
-            SkinnedMeshRenderer body = null;
-            foreach (SkinnedMeshRenderer smr in animator.GetComponentsInChildren<SkinnedMeshRenderer>(true))
-            {
-                if (smr.sharedMesh != null && System.Array.IndexOf(smr.bones, h.Wrist) >= 0 &&
-                    (body == null || smr.name.StartsWith("Body")))
-                {
-                    body = smr;
-                }
-            }
-            Assert.IsNotNull(body, side + ": el kemiğine bağlı ağ yok");
-            Mesh mesh = body.sharedMesh;
-            Transform[] bones = body.bones;
-            Matrix4x4[] binds = mesh.bindposes;
-            Vector3 J(Transform t) => binds[System.Array.IndexOf(bones, t)].inverse.GetColumn(3);
-            int wi = System.Array.IndexOf(bones, h.Wrist);
-            Vector3[] verts = mesh.vertices;
-            BoneWeight[] weights = mesh.boneWeights;
-            var pts = new List<Vector3>();
-            for (int i = 0; i < verts.Length; i++)
-            {
-                BoneWeight w = weights[i];
-                if ((w.boneIndex0 == wi && w.weight0 > 0.9f) || (w.boneIndex1 == wi && w.weight1 > 0.9f))
-                {
-                    pts.Add(verts[i]);
-                }
-            }
-            Assert.Greater(pts.Count, 10, side + ": el köşesi bulunamadı");
-            Vector3 n = ThinnestAxis(pts);
-            Vector3 wr = J(h.Wrist), ix = J(h.Index), md = J(h.Middle), pk = J(h.Pinky), m3 = J(distal);
-            (Vector3 f, Vector3 a, Vector3 u) = Frame(wr, ix, md, pk);
-            Vector3 curl = (m3 - md) - f * Vector3.Dot(m3 - md, f);
-            if (Vector3.Dot(curl, n) < 0f)
-            {
-                n = -n;
-            }
-            h.NormalF = new Vector3(Vector3.Dot(n, f), Vector3.Dot(n, a), Vector3.Dot(n, u));
-            T.Log($"[Avuç] {animator.name} {side}: {pts.Count} köşe, normal (f, a, u) = {h.NormalF:F3}");
+            string who = animator.name.Contains("Female") ? "female" : "male";
+            h.NormalF = PalmNormals[who + " " + side];
             return h;
-        }
-
-        /// <summary>Nokta bulutunun en ince ekseni (kovaryansın en küçük özdeğerinin özvektörü; Jacobi).</summary>
-        internal static Vector3 ThinnestAxis(List<Vector3> pts)
-        {
-            Vector3 c = Vector3.zero;
-            foreach (Vector3 p in pts)
-            {
-                c += p;
-            }
-            c /= pts.Count;
-            var m = new double[3, 3];
-            foreach (Vector3 p in pts)
-            {
-                Vector3 d = p - c;
-                for (int i = 0; i < 3; i++)
-                {
-                    for (int j = 0; j < 3; j++)
-                    {
-                        m[i, j] += d[i] * d[j];
-                    }
-                }
-            }
-            var v = new double[3, 3] { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };
-            for (int sweep = 0; sweep < 50; sweep++)
-            {
-                double off = m[0, 1] * m[0, 1] + m[0, 2] * m[0, 2] + m[1, 2] * m[1, 2];
-                if (off < 1e-24)
-                {
-                    break;
-                }
-                for (int p = 0; p < 2; p++)
-                {
-                    for (int q = p + 1; q < 3; q++)
-                    {
-                        if (System.Math.Abs(m[p, q]) < 1e-30)
-                        {
-                            continue;
-                        }
-                        double theta = 0.5 * System.Math.Atan2(2 * m[p, q], m[q, q] - m[p, p]);
-                        double cs = System.Math.Cos(theta), sn = System.Math.Sin(theta);
-                        for (int k = 0; k < 3; k++)
-                        {
-                            double mkp = m[k, p], mkq = m[k, q];
-                            m[k, p] = cs * mkp - sn * mkq;
-                            m[k, q] = sn * mkp + cs * mkq;
-                        }
-                        for (int k = 0; k < 3; k++)
-                        {
-                            double mpk = m[p, k], mqk = m[q, k];
-                            m[p, k] = cs * mpk - sn * mqk;
-                            m[q, k] = sn * mpk + cs * mqk;
-                        }
-                        for (int k = 0; k < 3; k++)
-                        {
-                            double vkp = v[k, p], vkq = v[k, q];
-                            v[k, p] = cs * vkp - sn * vkq;
-                            v[k, q] = sn * vkp + cs * vkq;
-                        }
-                    }
-                }
-            }
-            int min = 0;
-            for (int i = 1; i < 3; i++)
-            {
-                if (m[i, i] < m[min, min])
-                {
-                    min = i;
-                }
-            }
-            return new Vector3((float)v[0, min], (float)v[1, min], (float)v[2, min]).normalized;
         }
     }
 }

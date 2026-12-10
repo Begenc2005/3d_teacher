@@ -104,7 +104,8 @@ REST_L = dict(pos=(0.15, -0.25, -0.17), fwd=(-0.3, -0.55, -0.78), palm=(-0.85, 0
 PALM_GUARD = dict(max_deg=52.0, apart=0.10)
 # Avuç normali, elin kendi eklem çerçevesinde (f: bilek->orta parmak kökü, a: serçe->işaret kökü (f'ye dik),
 # u = f x a): bağlama pozunda el ağının (el kemiğine ağırlığı > 0,9 köşeler) en ince ekseni, işareti parmak
-# kıvrımı yönünde (avuç içi). Tools/blender/anim/palm_normals.py ile ölçüldü.
+# kıvrımı yönünde (avuç içi). Tools/blender/anim/palm_normals.py ile bir kez ölçüldü; tanım olarak sabit, Unity
+# TeacherPalmTests aynı sayıları kullanır (en ince eksen köşe kümesine duyarlı: yeniden ölçülmez).
 PALM_NF = {"male": {"Left": (-0.349, 0.314, 0.883), "Right": (-0.165, 0.178, -0.970)},
            "female": {"Left": (-0.470, 0.427, 0.773), "Right": (-0.122, 0.130, -0.984)}}
 

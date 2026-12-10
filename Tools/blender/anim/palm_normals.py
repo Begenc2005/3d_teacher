@@ -8,6 +8,11 @@ normalidir; işareti parmak kıvrımı yönünde (orta parmak 1 -> 3, f'ye dik b
 çerçevesinde verilir: f = bilek -> orta parmak kökü, a = serçe kökü -> işaret kökü (f'ye dik), u = f x a. Bu çerçeve
 elle birlikte döner, kemik yuvarlanmasından ve A-poz/doğal duruş farkından bağımsızdır. Eklemlerin çapraz
 çarpımı (bilek, işaret, serçe) avucun kubbesi yüzünden sol elde yükselişi ~20° az gösterdiği için kullanılmaz.
+
+Not: el köşe bulutunun en küçük iki ekseni birbirine yakın (tekil değerler ~0,104 / 0,096); en ince eksen
+köşe kümesindeki küçük farklara duyarlıdır (Unity'nin dikiş köşeleriyle yeniden ölçmek başka bir eksen verir).
+Bu yüzden değerler bir kez burada ölçülür ve tanım olarak sabittir: clips_spec.PALM_NF ve Unity
+TeacherPalmTests aynı sayıları kullanır (Unity'de u bileşeninin işareti ters: sol elli koordinatlar).
 """
 import bpy
 import numpy as np
