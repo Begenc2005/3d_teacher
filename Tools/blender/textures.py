@@ -971,8 +971,8 @@ def haircap_part(region_px):
     """Açık ön saç (kadın, Ş2): parçanın kendi 0..1 alanında iki bölge (bkz. headscarf._hair_cap/_hair_cards).
 
     v < S.HAIR_CARD_V0: saç kabuğu. u = 0,5 + azimut/240°, v = HAIR_V_OFF + saç çizgisinden geriye (m) * HAIR_V_PER_M.
-      Teller taranma yönünde (ayrımdan yana-geriye); saç çizgisinde yumuşak geçiş: çizginin 0-9 mm altına
-      seyrelen ince kısa teller (alfa kesimli), kök bölgesinde tel rengi tene doğru açılır (kısmi örtü izlenimi).
+      Teller taranma yönünde (ayrımdan yana-geriye); saç çizgisinde yumuşak alfa geçişi (S.HAIRLINE_SOFT["female"],
+      Faz 4e; eskiden çizginin altına inen alfa kesimli kısa teller), kök bölgesinde tel rengi tene doğru açılır.
     v >= S.HAIR_CARD_V0: S.HAIR_CARD_TILES tutam karosu (kartlar). u = karo + enine 0..1, v = kökten uca.
       Her karo bir tutam: kökte seyrek başlayan, uca doğru 2-3 alt tutama toplanan teller; kenarlar düzensiz.
     Renk: kaş renginden koyu kahve-siyah; tel başına ton farkı ve geniş, yumuşak bir parlaklık bandı."""
@@ -1040,9 +1040,19 @@ def haircap_part(region_px):
     # kök bölgesi (saç çizgisinin 0-5 mm gerisi): teller seyrek, ten sezilir -> renk tene doğru açılır
     root = np.clip(1.0 - back_m / 0.005, 0, 1) ** 1.5
     col = col * (1 - 0.12 * root[..., None]) + skin * 0.12 * root[..., None]
-    # temel alfa: düzensiz kenar, saç çizgisinin 0-3 mm gerisinde
-    edge = 0.0005 + 0.0025 * streak(0.0025, 4)
-    alpha = (back_m > edge).astype(np.float32)
+    soft = S.HAIRLINE_SOFT.get("female")
+    if soft:
+        # Faz 4e: alfa saç çizgisinden geriye uzaklığın düzgün fonksiyonu (piksel gürültüsü yok); çok hafif,
+        # geniş ölçekli (yanal ~3 cm) dalga. Unity'de alfa >= 0,85 opak çekirdek, altı karışımla çizilir: kenar
+        # yakın planda tırtıklı değil yumuşak görünür.
+        g_w = np.random.default_rng(6).random(64)
+        wave = (np.interp(x_m / 0.03 % 63, np.arange(64), g_w) - 0.5) * 2 * soft["wave"]
+        e = np.clip((back_m - soft["center"] + wave) / soft["width"] + 0.5, 0, 1)
+        alpha = (e * e * (3 - 2 * e)).astype(np.float32)
+    else:
+        # temel alfa: düzensiz kenar, saç çizgisinin 0-3 mm gerisinde
+        edge = 0.0005 + 0.0025 * streak(0.0025, 4)
+        alpha = (back_m > edge).astype(np.float32)
     _et = np.random.default_rng(5).random(400)
 
     def edge_at(xm):                                          # kenar yaklaşık konumu (teller oradan başlar)
@@ -1068,9 +1078,18 @@ def haircap_part(region_px):
         c = c * (1 - min(0.2, depth / 0.02)) + skin * min(0.2, depth / 0.02)   # alttakiler ince: ten hafif sezilir
         strands.append((pts, w, c))
     scol, scov = _strand_layer(W, Hs, strands)
-    m = scov > 0.42
-    col[m] = scol[m]
-    alpha = np.maximum(alpha, m.astype(np.float32))
+    if soft:
+        # kısa teller alfaya katılmaz (testere dişinin kaynağı); yalnız opak bölgede renk dokusu olarak kalır.
+        # Geçiş bandında tel renk kontrastı bulanık renge karışır: yarı saydam bantta çizgiler "yırtık" okunmasın
+        k = np.clip(scov, 0, 1) * np.clip((alpha - 0.5) / 0.4, 0, 1)
+        col = col * (1 - k[..., None]) + scol * k[..., None]
+        band = 1.0 - np.clip((alpha - 0.3) / 0.6, 0, 1)
+        blur = np.stack([_blur2(col[..., c], 10) for c in range(3)], -1)
+        col = col * (1 - band[..., None]) + blur * band[..., None]
+    else:
+        m = scov > 0.42
+        col[m] = scol[m]
+        alpha = np.maximum(alpha, m.astype(np.float32))
     color[vsplit:, :, :3] = col
     color[vsplit:, :, 3] = alpha
     hgt[vsplit:] = 0.5 * fine + 0.3 * mid + 0.2 * coarse + 0.3 * scov

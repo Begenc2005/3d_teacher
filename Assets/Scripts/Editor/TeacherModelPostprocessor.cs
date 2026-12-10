@@ -41,6 +41,9 @@ namespace UmmanMekdep.Teacher.Editor
         // URP'nin kendi FBX materyal ön işlemcisinden SONRA çalış.
         public override int GetPostprocessOrder() => 100;
 
+        // Faz 4e: sürüm artınca bu işlemcinin dokunduğu varlıklar (Android ASTC ayarları) yeniden içe aktarılır.
+        public override uint GetVersion() => 3;
+
         private static bool IsCharacterAsset(string path) =>
             path != null && path.Replace('\\', '/').StartsWith(CharactersRoot);
 
@@ -240,6 +243,7 @@ namespace UmmanMekdep.Teacher.Editor
             ti.maxTextureSize = n.Contains("_LOD1_") ? 1024 : 2048;
             ti.mipmapEnabled = true;
             ti.wrapMode = TextureWrapMode.Clamp;
+            ApplyAndroidCompression(ti, n);
             if (n.EndsWith("_Normal"))
             {
                 ti.textureType = TextureImporterType.NormalMap;
@@ -257,6 +261,49 @@ namespace UmmanMekdep.Teacher.Editor
             // çekirdek eşiğini (malzemedeki _Cutoff, TeacherHair) geçen alan korunur.
             ti.mipMapsPreserveCoverage = cards;
             ti.alphaTestReferenceValue = cards ? TeacherLook.CardsCutoff : 0.5f;
+        }
+
+        /// <summary>
+        /// Faz 4e: Android dokuları ASTC (önceden sıkıştırmasız RGB24/RGBA32: APK 109 MB, %97'si doku).
+        /// Yüz ve göz renk dokuları (Skin, Misc; LOD1'de SkinMisc) 4x4 (8 bit/piksel), öbür renk ve normal
+        /// dokuları 6x6 (3,56 bit/piksel). MetallicSmoothness yalnız düşük frekanslı pürüzsüzlük taşır: 8x8 ve
+        /// yarı çözünürlük. Göz/diş/kaş (Misc) ve saç kartı (Cards) normalleri yarı çözünürlük (ayrıntı renk
+        /// dokusunda); giysi normalleri de yarı çözünürlük (telefon penceresinde giysi ~1000 px: 1024 normal
+        /// ekrandaki ayrıntıyı karşılar; APK ≤ 60 MB). Editör ve EditMode önizlemeleri (Standalone) sıkıştırmasız kalır; ASTC'nin görüntüye
+        /// etkisi EditMode yakın planlarında gidiş-dönüş sıkıştırmayla gösterilir (Tests/EditMode/AstcPreview).
+        /// </summary>
+        public static void AndroidTexturePlan(string name, out TextureImporterFormat format, out int maxSize)
+        {
+            bool lod1 = name.Contains("_LOD1_");
+            int full = lod1 ? 1024 : 2048;
+            if (name.EndsWith("_MetallicSmoothness"))
+            {
+                format = TextureImporterFormat.ASTC_8x8;
+                maxSize = full / 2;
+            }
+            else if (name.EndsWith("_Normal"))
+            {
+                format = TextureImporterFormat.ASTC_6x6;
+                maxSize = name.Contains("_Skin") ? full : full / 2; // yüz normali tam; giysi/göz/kart yarı
+            }
+            else
+            {
+                bool face = name.Contains("_Skin_") || name.Contains("_Misc_") || name.Contains("_SkinMisc_");
+                format = face ? TextureImporterFormat.ASTC_4x4 : TextureImporterFormat.ASTC_6x6;
+                maxSize = full;
+            }
+        }
+
+        private static void ApplyAndroidCompression(TextureImporter ti, string name)
+        {
+            AndroidTexturePlan(name, out TextureImporterFormat format, out int maxSize);
+            TextureImporterPlatformSettings android = ti.GetPlatformTextureSettings("Android");
+            android.overridden = true;
+            android.format = format;
+            android.maxTextureSize = maxSize;
+            android.textureCompression = TextureImporterCompression.CompressedHQ;
+            android.compressionQuality = (int)TextureCompressionQuality.Best;
+            ti.SetPlatformTextureSettings(android);
         }
 
         /// <summary>Gömülü materyal yalnızca yedek: asıl materyaller harici .mat (bkz. EnsureMaterials).</summary>

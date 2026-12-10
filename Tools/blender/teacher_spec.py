@@ -83,7 +83,13 @@ HAIR_EDGE_FEATHER_PX = {"male": 22}
 # yakın planında yırtık/tırtıklı kenar gibi görünüyordu. width: yumuşak geçiş (m), wave: geniş ölçekli dalga
 # genliği (m), tip/tip_deg: saç çizgisine dik tel uçlarının genliği (m) ve aralığı (derece). Unity'de alfa >= 0,85
 # opak çekirdek olduğundan tel uçları çekirdek kenarını testere dişi yapar: 0.
-HAIRLINE_SOFT = {"male": {"width": 0.020, "wave": 0.0012, "tip": 0.0, "tip_deg": 0.8}}
+HAIRLINE_SOFT = {"male": {"width": 0.020, "wave": 0.0012, "tip": 0.0, "tip_deg": 0.8},
+                 # Faz 4e (C2; kadın, başörtüsü altındaki açık ön saç kabuğu, textures.haircap_part): eskiden
+                 # alfa ikiliydi (tel gürültüsüyle 0,5-3 mm oynayan kenar) ve çizginin altına alfa kesimli kısa
+                 # teller iniyordu: önden yakın planda testere dişi. Şimdi alfa saç çizgisinden geriye uzaklığın
+                 # düzgün bir fonksiyonu; center: alfa 0,5 noktası (m, geriye), width: geçiş (m), wave: geniş
+                 # ölçekli dalga genliği (m, ~3 cm periyot); kısa teller yalnız opak bölgede renk olarak kalır.
+                 "female": {"width": 0.012, "wave": 0.0008, "center": -0.005}}
 # Faz 4b (C3; kadın): kaş kartlarının iç ucu doğrudan kaldırılır (m). browInnerUp şekli kaş kartlarını çok az
 # oynatıyor; Unity yakın planında iç uçlar burna doğru inip "V" (sert bakış) çiziyordu. Kaldırma iç uçta tam,
 # kaşın dış üçte birinde sıfır; bütün şekil anahtarlarına aynı kayma eklenir.

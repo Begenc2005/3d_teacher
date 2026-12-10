@@ -269,6 +269,33 @@ namespace UmmanMekdep.Teacher.Tests
         // ------------------------------------------------------------------ iki öğretmen ortak taban
 
         [Test]
+        public void AndroidTexturesAreAstcCompressed()
+        {
+            // Faz 4e: APK bütçesi (≤ 60 MB). Her karakter dokusu Android'de ASTC; yüz ve göz renk dokuları 4x4.
+            string[] guids = AssetDatabase.FindAssets("t:Texture2D", new[] { "Assets/Characters" });
+            Assert.Greater(guids.Length, 0);
+            int faces = 0;
+            foreach (string guid in guids)
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                var ti = AssetImporter.GetAtPath(path) as TextureImporter;
+                Assert.IsNotNull(ti, path);
+                TextureImporterPlatformSettings a = ti.GetPlatformTextureSettings("Android");
+                Assert.IsTrue(a.overridden, path + ": Android ayarı yok");
+                StringAssert.StartsWith("ASTC_", a.format.ToString(), path);
+                string n = System.IO.Path.GetFileNameWithoutExtension(path);
+                if (n.EndsWith("_BaseColor") && (n.Contains("_Skin_") || n.Contains("_Misc_") || n.Contains("_SkinMisc_")))
+                {
+                    Assert.AreEqual(TextureImporterFormat.ASTC_4x4, a.format, path);
+                    faces++;
+                }
+                // editör/önizleme (Standalone) sıkıştırmasız kalır
+                Assert.IsFalse(ti.GetPlatformTextureSettings("Standalone").overridden, path);
+            }
+            Assert.GreaterOrEqual(faces, 6, "yüz/göz renk dokuları (LOD0 Skin, Misc; LOD1 SkinMisc)");
+        }
+
+        [Test]
         public void BothTeachersShareSkeletonAndShapeNames()
         {
             foreach (LodSpec l in Lods)

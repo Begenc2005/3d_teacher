@@ -92,14 +92,47 @@ namespace UmmanMekdep.Teacher.Editor
                 locationPathName = outputPath,
                 target = BuildTarget.Android,
                 targetGroup = BuildTargetGroup.Android,
-                options = BuildOptions.None,
+                // Faz 4e: oyun verisi LZ4HC ile sıkıştırılır (ASTC dokular dahil; açılışta hızlı açılır)
+                options = BuildOptions.CompressWithLz4HC,
             };
 
             BuildReport report = BuildPipeline.BuildPlayer(options);
             BuildSummary summary = report.summary;
             Debug.Log($"[AndroidBuild] Sonuç: {summary.result}, boyut: {summary.totalSize / (1024f * 1024f):0.0} MB, " +
                       $"hata: {summary.totalErrors}, uyarı: {summary.totalWarnings}, çıktı: {outputPath}");
+            LogLargestAssets(report);
             return summary.result == BuildResult.Succeeded;
+        }
+
+        /// <summary>Faz 4e: APK'ya giren en büyük varlıklar (sıkıştırılmış paket boyutu) günlüğe.</summary>
+        private static void LogLargestAssets(BuildReport report)
+        {
+            try
+            {
+                var rows = new System.Collections.Generic.List<(ulong size, string path)>();
+                foreach (PackedAssets pa in report.packedAssets)
+                {
+                    foreach (PackedAssetInfo info in pa.contents)
+                    {
+                        rows.Add((info.packedSize, info.sourceAssetPath));
+                    }
+                }
+                rows.Sort((a, b) => b.size.CompareTo(a.size));
+                ulong total = 0;
+                foreach ((ulong size, string _) in rows)
+                {
+                    total += size;
+                }
+                Debug.Log($"[AndroidBuild] Paketlenmiş varlıklar: {rows.Count}, toplam {total / (1024f * 1024f):0.0} MB (sıkıştırma öncesi)");
+                for (int i = 0; i < rows.Count && i < 40; i++)
+                {
+                    Debug.Log($"[AndroidBuild]   {rows[i].size / 1024f:0} KB  {rows[i].path}");
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[AndroidBuild] Varlık listesi alınamadı: " + e.Message);
+            }
         }
 
         private static string GetArg(string name)
