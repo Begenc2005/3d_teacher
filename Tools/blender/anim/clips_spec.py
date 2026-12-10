@@ -101,7 +101,7 @@ REST_L = dict(pos=(0.15, -0.25, -0.17), fwd=(-0.3, -0.55, -0.78), palm=(-0.85, 0
 # (avuç merkezleri arası > apart m) duran el, avuç normali yataydan max_deg'den fazla yukarı bakıyorsa ön kol ekseni
 # çevresinde içe çevrilir (zamanda yumuşatılmış). Ölçü iki karakterin avuç normalinin büyüğü; EditMode testi
 # (TeacherPalmTests) 60° ve 0,3 sn'de uyarır, burada pay bırakılır.
-PALM_GUARD = dict(max_deg=52.0, apart=0.08)
+PALM_GUARD = dict(max_deg=52.0, apart=0.10)
 # Avuç normali, elin kendi eklem çerçevesinde (f: bilek->orta parmak kökü, a: serçe->işaret kökü (f'ye dik),
 # u = f x a): bağlama pozunda el ağının (el kemiğine ağırlığı > 0,9 köşeler) en ince ekseni, işareti parmak
 # kıvrımı yönünde (avuç içi). Tools/blender/anim/palm_normals.py ile ölçüldü.

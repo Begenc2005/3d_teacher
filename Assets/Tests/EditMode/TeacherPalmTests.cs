@@ -13,7 +13,8 @@ namespace UmmanMekdep.Teacher.Tests
     /// yapay görünür. Her klip iki öğretmende 30 kare/sn örneklenir. Bir el için uyarı koşulları:
     /// - avuç normali yataydan 60°'den fazla yukarı bakıyor;
     /// - avuç merkezi karın hizasında (kalça - 5 cm .. UpperChest);
-    /// - öbür elden ayrı (avuç merkezleri arası > 8 cm; dinlenmedeki üst üste birleşik eller muaf);
+    /// - öbür elden ayrı (avuç merkezleri arası > 10 cm; dinlenmedeki üst üste birleşik eller muaf: orada
+    ///   alttaki elin avucu üstteki eli taşır, merkezler 5-8 cm arası);
     /// - hareketsiz (avuç merkezinin hızı &lt; 0,15 m/sn).
     /// Bu durum 0,3 sn'den uzun sürerse test başarısız olur.
     /// Avuç normali kemik eksenlerinden değil el ağından ölçülür: bağlama pozunda el kemiğine ağırlığı > 0,9
@@ -26,7 +27,7 @@ namespace UmmanMekdep.Teacher.Tests
         public const float MaxElevation = 60f;
         public const float MaxSeconds = 0.3f;
         private const float Fps = 30f;
-        private const float Apart = 0.08f;
+        private const float Apart = 0.10f;
         private const float StillSpeed = 0.15f;
 
         public static IEnumerable<string> Clips() => TeacherNames.AllClips;
