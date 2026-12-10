@@ -1,7 +1,7 @@
 # Faz 4d: PR #7 incelemesi sonrası düzeltmeler
 
 Kaynak: CI'daki Unity (URP, TeacherDemo sahnesi, telefon penceresi 1:1,85) görüntüleri ve 30 sn video
-(`TeacherFaz4Previews`). Bütün görüntüler bu daldaki son CI çalışmasından (`@@RUN@@`) alındı.
+(`TeacherFaz4Previews`). Bütün görüntüler bu daldaki son CI çalışmasından (`run 48555596575: EditMode 174/174, Android derlemesi başarılı`) alındı.
 
 | Dosya | İçerik |
 |---|---|
@@ -33,13 +33,13 @@ Kaynak: CI'daki Unity (URP, TeacherDemo sahnesi, telefon penceresi 1:1,85) gör�
    kaldı.
 4. **Kadın gülümsemesi (yarım profilde sırıtma).** Nedenleri tek tek ölçüldü:
    - Blendshape'ler: Blender'da mouthSmileLeft/Right ve taban ağ tam ayna simetrik (en büyük fark 0,00 mm).
-     Unity'de dinlenmede L = R = @@SMILE@@, asimetri %0. Konuşma videosu boyunca en büyük L/R farkı
-     @@VIDEOASYM@@ (sınır %10). İki ölçüm de CI'da test olarak kontrol ediliyor
+     Unity'de dinlenmede L = R = 20,0, asimetri %0. Konuşma videosu boyunca en büyük L/R farkı
+     %0,0 (sınır %10). İki ölçüm de CI'da test olarak kontrol ediliyor
      (`RenderFaceShots`, `Render_Faz4Video`).
    - Çene: `FaceMoodController` artık çene kemiğini her karede bağlama pozuna kilitliyor (`lockJaw`). Ölçülen
      sapma 0,00°.
    - Baş yatıklığı: `GazeController` öğrenciye bakarken başın yana yatıklığının %75'ini (en çok 10°) geri alıyor.
-     Yatık bir baş, simetrik bir ağzı bile eğik gösterir. Yakın planda ölçülen değerler: @@HEADPOSE@@.
+     Yatık bir baş, simetrik bir ağzı bile eğik gösterir. Yakın planda ölçülen değerler: kadın yuvarlanma −0,7°, kameraya göre sapma −0,5°; erkek −0,2° / −0,3°.
    - Asıl görünür neden: gülümsemede dudak köşeleri hafifçe aralanıyor ve aralıktan yan dişler görünüyor.
      Telefonda ortam kapatması (AO) olmadığından bu dişler ağzın içinde gölgede kalmıyor, parlak beyaz
      çıkıyordu. Yarım profilde yalnız uzak köşedeki bu ince beyaz çizgi görünüyor ve ağız tek taraftan
@@ -59,7 +59,13 @@ Kaynak: CI'daki Unity (URP, TeacherDemo sahnesi, telefon penceresi 1:1,85) gör�
 
 ## Kol-gövde içe geçme (CI, sınır 5 mm)
 
-@@PEN@@
+| Klip | Erkek | Kadın |
+|---|---|---|
+| idle_breathe, talk_1, talk_2, listen, greet, point_board, explain, think, nod, praise | 0,0 mm | 0,0 mm |
+| talk_3 | 0,0 mm | 1,8 mm |
+| encourage | 0,0 mm | 1,5 mm |
+
+5 mm'yi aşan köşe-kare yok. Sayılar EditMode testi `TeacherAnimationTests` günlüğünden alındı.
 
 ## Kılavuz sınırları (değişmedi)
 
