@@ -798,34 +798,70 @@ def penetration(W, Pz, bvh, side):
     return best
 
 
-def push_out(name, clip):
+# Faz 4b: gerçek ağlarla ölçüm (iki öğretmen; mesh_pen.py). PEN_MESH=0 ile yalnız vekil (hızlı deneme).
+PROBE = None
+if os.environ.get("PEN_MESH", "1") == "1":
+    import mesh_pen  # noqa: E402
+    _ART = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(HERE))), "Art", "Characters")
+    for _o in bpy.context.scene.objects:          # bu dosyanın ağları (A-poza dönen iskelette bozuk) hesaplanmasın
+        if _o.type == 'MESH':
+            _o.hide_viewport = True
+    PROBE = mesh_pen.Probe([os.path.join(_ART, w, w + ".blend") for w in ("TeacherMale", "TeacherFemale")], ORDER)
+
+
+def push_out(name, clip, iters=int(os.environ.get("PUSH_ITERS", "4"))):
     N = clip.shape[0]
     total = 0
-    for side in SIDES.values():
-        for _ in range(3):
-            need = np.zeros((N, 3))
-            for f in range(1, N - 1):
-                W, Pz = fk(clip[f])
-                need[f] = tuple(penetration(W, Pz, torso_bvh(W, Pz), side))
-            mag = np.linalg.norm(need, axis=1)
+    for _ in range(iters):
+        need = {s: np.zeros((N, 3)) for s in SIDES.values()}
+        for f in range(1, N - 1):
+            W, Pz = fk(clip[f])
+            bvh = torso_bvh(W, Pz)
+            mesh = PROBE.needs(clip[f], step=1) if PROBE is not None else {}
+            for side in SIDES.values():
+                v = penetration(W, Pz, bvh, side)
+                if side in mesh and mesh[side][0].length > v.length:
+                    v = mesh[side][0]
+                need[side][f] = tuple(v)
+        done = True
+        for side in SIDES.values():
+            mag = np.linalg.norm(need[side], axis=1)
             if mag.max() < 0.002:
-                break
+                continue
+            done = False
             total += int((mag > 0.002).sum())
             env = np.zeros((N, 3))
             for f in range(N):
                 lo, hi = max(0, f - 5), f + 6
                 k = lo + int(np.argmax(mag[lo:hi]))
-                env[f] = need[k]
+                env[f] = need[side][k]
             ker = np.exp(-0.5 * (np.arange(-5, 6) / 2.5) ** 2)
             ker /= ker.sum()
             env = np.stack([np.convolve(np.pad(env[:, c], 5, mode="edge"), ker, mode="valid") for c in range(3)], 1)
-            env *= 1.15 * edge_taper(N)[:, None]      # yumuşatmanın tepe kaybını telafi; uçlar idle kalır
+            env *= 1.15 * edge_taper(N, 2)[:, None]   # tepe kaybını telafi; uç kareler idle (idle temiz)
             for f in range(1, N - 1):
                 if np.linalg.norm(env[f]) > 1e-4:
                     solve_arm(clip[f], side, arm_spec_from_pose(clip[f], side, tuple(env[f])))
+        if os.environ.get("PEN_DEBUG"):
+            print("  itme turu", _, {s_: (round(float(np.linalg.norm(need[s_], axis=1).max()), 4),
+                                          int(np.argmax(np.linalg.norm(need[s_], axis=1)))) for s_ in need})
+        if done:
+            break
     if total:
         print("İTME %-13s %d kare-kol düzeltildi" % (name, total))
     return clip
+
+
+def mesh_report(name, clip, step=2):
+    """İki öğretmende en derin kol-gövde içe geçmesi (mm), gerçek ağlarla."""
+    if PROBE is None:
+        return
+    worst = {}
+    for f in range(0, clip.shape[0], step):
+        for k, d in PROBE.depth(clip[f]).items():
+            if d > worst.get(k, (0.0, -1))[0]:
+                worst[k] = (d, f)
+    print("İÇE GEÇME %-13s " % name + "  ".join("%s %.1f mm (kare %d)" % (k, 1000 * d, f) for k, (d, f) in worst.items()))
 
 
 # ------------------------------------------------------------------ çalıştır
@@ -842,6 +878,11 @@ for name in order_names:
         results[name] = build_mocap(name, spec)
     else:
         results[name] = build_keys(name, spec, results["idle_breathe"][0])
+    if name == "idle_breathe" and PROBE is not None:
+        for f in (0, 67):
+            nd = PROBE.needs(results[name][0][f], step=1)
+            print("IDLE PEN", f, {k: (tuple(round(x, 3) for x in v), round(1000 * d, 1)) for k, (v, d) in nd.items()})
+            PROBE.depth(results[name][0][f])
     if name == "idle_breathe" and os.environ.get("PEN_DEBUG"):
         for f in (0, 34, 67, 100):
             W_, P_ = fk(results[name][0][f])
@@ -858,12 +899,14 @@ for name in order_names:
         W_, P_ = fk(results[name][0][30])
         print("EL önce", tuple(round(x, 3) for x in P_[P + "RightHand"]))
     if name != "idle_breathe" and (not ONLY or name in ONLY):
-        # kadraj ile gövdeye girmeme çelişirse son söz gövdenin (kadraj raporu sonra yine denetlenir)
-        # kadraj ile gövdeye girmeme çelişirse son söz kadrajın (kılavuz: eller pencerede); kalan küçük
+        # kadraj ile gövdeye girmeme çelişirse önce kadraj (kılavuz: eller pencerede); kalan küçük
         # temaslar check_clips raporunda izlenir
         for _ in range(2):
             push_out(name, results[name][0])
             fit_frame(name, results[name][0])
+        # son söz gövdenin: kadraj itmesi kolu yeniden gövdeye sokmuş olabilir (itme öne eğik: kadraj korunur)
+        push_out(name, results[name][0], iters=6)
+        mesh_report(name, results[name][0])
     if os.environ.get("HAND_DEBUG") == name:
         W_, P_ = fk(results[name][0][30])
         print("EL sonra", tuple(round(x, 3) for x in P_[P + "RightHand"]))

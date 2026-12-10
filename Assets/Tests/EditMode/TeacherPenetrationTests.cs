@@ -127,7 +127,8 @@ namespace UmmanMekdep.Teacher.Tests
                 }
                 var baked = new Mesh();
                 smr.BakeMesh(baked, true);
-                Matrix4x4 m = smr.transform.localToWorldMatrix;
+                // BakeMesh(useScale: true) ölçeği zaten uygular: yalnız konum + dönme (BakeSkinning ile aynı)
+                Matrix4x4 m = Matrix4x4.TRS(smr.transform.position, smr.transform.rotation, Vector3.one);
                 Vector3[] v = baked.vertices;
                 Vector3[] nr = baked.normals;
                 for (int i = 0; i < v.Length; i++)

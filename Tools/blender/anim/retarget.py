@@ -121,6 +121,8 @@ def retarget(SRC, T=None):
 
 
     def walk(b):
+        if b.name.endswith("Twist"):       # kol yardımcı kemikleri (arm_helpers.py) kliplerde yok
+            return
         order.append(b.name)
         for c in b.children:
             walk(c)

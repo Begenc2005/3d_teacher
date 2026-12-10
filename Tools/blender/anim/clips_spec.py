@@ -39,6 +39,13 @@ CHIN_VIA = dict(pos=(-0.10, -0.30, 0.02), fwd=(0.2, -0.6, 0.75), palm=(0.2, 0.9,
                 fingers=0.8, space="chest")
 
 
+# Anlatma: iki el göğüs altı önünde omuz genişliğinde, avuçlar yukarı-içe ve öğrenciye açık
+EXPLAIN_R = dict(pos=(-0.14, -0.33, -0.06), fwd=(-0.3, -0.92, 0.22), palm=(0.42, -0.25, 0.87), pole=(-0.65, 0.3, -0.7),
+                 fingers=SOFT, space="chest")
+EXPLAIN_L = dict(pos=(0.14, -0.33, -0.06), fwd=(0.3, -0.92, 0.22), palm=(-0.42, -0.25, 0.87), pole=(0.65, 0.3, -0.7),
+                 fingers=SOFT, space="chest")
+
+
 def _approve(z):
     """Onay: sağ el göğüs önünde, avuç yukarı ve öğrenciye dönük, parmaklar açık."""
     return dict(pos=(-0.12, -0.35, z), fwd=(-0.2, -0.9, 0.38), palm=(0.15, -0.35, 0.92), pole=(-0.6, 0.3, -0.4),
@@ -58,11 +65,13 @@ POSTURE = {"shoulder_down": 3.0, "shoulder_back": 4.0, "chest_open": -2.0, "head
 # idle_breathe katmanlı mikro hareket genlikleri (derece; periyotlar döngüye tam bölünür)
 MICRO = {"sway_roll": 0.8, "sway_yaw": 0.7, "sway_pitch": 0.5, "shoulder_breath": 1.2,
          "head_pitch": 1.0, "head_yaw": 1.5, "head_roll": 0.8}
-# Dinlenme: eller önde, bel hizasında hafifçe birleşik (avuçlar gövdeye dönük, sağ el önde), parmaklar gevşek
-CLASP = {"R": dict(pos=(-0.03, -0.285, -0.155), fwd=(0.75, -0.05, -0.65), palm=(-0.05, 1.0, 0.1),
-                   pole=(-0.7, 0.5, -0.5), fingers=1.3, space="chest"),
-         "L": dict(pos=(0.035, -0.272, -0.168), fwd=(-0.75, -0.05, -0.65), palm=(0.05, 1.0, 0.1),
-                   pole=(0.7, 0.5, -0.5), fingers=1.3, space="chest")}
+# Dinlenme: eller önde, bel hizasında birleşik. Faz 4b: bir el diğerini tutar (üst üste duran düz eller değil):
+# sol avuç yukarı-içe bakar, parmakları sağa doğru kıvrılıp sağ elin dış kenarını sarar; sağ el avuç aşağı-içe,
+# sol avucun içine oturur, parmakları gevşek kıvrık sol elin üstünden aşar.
+CLASP = {"R": dict(pos=(-0.01, -0.315, -0.14), fwd=(0.8, -0.15, -0.55), palm=(0.05, 0.55, -0.83),
+                   pole=(-0.7, 0.5, -0.5), fingers=1.2, space="chest"),
+         "L": dict(pos=(0.045, -0.305, -0.18), fwd=(-0.8, -0.2, -0.55), palm=(0.25, 0.6, 0.76),
+                   pole=(0.85, 0.4, -0.4), fingers=1.55, space="chest")}
 
 # point_board: sunum eli (göğüs uzayı, Spine2 başına göre) ve tek başına duran sol el
 POINT_R = dict(pos=(-0.29, -0.33, 0.03), fwd=(-0.6, -0.78, 0.12), palm=(0.1, -0.4, 0.9), pole=(-0.55, 0.3, -0.8),
@@ -103,8 +112,12 @@ CLIPS = {
                         arm_ik={"R": (POINT_R, [(0, 0.0), (14, 0.4), (26, 1.0), (70, 1.0), (84, 0.0)]),
                                 "L": (REST_L, [(0, 0.0), (16, 1.0), (70, 1.0), (84, 0.0)])}),
     # Açıklama (mocap, kadın oyuncu): iki avuç açık, göğüs önünde açıklayıcı jest
+    # Faz 4b: mocap'te bilekler göğüs önünde çapraz geçiyordu (ön kol gövdeye 25-27 mm giriyordu); iki avuç
+    # yukarı-içe açık, eller omuz genişliğinde ayrı "şöyle düşünün" anlatımı. Mocap %20 kalır (canlılık).
     "explain": dict(kind="mocap", src="f_gestic_talk_self-assured_02", warp=[(0, 150), (40, 190), (75, 232)],
-                    head_damp=0.6, low_to_clasp=True, edge=14),
+                    head_damp=0.6, low_to_clasp=True, edge=14,
+                    arm_ik={"R": (EXPLAIN_R, [(0, 0.0), (14, 0.8), (62, 0.8), (75, 0.0)]),
+                            "L": (EXPLAIN_L, [(0, 0.0), (18, 0.8), (60, 0.8), (75, 0.0)])}),
     # Övgü (mocap + gülümseme + iki baş onayı): sağ el avuç yukarı-öne öğrenciye açılır
     "praise": dict(kind="mocap", src="f_gestic_talk_self-assured_02", warp=[(0, 248), (30, 280), (60, 318)],
                    head_damp=0.5, low_to_clasp=True, edge=12,
