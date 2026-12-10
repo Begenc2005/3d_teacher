@@ -164,6 +164,24 @@ namespace UmmanMekdep.Teacher.Tests
             Assert.AreEqual(50f, Vector3.Angle(qf * far, toStudent), 0.05f);
         }
 
+        [Test]
+        public void HeadRollIsLeveledWithoutChangingFaceDirection()
+        {
+            // baş yüz ekseni çevresinde 8° yatık: 0,75'i geri alınır, 2° kalır; bakış yönü değişmez
+            Vector3 face = Quaternion.Euler(10f, 20f, 0f) * Vector3.forward;
+            Vector3 up = Quaternion.AngleAxis(8f, face) * Vector3.ProjectOnPlane(Vector3.up, face).normalized;
+            Quaternion q = GazeController.RollCorrection(face, up, Vector3.up, 0.75f, 10f);
+            Assert.AreEqual(0f, Vector3.Angle(q * face, face), 0.01f);
+            Vector3 b = Vector3.ProjectOnPlane(Vector3.up, face);
+            Assert.AreEqual(2f, Vector3.Angle(Vector3.ProjectOnPlane(q * up, face), b), 0.05f);
+
+            // en büyük düzeltme sınırı
+            Vector3 big = Quaternion.AngleAxis(30f, face) * b.normalized;
+            Quaternion qb = GazeController.RollCorrection(face, big, Vector3.up, 1f, 10f);
+            Assert.AreEqual(20f, Vector3.Angle(Vector3.ProjectOnPlane(qb * big, face), b), 0.05f);
+            Assert.AreEqual(Quaternion.identity, GazeController.RollCorrection(face, b, Vector3.up, 1f, 10f));
+        }
+
         // ---- Göz kırpma ----
 
         [Test]

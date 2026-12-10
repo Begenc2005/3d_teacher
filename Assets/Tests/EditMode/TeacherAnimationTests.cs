@@ -492,6 +492,30 @@ namespace UmmanMekdep.Teacher.Tests
                     var pos = new Vector3(target.x - 0.62f * Mathf.Sin(a), eye.y - 0.01f, target.z + 0.62f * Mathf.Cos(a));
                     cam.transform.SetPositionAndRotation(pos, Quaternion.LookRotation(target - pos, Vector3.up));
                     cam.fieldOfView = fov;
+                    if (yaw == 0f)
+                    {
+                        // Faz 4d: uygulamadaki gibi öğretmen öğrenciye (ön kameraya) bakar; yarım profil aynı pozla
+                        // (öğrenci önde, izleyici 35° yanda) çekilir
+                        var gaze = go.GetComponentInParent<GazeController>();
+                        if (gaze != null)
+                        {
+                            var so = new SerializedObject(gaze);
+                            SerializedProperty sp = so.FindProperty("studentCamera");
+                            Object prev = sp != null ? sp.objectReferenceValue : null;
+                            if (sp != null)
+                            {
+                                sp.objectReferenceValue = cam;
+                                so.ApplyModifiedPropertiesWithoutUndo();
+                            }
+                            gaze.SettleNow(null);
+                            if (sp != null)
+                            {
+                                sp.objectReferenceValue = prev;
+                                so.ApplyModifiedPropertiesWithoutUndo();
+                            }
+                        }
+                    }
+                    LogHeadPose(go, who + " " + view, cam.transform.position);
                     List<GameObject> baked = BakeSkinning(go);
                     Texture2D tex;
                     try
@@ -519,6 +543,27 @@ namespace UmmanMekdep.Teacher.Tests
                 cam.fieldOfView = f0;
             }
             return detail;
+        }
+
+        /// <summary>Başın bağlama pozuna göre yuvarlanması (roll) ve kameraya göre sapması (derece) günlüğe.</summary>
+        private static void LogHeadPose(GameObject go, string tag, Vector3 camPos)
+        {
+            var animator = go.GetComponent<Animator>();
+            Transform head = animator != null ? animator.GetBoneTransform(HumanBodyBones.Head) : null;
+            Transform root = go.transform;
+            if (head == null || !FaceMoodController.TryBindRotation(root, head, out Quaternion bind))
+            {
+                return;
+            }
+            Quaternion rel = head.rotation * Quaternion.Inverse(bind);
+            Vector3 right = rel * root.right;
+            Vector3 fwd = rel * root.forward;
+            float roll = Mathf.Asin(Mathf.Clamp(Vector3.Dot(right, Vector3.up), -1f, 1f)) * Mathf.Rad2Deg;
+            Vector3 toCam = camPos - head.position;
+            float yaw = Vector3.SignedAngle(Vector3.ProjectOnPlane(fwd, Vector3.up), Vector3.ProjectOnPlane(toCam, Vector3.up),
+                Vector3.up);
+            float pitch = Mathf.Asin(Mathf.Clamp(Vector3.Dot(fwd.normalized, Vector3.up), -1f, 1f)) * Mathf.Rad2Deg;
+            Log($"[BaşPozu] {tag}: yuvarlanma {roll:F1}°, kameraya göre sapma {yaw:F1}°, eğim {pitch:F1}°");
         }
 
         /// <summary>Yüz ağındaki mouthSmileLeft/Right ağırlıkları (0..100); yoksa (-1, -1).</summary>
