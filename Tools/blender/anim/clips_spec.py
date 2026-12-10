@@ -52,6 +52,12 @@ def _approve(z):
                 fingers=OPEN, space="chest")
 
 
+def _reach(y, z):
+    """Cesaretlendirme: sağ el bel-göğüs arası yumuşakça öğrenciye uzanır, avuç yukarı-öne, parmaklar gevşek."""
+    return dict(pos=(-0.17, y, z), fwd=(-0.2, -0.93, 0.3), palm=(0.2, -0.5, 0.84), pole=(-0.65, 0.35, -0.55),
+                fingers=0.3, space="chest")
+
+
 def _soothe(z):
     """Yatıştırma: iki el göğüs altında, avuçlar aşağı, parmaklar öne."""
     return {"R": dict(pos=(-0.12, -0.40, z + 0.09), fwd=(-0.15, -0.98, 0.05), palm=(0.1, 0.0, -1.0), pole=(-0.6, 0.3, -0.4),
@@ -99,7 +105,9 @@ CLIPS = {
     "think": dict(kind="mocap", src="f_gestic_thoughtful_01", warp=[(0, 34), (17, 84), (44, 186), (60, 222)],
                   head_damp=0.85, head=[(0, (0, 0, 0)), (20, (-4, -3, 0)), (44, (-5, -4, 0)), (60, (0, 0, 0))],
                   low_to_clasp=True, edge=14,
-                  arm_ik={"R": (CHIN_HEAD, [(0, 0.0), (8, 0.25), (17, 1.0), (44, 1.0), (55, 0.3), (60, 0.0)])}),
+                  arm_ik={"R": (CHIN_HEAD, [(0, 0.0), (8, 0.25), (17, 1.0), (44, 1.0), (55, 0.3), (60, 0.0)]),
+                          # Faz 4c: kaynaktaki sol yumruk (gövdeyi saran kol) yerine el bel önünde gevşek durur
+                          "L": (dict(REST_L, fingers=0.6), [(0, 0.0), (10, 1.0), (50, 1.0), (60, 0.0)])}),
     # Baş sallama (mocap): tek, yumuşak «evet»
     "nod": dict(kind="mocap", src="m_gestic_listen_accept_01", seg=[(18, 58, 30)], head_damp=1.0, edge=6,
                 hands=CLASP),
@@ -121,31 +129,37 @@ CLIPS = {
     # Övgü (mocap + gülümseme + iki baş onayı): sağ el avuç yukarı-öne öğrenciye açılır
     "praise": dict(kind="mocap", src="f_gestic_talk_self-assured_02", warp=[(0, 248), (30, 280), (60, 318)],
                    head_damp=0.5, low_to_clasp=True, edge=12,
-                   head=[(0, (0, 0, 0)), (14, (4, 0, 0)), (22, (10, 0, 0)), (30, (2, 0, 0)), (37, (8, 0, 0)),
-                         (46, (1, 0, 0)), (60, (0, 0, 0))],
+                   head=[(0, (0, 0, 0)), (14, (2, 0, 0)), (22, (5, 0, 0)), (30, (0, 0, 0)), (37, (4, 0, 0)),
+                         (46, (0, 0, 0)), (60, (0, 0, 0))],
                    smile=[(0, 0.0), (12, 0.8), (22, 0.9), (46, 0.9), (60, 0.0)],
-                   arm_ik={"R": (dict(_approve(0.07), fingers=SOFT), [(0, 0.0), (10, 0.5), (18, 1.0), (44, 1.0), (60, 0.0)])}),
+                   arm_ik={"R": (dict(_approve(-0.04), fingers=SOFT), [(0, 0.0), (10, 0.5), (18, 1.0), (44, 1.0), (60, 0.0)])}),
     "greet": dict(kind="keys", frames=60, keys=[
         (0, {}),
         (8, {"R": HEART_VIA, "smile": 0.3}),
         (17, {"R": HEART_R, "smile": 0.6}),
-        (27, {"R": HEART_R, "spine": (5, 0, 0), "neck": (14, 0, 0), "smile": 0.7}),
-        (39, {"R": HEART_R, "spine": (5, 0, 0), "neck": (14, 0, 0), "smile": 0.7}),
+        (27, {"R": HEART_R, "spine": (5, 0, 0), "neck": (7, 0, 0), "smile": 0.7}),
+        (39, {"R": HEART_R, "spine": (5, 0, 0), "neck": (7, 0, 0), "smile": 0.7}),
         (48, {"R": HEART_R, "neck": (2, 0, 0), "smile": 0.5}),
         (53, {"R": HEART_VIA, "smile": 0.3}),
         (60, {}),
     ]),
-    # Cesaretlendirme (kılavuz: öne doğru yumuşak eğilme, yatıştırıcı jest): hafif öne eğilme, baş yana eğik,
-    # iki el avuç aşağı göğüs altında yavaşça iki kez "sakin, olur" diye iner
+    # Cesaretlendirme (kılavuz: öne doğru yumuşak eğilme): gövde hafif öne, baş hafif yana eğik ve öğrenciye dönük;
+    # sağ el bel-göğüs arasından yumuşakça öğrenciye uzanır (avuç yukarı-öne, "yapabilirsin"), kısa bir bekleyiş ve
+    # küçük ikinci vurgu; sol el bel önünde kalır
     "encourage": dict(kind="keys", frames=60, keys=[
         (0, {}),
-        (16, {"spine": (6, 0, 0), "neck": (3, 0, 6), **_soothe(0.02)}),
-        (25, {"spine": (7, 0, 0), "neck": (6, 0, 7), **_soothe(-0.03)}),
-        (33, {"spine": (7, 0, 0), "neck": (3, 0, 7), **_soothe(0.01)}),
-        (42, {"spine": (6, 0, 0), "neck": (6, 0, 6), **_soothe(-0.035)}),
+        (16, {"spine": (5, 0, 0), "neck": (-2, 0, 5), "R": _reach(-0.42, 0.0), "smile": 0.5}),
+        (27, {"spine": (7, 0, 0), "neck": (-3, 0, 6), "R": _reach(-0.47, 0.03), "smile": 0.7}),
+        (36, {"spine": (6, 0, 0), "neck": (-2, 0, 6), "R": _reach(-0.45, 0.01), "smile": 0.7}),
+        (44, {"spine": (7, 0, 0), "neck": (-3, 0, 5), "R": _reach(-0.47, 0.03), "smile": 0.6}),
         (60, {}),
     ]),
 }
+
+# Faz 4c: öğretmen çoğunlukla öğrenciye (kameraya) bakar. Başın aşağı eğimi (dinlenme pozuna göre, derece)
+# GAZE_LIFT["limit"]'in altına indiğinde fazlası GAZE_LIFT["keep"] oranına sıkıştırılır (boyun %40, baş %60).
+# Unity'de GazeController baş ve gözleri ayrıca kameraya çevirir. Muaf: tahtaya bakış, baş sallama, düşünme.
+GAZE_LIFT = {"limit": -9.0, "keep": 0.3, "skip": ["point_board", "nod", "think"]}
 
 LOOPING = ["idle_breathe", "talk_1", "talk_2", "talk_3", "listen"]
 SMILE_CLIPS = ["greet", "praise"]

@@ -294,6 +294,36 @@ def micro(q, f, n):
                    MI["head_roll"] * math.sin(2 * t + 5.1) - 0.7 * sway_roll))
 
 
+HEAD_FWD = REST_W[P + "Head"].inverted() @ Vector((0.0, -1.0, 0.0))   # yüzün önü, baş kemiği uzayında
+
+
+def head_pitch(q):
+    """Yüz yönünün yatayla açısı (derece; aşağı negatif)."""
+    W, _ = fk(q)
+    v = (W[P + "Head"] @ HEAD_FWD).normalized()
+    return math.degrees(math.asin(max(-1.0, min(1.0, v.z))))
+
+
+def gaze_lift(name, clip):
+    """Faz 4c: baş öğrenciden (kameradan) fazla aşağı bakmasın: sınırın altındaki eğim sıkıştırılır."""
+    g = C.GAZE_LIFT
+    if name in g["skip"]:
+        return
+    before, after = [], []
+    for f in range(len(clip)):
+        p0 = head_pitch(clip[f])
+        before.append(p0)
+        for _ in range(3):
+            p = head_pitch(clip[f])
+            want = p0 if p0 >= g["limit"] else g["limit"] + (p0 - g["limit"]) * g["keep"]
+            if abs(want - p) < 0.05:
+                break
+            apply_neck(clip[f], (p - want, 0.0, 0.0))   # + eğim = aşağı
+        after.append(head_pitch(clip[f]))
+    print("BAKIŞ %-13s baş eğimi en az %.1f -> %.1f, ortalama %.1f -> %.1f" %
+          (name, min(before), min(after), sum(before) / len(before), sum(after) / len(after)))
+
+
 def head_curve(keys, f):
     for (f0, v0), (f1, v1) in zip(keys, keys[1:]):
         if f0 <= f <= f1:
@@ -921,6 +951,7 @@ for name in order_names:
     if ONLY and name not in ONLY:
         continue
     clip, smile = results[name]
+    gaze_lift(name, clip)
     np.savez_compressed(os.path.join(OUT_DIR, name + ".npz"), bones=np.array(ORDER), quats=clip.astype(np.float32),
                         smile=smile.astype(np.float32), fps=np.array(C.FPS), loop=np.array(name in C.LOOPING))
     print("KLIP %-13s kare %4d  süre %.2f sn" % (name, clip.shape[0], (clip.shape[0] - 1) / C.FPS))

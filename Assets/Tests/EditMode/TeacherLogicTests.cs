@@ -144,6 +144,26 @@ namespace UmmanMekdep.Teacher.Tests
             Assert.AreEqual(10f, Vector3.Angle(forward, GazeController.ClampDirection(forward, near, 25f)), 0.01f);
         }
 
+        [Test]
+        public void HeadTurnsBackTowardStudentBeyondDeadZone()
+        {
+            Vector3 toStudent = Vector3.forward;
+            // jest başı 30° aşağı eğmiş: ölü bölge 5°, ağırlık 0,8 -> 25°'nin 20°'si geri alınır, 10° kalır
+            Vector3 face = Quaternion.Euler(30f, 0f, 0f) * toStudent;
+            Quaternion q = GazeController.HeadCorrection(face, toStudent, 0.8f, 5f, 30f);
+            Assert.AreEqual(10f, Vector3.Angle(q * face, toStudent), 0.05f);
+            Assert.Greater((q * face).y, face.y, "baş yukarı (öğrenciye) dönmeli");
+
+            // ölü bölgenin içindeki küçük baş hareketi (ör. konuşma vurgusu) olduğu gibi kalır
+            Vector3 small = Quaternion.Euler(4f, 0f, 0f) * toStudent;
+            Assert.AreEqual(Quaternion.identity, GazeController.HeadCorrection(small, toStudent, 0.8f, 5f, 30f));
+
+            // en büyük düzeltme sınırı
+            Vector3 far = Quaternion.Euler(80f, 0f, 0f) * toStudent;
+            Quaternion qf = GazeController.HeadCorrection(far, toStudent, 1f, 5f, 30f);
+            Assert.AreEqual(50f, Vector3.Angle(qf * far, toStudent), 0.05f);
+        }
+
         // ---- Göz kırpma ----
 
         [Test]

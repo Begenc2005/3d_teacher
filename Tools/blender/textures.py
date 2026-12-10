@@ -282,6 +282,48 @@ def _symmetric_hairline(color, tri, bones):
     return out
 
 
+def feather_open_borders(color, tri, part, px):
+    """Faz 4c: saç kabuğunun açık kenarları (tepe ve arkadaki pul kartlar, ense) dokuda opak bitiyordu; yakın
+    planda siluet köşeli/bloklu görünüyordu. Ağın sınır kenarlarına (3B'de tek üçgenin kullandığı kenar; UV dikişleri
+    sayılmaz) UV'de px pikselden yakın alfa yumuşakça sıfıra iner. Unity: çekirdek alfa >= 0,85 opak, altı saçak
+    karışımı (TeacherHair.shader)."""
+    from collections import Counter
+    h, w = color.shape[:2]
+    co = tri[part + "__co"].astype(np.float64)
+    uv = tri[part + "__uv"].astype(np.float64)
+    key = np.round(co, 5)
+    cnt = Counter()
+    for t in key:
+        for a, b in ((0, 1), (1, 2), (2, 0)):
+            cnt[frozenset((tuple(t[a]), tuple(t[b])))] += 1
+    dist = np.full((h, w), np.inf, np.float32)
+    nseg = 0
+    for t, u in zip(key, uv):
+        for a, b in ((0, 1), (1, 2), (2, 0)):
+            if cnt[frozenset((tuple(t[a]), tuple(t[b])))] != 1:
+                continue
+            nseg += 1
+            p0 = np.array([u[a, 0] * w, (1 - u[a, 1]) * h])
+            p1 = np.array([u[b, 0] * w, (1 - u[b, 1]) * h])
+            x0, x1 = int(max(0, min(p0[0], p1[0]) - px - 1)), int(min(w - 1, max(p0[0], p1[0]) + px + 1))
+            y0, y1 = int(max(0, min(p0[1], p1[1]) - px - 1)), int(min(h - 1, max(p0[1], p1[1]) + px + 1))
+            if x1 < x0 or y1 < y0:
+                continue
+            gx, gy = np.meshgrid(np.arange(x0, x1 + 1) + 0.5, np.arange(y0, y1 + 1) + 0.5)
+            d = p1 - p0
+            ll = max(float(d @ d), 1e-9)
+            tt = np.clip(((gx - p0[0]) * d[0] + (gy - p0[1]) * d[1]) / ll, 0, 1)
+            dd = np.hypot(gx - (p0[0] + tt * d[0]), gy - (p0[1] + tt * d[1])).astype(np.float32)
+            sub = dist[y0:y1 + 1, x0:x1 + 1]
+            np.minimum(sub, dd, out=sub)
+    k = np.clip(dist / px, 0, 1)
+    k = k * k * (3 - 2 * k)
+    out = color.copy()
+    out[..., 3] = out[..., 3] * k
+    print("saç açık kenar: %d kenar, %d px yumuşak geçiş" % (nseg, px))
+    return out
+
+
 def dark_brows(col):
     out = col.copy()
     base = hexc(S.LOOK.get("brow_color", "#1a120e"))
@@ -1088,6 +1130,9 @@ def main():
                                  if os.path.exists(hp.replace("_diffuse", "_normal")) else None))
             if "hair__uv" in tri:
                 p = Part(_symmetric_hairline(p.color, tri, bones), p.normal, p.ms)
+                fpx = S.HAIR_EDGE_FEATHER_PX.get(who, 0)
+                if fpx:
+                    p = Part(feather_open_borders(p.color, tri, "hair", fpx), p.normal, p.ms)
         elif part == "eyebrows":
             p = part_from_source(src["eyebrows"]["DiffuseTexture"], 512, 0.2, recolor=dark_brows)
         elif part == "eyelashes":

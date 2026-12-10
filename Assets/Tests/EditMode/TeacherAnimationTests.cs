@@ -273,6 +273,7 @@ namespace UmmanMekdep.Teacher.Tests
                         Log("[Render] stüdyo görünümü uygulandı");
                     }
                     var face = go.GetComponentInParent<FaceMoodController>();
+                    var gaze = go.GetComponentInParent<GazeController>();
                     var animator = go.GetComponent<Animator>();
                     animator.runtimeAnimatorController = null; // sahne kaydedilmez; idle durumu pozu ezmesin
                     foreach (SkinnedMeshRenderer smr in go.GetComponentsInChildren<SkinnedMeshRenderer>(true))
@@ -293,6 +294,12 @@ namespace UmmanMekdep.Teacher.Tests
                             if (framing != null)
                             {
                                 framing.ApplyForAspect((float)w / h);
+                            }
+                            if (gaze != null)
+                            {
+                                // Faz 4c: baş ve gözler bu kameraya (öğrenciye); poz her kadraj için yeniden örneklenir
+                                SamplePose(animator, TeacherAnimationSetup.LoadClip(clipName), t);
+                                gaze.SettleNow(TeacherNames.IsLoopingClip(clipName) ? null : clipName);
                             }
                             if (written == 0)
                             {

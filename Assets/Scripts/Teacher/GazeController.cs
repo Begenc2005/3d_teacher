@@ -11,8 +11,15 @@ namespace UmmanMekdep.Teacher
     /// Kemikler önce Humanoid eşlemesinden (HumanBodyBones.LeftEye/RightEye), yoksa adla
     /// (<see cref="TeacherNames.LeftEyeBoneNames"/>) aranır. Bulunamazsa uyarı loglanır ve bileşen boşta kalır.
     /// Animator'dan sonra çalışması için LateUpdate kullanır.
+    ///
+    /// Faz 4c: baş da öğrenciye döner. Jest klibinin baş pozu korunur; yüz yönü kameradan
+    /// <see cref="headDeadZone"/>'dan fazla saparsa fazlasının <see cref="headWeight"/> kadarı boyun ve başa
+    /// dağıtılarak geri alınır (küçük baş hareketleri, konuşma vurguları olduğu gibi kalır). point_board sırasında
+    /// bakış kendiliğinden tahtaya gider ve baş klipteki gibi tahtaya döner; nod ve think'te baş kendi hareketini yapar
+    /// (gözler yine öğrencide).
     /// </summary>
     [DisallowMultipleComponent]
+    [DefaultExecutionOrder(50)] // Animator'dan sonra, FaceMoodController'ın konuşma baş hareketinden önce
     public sealed class GazeController : MonoBehaviour
     {
         private const string Tag = "GazeController";
@@ -42,15 +49,47 @@ namespace UmmanMekdep.Teacher
         [Tooltip("Bakış değişiminin zaman sabiti (sn). Gözler hızlı (sakkadik) hareket eder.")]
         [Range(0.01f, 0.5f)] [SerializeField] private float shiftTime = 0.06f;
 
+        [Header("Baş (Faz 4c)")]
+        [Tooltip("Baş da öğrenciye döner (jest sırasında göz teması).")]
+        [SerializeField] private bool aimHead = true;
+
+        [Tooltip("Boş bırakılırsa aynı nesnede/çocuklarda aranır; point_board, nod, think buradan okunur.")]
+        [SerializeField] private GestureController gestures;
+
+        [Tooltip("Yüz yönünün kameradan bu kadar sapması (derece) serbest: klibin küçük baş hareketleri kalır.")]
+        [Range(0f, 20f)] [SerializeField] private float headDeadZone = 5f;
+
+        [Tooltip("Ölü bölgeyi aşan sapmanın geri alınan oranı.")]
+        [Range(0f, 1f)] [SerializeField] private float headWeight = 0.8f;
+
+        [Tooltip("Başa uygulanan en büyük düzeltme (derece).")]
+        [Range(0f, 45f)] [SerializeField] private float headMaxCorrection = 30f;
+
+        [Tooltip("Düzeltmenin boyna düşen payı (kalanı baş).")]
+        [Range(0f, 1f)] [SerializeField] private float neckShare = 0.35f;
+
+        [Tooltip("Baş düzeltmesinin açılıp kapanma zaman sabiti (sn; jest değişince).")]
+        [Range(0.01f, 1f)] [SerializeField] private float headBlendTime = 0.25f;
+
         private readonly WarnOnce _warn = new WarnOnce();
         private EyeState _left;
         private EyeState _right;
         private string _target = TeacherNames.GazeStudent;
         private Transform _characterRoot;
+        private bool _initialized;
+        private Transform _head;
+        private Transform _neck;
+        private Vector3 _headLocalForward;
+        private float _headBlend = 1f;
 
         public string CurrentTarget => _target;
 
         public bool HasEyes => _left != null || _right != null;
+
+        public bool HasHead => _head != null;
+
+        /// <summary>Son karede bakışın gittiği hedef (paket hedefi veya point_board sırasında tahta).</summary>
+        public string EffectiveTarget { get; private set; } = TeacherNames.GazeStudent;
 
         private sealed class EyeState
         {
@@ -62,6 +101,20 @@ namespace UmmanMekdep.Teacher
 
         private void Start()
         {
+            EnsureInit();
+        }
+
+        private void EnsureInit()
+        {
+            if (_initialized)
+            {
+                return;
+            }
+            _initialized = true;
+            if (gestures == null)
+            {
+                gestures = GetComponentInChildren<GestureController>();
+            }
             if (animator == null)
             {
                 animator = GetComponentInChildren<Animator>();
@@ -79,6 +132,15 @@ namespace UmmanMekdep.Teacher
 
             _left = CreateEye(leftEye);
             _right = CreateEye(rightEye);
+            if (animator != null && animator.isHuman && animator.avatar != null)
+            {
+                _head = animator.GetBoneTransform(HumanBodyBones.Head);
+                _neck = animator.GetBoneTransform(HumanBodyBones.Neck);
+            }
+            if (_head != null)
+            {
+                _headLocalForward = (Quaternion.Inverse(BindRotation(_head)) * _characterRoot.forward).normalized;
+            }
 
             if (!HasEyes)
             {
@@ -110,14 +172,145 @@ namespace UmmanMekdep.Teacher
 
         private void LateUpdate()
         {
+            StepNow(Time.deltaTime, gestures != null ? gestures.CurrentOneShot : null);
+        }
+
+        /// <summary>
+        /// Bir kare: önce baş, sonra gözler. <paramref name="gesture"/>: o an oynayan tek seferlik jest (yoksa null).
+        /// Düzenleme modundaki önizlemeler de bunu çağırır (LateUpdate orada çalışmaz).
+        /// </summary>
+        public void StepNow(float deltaTime, string gesture)
+        {
+            EnsureInit();
+            bool board = _target == TeacherNames.GazeBoard || gesture == TeacherNames.PointBoard;
+            EffectiveTarget = board ? TeacherNames.GazeBoard : TeacherNames.GazeStudent;
+
+            float want = aimHead && !board && gesture != TeacherNames.Nod && gesture != TeacherNames.Think ? 1f : 0f;
+            float kb = 1f - Mathf.Exp(-Mathf.Max(0f, deltaTime) / Mathf.Max(0.001f, headBlendTime));
+            _headBlend = Mathf.Lerp(_headBlend, want, kb);
+            AimHead(_headBlend);
+
             if (!HasEyes)
             {
                 return;
             }
-
-            float k = 1f - Mathf.Exp(-Time.deltaTime / Mathf.Max(0.001f, shiftTime));
+            float k = 1f - Mathf.Exp(-Mathf.Max(0f, deltaTime) / Mathf.Max(0.001f, shiftTime));
             UpdateEye(_left, k);
             UpdateEye(_right, k);
+        }
+
+        /// <summary>Bakış ve baş düzeltmesini hemen hedefe oturtur (önizleme karesi).</summary>
+        public void SettleNow(string gesture)
+        {
+            EnsureInit();
+            bool board = _target == TeacherNames.GazeBoard || gesture == TeacherNames.PointBoard;
+            _headBlend = aimHead && !board && gesture != TeacherNames.Nod && gesture != TeacherNames.Think ? 1f : 0f;
+            StepNow(10f, gesture);
+        }
+
+        private void AimHead(float blend)
+        {
+            if (_head == null || blend < 1e-3f)
+            {
+                return;
+            }
+            Vector3 eyes = EyeMidpoint();
+            Vector3 face = _head.rotation * _headLocalForward;
+            Vector3 toStudent = StudentDirection(eyes);
+            Quaternion corr = HeadCorrection(face, toStudent, headWeight * blend, headDeadZone, headMaxCorrection);
+            if (corr == Quaternion.identity)
+            {
+                return;
+            }
+            Quaternion headWorld = _head.rotation;
+            if (_neck != null && neckShare > 0f)
+            {
+                _neck.rotation = Quaternion.Slerp(Quaternion.identity, corr, neckShare) * _neck.rotation;
+            }
+            _head.rotation = corr * headWorld;
+        }
+
+        /// <summary>
+        /// Baş düzeltmesi (dünya döndürmesi): <paramref name="face"/> ile <paramref name="toTarget"/> arasındaki açı
+        /// <paramref name="deadZone"/>'u aşıyorsa, fazlasının <paramref name="weight"/> kadarı (en çok
+        /// <paramref name="maxCorrection"/>) en kısa yoldan geri alınır.
+        /// </summary>
+        public static Quaternion HeadCorrection(Vector3 face, Vector3 toTarget, float weight, float deadZone,
+            float maxCorrection)
+        {
+            if (face.sqrMagnitude < 1e-8f || toTarget.sqrMagnitude < 1e-8f || weight <= 0f)
+            {
+                return Quaternion.identity;
+            }
+            float angle = Vector3.Angle(face, toTarget);
+            if (angle <= deadZone || angle < 1e-3f)
+            {
+                return Quaternion.identity;
+            }
+            float corr = Mathf.Min((angle - deadZone) * Mathf.Clamp01(weight), maxCorrection);
+            return Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(face, toTarget), corr / angle);
+        }
+
+        private Vector3 EyeMidpoint()
+        {
+            if (_left != null && _right != null)
+            {
+                return 0.5f * (_left.Bone.position + _right.Bone.position);
+            }
+            if (_left != null)
+            {
+                return _left.Bone.position;
+            }
+            if (_right != null)
+            {
+                return _right.Bone.position;
+            }
+            return _head.position;
+        }
+
+        private Vector3 StudentDirection(Vector3 from)
+        {
+            Camera cam = studentCamera != null ? studentCamera : Camera.main;
+            if (cam == null)
+            {
+                return _characterRoot.forward;
+            }
+            Vector3 d = cam.transform.position - from;
+            return d.sqrMagnitude < 1e-6f ? _characterRoot.forward : d.normalized;
+        }
+
+        /// <summary>
+        /// Kemiğin bağlama (dinlenme) pozundaki dünya döndürmesi: deri bağlamasının bindpose'undan (önizlemede o an
+        /// örneklenmiş pozdan bağımsız). Kemik hiçbir deride yoksa o anki döndürme.
+        /// </summary>
+        private Quaternion BindRotation(Transform bone)
+        {
+            Transform root = _characterRoot != null ? _characterRoot : transform;
+            foreach (SkinnedMeshRenderer smr in root.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                if (smr.sharedMesh == null)
+                {
+                    continue;
+                }
+                Transform[] bones = smr.bones;
+                Matrix4x4[] binds = smr.sharedMesh.bindposes;
+                for (int i = 0; i < bones.Length && i < binds.Length; i++)
+                {
+                    if (bones[i] != bone)
+                    {
+                        continue;
+                    }
+                    Matrix4x4 m = smr.transform.localToWorldMatrix * binds[i].inverse;
+                    Vector3 fwd = m.GetColumn(2);
+                    Vector3 up = m.GetColumn(1);
+                    if (fwd.sqrMagnitude < 1e-10f || up.sqrMagnitude < 1e-10f)
+                    {
+                        break;
+                    }
+                    return Quaternion.LookRotation(fwd, up);
+                }
+            }
+            return bone.rotation;
         }
 
         private void UpdateEye(EyeState eye, float smoothing)
@@ -162,7 +355,7 @@ namespace UmmanMekdep.Teacher
                 studentDir = _characterRoot.forward;
             }
 
-            return _target == TeacherNames.GazeBoard
+            return EffectiveTarget == TeacherNames.GazeBoard
                 ? ComputeBoardDirection(studentDir, up, boardYaw, boardPitch)
                 : studentDir;
         }
@@ -205,13 +398,14 @@ namespace UmmanMekdep.Teacher
                 return null;
             }
 
-            // Bind/rest pozunda gözler karakterin önüne bakar; kemiğin yerel "ileri" eksenini buradan çıkarırız.
+            // Bind/rest pozunda gözler karakterin önüne bakar; kemiğin yerel "ileri" eksenini buradan çıkarırız
+            // (bindpose'tan: önizlemede ilk çağrı örneklenmiş bir jest pozunda olabilir).
             Vector3 forwardWorld = _characterRoot.forward;
             return new EyeState
             {
                 Bone = bone,
                 RestLocalRotation = bone.localRotation,
-                LocalForwardAxis = (Quaternion.Inverse(bone.rotation) * forwardWorld).normalized,
+                LocalForwardAxis = (Quaternion.Inverse(BindRotation(bone)) * forwardWorld).normalized,
                 CurrentParentDir = bone.parent != null
                     ? (Quaternion.Inverse(bone.parent.rotation) * forwardWorld).normalized
                     : forwardWorld,
