@@ -111,10 +111,7 @@ namespace UmmanMekdep.Teacher.Tests
                     T.StopSampling();
                     T.Log(sb.ToString());
                 }
-                foreach ((float up, float low, float stretch) in new[] { (0f, 0f, 0.05f), (1f, 1f, 0.05f), (0.5f, 0.5f, 0f) })
-                {
-                    Variant(clipName, src, times, up, low, stretch);
-                }
+                Variant(clipName, src, times, 0.5f, 0.5f, 0.05f, true);
                 var hd = ((ModelImporter)AssetImporter.GetAtPath(TeacherAnimationSetup.MaleModelPath)).humanDescription;
                 foreach (HumanBone hb in hd.human)
                 {
@@ -135,9 +132,10 @@ namespace UmmanMekdep.Teacher.Tests
         }
 
         /// <summary>Klip ve erkek modelinin kopyaları, başka büküm dağıtımı / esneme ile: Humanoid poz.</summary>
-        private static void Variant(string clipName, string src, float[] times, float up, float low, float stretch)
+        private static void Variant(string clipName, string src, float[] times, float up, float low, float stretch,
+                                    bool tpose)
         {
-            string tag = $"{up:0.0}_{low:0.0}_{stretch:0.00}".Replace('.', 'p');
+            string tag = $"{up:0.0}_{low:0.0}_{stretch:0.00}_{(tpose ? "T" : "A")}".Replace('.', 'p');
             string clipPath = $"{Dir}/{clipName}_{tag}.fbx";
             string chrPath = $"{Dir}/male_{tag}.fbx";
             foreach ((string from, string to) in new[] { (src, clipPath), (TeacherAnimationSetup.MaleModelPath, chrPath) })
@@ -151,6 +149,10 @@ namespace UmmanMekdep.Teacher.Tests
                 hd.upperArmTwist = up;
                 hd.lowerArmTwist = low;
                 hd.armStretch = stretch;
+                if (tpose)
+                {
+                    hd.skeleton = TPose(AssetDatabase.LoadAssetAtPath<GameObject>(to), hd.skeleton);
+                }
                 mi.humanDescription = hd;
                 mi.animationType = ModelImporterAnimationType.Human;
                 mi.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
@@ -172,7 +174,7 @@ namespace UmmanMekdep.Teacher.Tests
                 foreach (float t in times)
                 {
                     T.SamplePose(a, clip, t);
-                    T.Log($"[Yeniden-hedef] {clipName} t={t:0.0} büküm {up}/{low} esneme {stretch} human={a.isHuman}: {Arm(go.transform)}");
+                    T.Log($"[Yeniden-hedef] {clipName} t={t:0.0} büküm {up}/{low} esneme {stretch} T-poz={tpose} human={a.isHuman}: {Arm(go.transform)}");
                     T.StopSampling();
                 }
             }
@@ -181,6 +183,59 @@ namespace UmmanMekdep.Teacher.Tests
                 T.StopSampling();
                 Object.DestroyImmediate(go);
             }
+        }
+
+        /// <summary>Avatar iskelet açıklamasında kolları T-poza getirir (üst kol, ön kol, el yatay ve yana).</summary>
+        internal static SkeletonBone[] TPose(GameObject prefab, SkeletonBone[] sk)
+        {
+            var go = Object.Instantiate(prefab);
+            try
+            {
+                var map = new System.Collections.Generic.Dictionary<string, Transform>();
+                foreach (Transform t in go.GetComponentsInChildren<Transform>(true))
+                {
+                    map[t.name] = t;
+                }
+                map[sk[0].name] = go.transform;
+                foreach (SkeletonBone b in sk)
+                {
+                    if (map.TryGetValue(b.name, out Transform t))
+                    {
+                        t.localPosition = b.position;
+                        t.localRotation = b.rotation;
+                    }
+                }
+                foreach (string side in new[] { "Left", "Right" })
+                {
+                    Vector3 dir = go.transform.TransformDirection(side == "Left" ? Vector3.left : Vector3.right);
+                    Align(map, "mixamorig:" + side + "Arm", "mixamorig:" + side + "ForeArm", dir);
+                    Align(map, "mixamorig:" + side + "ForeArm", "mixamorig:" + side + "Hand", dir);
+                    Align(map, "mixamorig:" + side + "Hand", "mixamorig:" + side + "HandMiddle1", dir);
+                }
+                var outp = (SkeletonBone[])sk.Clone();
+                for (int i = 0; i < outp.Length; i++)
+                {
+                    if (map.TryGetValue(outp[i].name, out Transform t) && i > 0)
+                    {
+                        outp[i].rotation = t.localRotation;
+                    }
+                }
+                return outp;
+            }
+            finally
+            {
+                Object.DestroyImmediate(go);
+            }
+        }
+
+        private static void Align(System.Collections.Generic.Dictionary<string, Transform> map, string a, string b, Vector3 dir)
+        {
+            if (!map.TryGetValue(a, out Transform ta) || !map.TryGetValue(b, out Transform tb))
+            {
+                return;
+            }
+            Vector3 cur = (tb.position - ta.position).normalized;
+            ta.rotation = Quaternion.FromToRotation(cur, dir) * ta.rotation;
         }
 
         private static string Arm(Transform root)
