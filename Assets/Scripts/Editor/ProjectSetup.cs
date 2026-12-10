@@ -85,6 +85,12 @@ namespace UmmanMekdep.Teacher.Editor
             // lisansta kapatılabilir; 2,7 MB doku)
             PlayerSettings.SetIl2CppCodeGeneration(NamedBuildTarget.Android, Il2CppCodeGeneration.OptimizeSize);
             PlayerSettings.SplashScreen.show = false;
+            PlayerSettings.SplashScreen.showUnityLogo = false; // kapalı açılışta da logo dokusu pakete giriyordu
+            // Faz 4e: ASTC sonrası APK 61,8 MB. Görüntüyü etkilemeyen kazançlar: kullanılmayan köşe kanalları
+            // (gölgelendiricilerin okumadığı UV/renk) atılır; IL2CPP yönetilen kod ayıklaması orta düzey
+            // (çalışma zamanı kodunda yansıma yok)
+            PlayerSettings.stripUnusedMeshComponents = true;
+            PlayerSettings.SetManagedStrippingLevel(NamedBuildTarget.Android, ManagedStrippingLevel.Medium);
         }
 
         /// <summary>Demo sahnesi yoksa oluşturur: kamera (göz hizası, ~50 mm), ana + dolgu ışık, öğretmen kökü.</summary>
