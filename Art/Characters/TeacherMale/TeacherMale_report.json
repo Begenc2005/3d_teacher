@@ -3,7 +3,7 @@
  "bones": 65,
  "lods": {
   "LOD0": {
-   "tris": 24727,
+   "tris": 24799,
    "materials": [
     "TeacherMale_LOD0_Cards",
     "TeacherMale_LOD0_Cloth",
@@ -12,7 +12,7 @@
    ],
    "meshes": {
     "Body": {
-     "tris": 2306,
+     "tris": 2378,
      "materials": [
       "TeacherMale_LOD0_Skin"
      ],
@@ -85,7 +85,7 @@
    }
   },
   "LOD1": {
-   "tris": 8737,
+   "tris": 8738,
    "materials": [
     "TeacherMale_LOD1_Cards",
     "TeacherMale_LOD1_Cloth",
@@ -93,7 +93,7 @@
    ],
    "meshes": {
     "Body": {
-     "tris": 799,
+     "tris": 800,
      "materials": [
       "TeacherMale_LOD1_SkinMisc"
      ],

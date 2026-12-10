@@ -167,6 +167,52 @@ def reweight(rig, obj):
     return moved
 
 
+CUFF_HAND = 0.6           # kol ağzında bileğe en çok bu kadar el payı
+CUFF_RAMP = (0.86, 1.02)  # ön kol boyunca (dirsek 0 -> bilek 1) el payının arttığı bölge
+
+
+def cuff_smooth(rig, obj):
+    """Kıyafet kol ağızlarında (ceket kolu, gömlek manşeti, elbise kol ağzı) el payı halka boyunca aynı ve yumuşak:
+    yalnız ön kol eksenindeki konuma bağlı. Aktarılan ağırlıklar köşeden köşeye değişiyordu; bilek bükülünce kol
+    ağzı üçgen çentikle çekiliyor, gömlek manşeti ceket kolundan taşıyordu (birleşik ellerde yırtık gibi). Payın
+    tamamen kaldırılması da bükülen bilek derisini kol ağzından taşırıyordu."""
+    groups = {g.name: g for g in obj.vertex_groups}
+    mw = obj.matrix_world
+    rmw = rig.matrix_world
+    moved = 0
+    for side in SIDES:
+        fa, tw, hd = P + side + "ForeArm", names(side)[1], P + side + "Hand"
+        if hd not in groups or fa not in groups:
+            continue
+        g_tw = groups.get(tw) or obj.vertex_groups.new(name=tw)
+        groups[tw] = g_tw
+        idx = {groups[n].index: n for n in (fa, tw, hd)}
+        E = rmw @ rig.data.bones[fa].head_local
+        Wr = rmw @ rig.data.bones[hd].head_local
+        ew = Wr - E
+        for v in obj.data.vertices:
+            w = {idx[g.group]: g.weight for g in v.groups if g.group in idx}
+            T = sum(w.values())
+            if T < 1e-4:
+                continue
+            u = (mw @ v.co - E).dot(ew) / ew.length_squared
+            if u < CUFF_RAMP[0] - 0.05:
+                continue
+            h = CUFF_HAND * _smooth(CUFF_RAMP[0], CUFF_RAMP[1], u)
+            rest = T * (1.0 - h)
+            a, b = w.get(fa, 0.0), w.get(tw, 0.0)
+            if a + b < 1e-6:
+                a, b = 0.0, 1.0
+            vals = {fa: rest * a / (a + b), tw: rest * b / (a + b), hd: T * h}
+            for n, val in vals.items():
+                if val > 1e-4:
+                    groups[n].add([v.index], val, 'REPLACE')
+                else:
+                    groups[n].remove([v.index])
+            moved += 1
+    return moved
+
+
 def apply(rig, meshes):
     add_bones(rig)
     for o in meshes:
@@ -174,3 +220,5 @@ def apply(rig, meshes):
             n = reweight(rig, o)
             if n:
                 print("KOL YARDIMCI %s: %d köşe ağırlığı" % (o.name, n))
+            if o.name.split(".")[0].startswith("Outfit"):
+                print("MANŞET %s: %d köşe" % (o.name, cuff_smooth(rig, o)))
