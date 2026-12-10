@@ -45,6 +45,7 @@ namespace UmmanMekdep.Teacher.Tests
                     var animator = go.GetComponent<Animator>();
                     animator.runtimeAnimatorController = null;
                     float worst = 0f, worstT = -1f;
+                    string where = "";
                     int count = 0;
                     for (float t = 0f; t <= clip.length + 1e-4f; t += SampleStep)
                     {
@@ -56,10 +57,11 @@ namespace UmmanMekdep.Teacher.Tests
                         {
                             worst = depth;
                             worstT = t;
+                            where = LastWorst;
                         }
                     }
                     T.Log($"[İçeGeçme] {who} {name}: en derin {worst * 1000f:0.0} mm (t={worstT:0.0}), " +
-                          $">{LimitMeters * 1000f:0} mm köşe-kare {count}");
+                          $">{LimitMeters * 1000f:0} mm köşe-kare {count}; {where}");
                     if (worst > LimitMeters)
                     {
                         fails.Add($"{who} {name}: {worst * 1000f:0.0} mm (t={worstT:0.0} sn)");
@@ -77,6 +79,8 @@ namespace UmmanMekdep.Teacher.Tests
         // ------------------------------------------------------------------ ölçüm
 
         private enum Kind : byte { None, Arm, Torso }
+
+        internal static string LastWorst = "";
 
         private static Kind Classify(string bone)
         {
@@ -103,6 +107,8 @@ namespace UmmanMekdep.Teacher.Tests
         internal static (float, int) Measure(GameObject root)
         {
             var armP = new List<Vector3>();
+            var armInfo = new List<string>();
+            var triInfo = new List<string>();
             var triA = new List<Vector3>();
             var triB = new List<Vector3>();
             var triC = new List<Vector3>();
@@ -138,6 +144,7 @@ namespace UmmanMekdep.Teacher.Tests
                     if (kinds[i] == Kind.Arm)
                     {
                         armP.Add(v[i]);
+                        armInfo.Add(mname + ":" + bones[bw[i].boneIndex0].name);
                     }
                 }
                 int[] tris = baked.triangles;
@@ -154,6 +161,7 @@ namespace UmmanMekdep.Teacher.Tests
                     }
                     triA.Add(v[a]); triB.Add(v[b]); triC.Add(v[c]);
                     nA.Add(nr[a]); nB.Add(nr[b]); nC.Add(nr[c]);
+                    triInfo.Add(mname + ":" + bones[bw[a].boneIndex0].name);
                 }
                 Object.DestroyImmediate(baked);
             }
@@ -181,8 +189,10 @@ namespace UmmanMekdep.Teacher.Tests
             Vector3 origin = root.transform.position;
             float worst = 0f;
             int bad = 0;
-            foreach (Vector3 p in armP)
+            LastWorst = "";
+            for (int ai = 0; ai < armP.Count; ai++)
             {
+                Vector3 p = armP[ai];
                 Vector3Int c = CellOf(p);
                 float best = 0.04f * 0.04f;
                 int bestT = -1;
@@ -224,7 +234,11 @@ namespace UmmanMekdep.Teacher.Tests
                 {
                     bad++;
                 }
-                worst = Mathf.Max(worst, -sd);
+                if (-sd > worst)
+                {
+                    worst = -sd;
+                    LastWorst = $"kol {armInfo[ai]} p={p:F3} yüzey {triInfo[bestT]} q={bestQ:F3} n={n:F2}";
+                }
             }
             return (worst, bad);
         }
