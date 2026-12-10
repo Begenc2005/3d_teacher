@@ -52,6 +52,14 @@ namespace UmmanMekdep.Teacher.Tests
                         T.SamplePose(animator, clip, Mathf.Min(t, clip.length));
                         ArmHelperBones.ApplyTo(go);
                         (float depth, int n) = Measure(go);
+                        if (t < 1e-4f || depth > worst)
+                        {
+                            LastWorst += " | " + ArmPose(animator);
+                        }
+                        if (t < 1e-4f)
+                        {
+                            T.Log($"[İçeGeçmeKemik] {who} {name} t=0: {ArmPose(animator)}");
+                        }
                         count += n;
                         if (depth > worst)
                         {
@@ -81,6 +89,26 @@ namespace UmmanMekdep.Teacher.Tests
         private enum Kind : byte { None, Arm, Torso }
 
         internal static string LastWorst = "";
+
+        /// <summary>Kol kemiklerinin kalça uzayındaki konumları (Blender FK ile karşılaştırma için).</summary>
+        private static string ArmPose(Animator a)
+        {
+            Transform hips = a.GetBoneTransform(HumanBodyBones.Hips);
+            var sb = new System.Text.StringBuilder();
+            foreach (HumanBodyBones b in new[] { HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm,
+                         HumanBodyBones.LeftHand, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand })
+            {
+                Transform t = a.GetBoneTransform(b);
+                if (t != null && hips != null)
+                {
+                    Vector3 p = hips.InverseTransformPoint(t.position);
+                    sb.Append($"{b}={p:F3} ");
+                }
+            }
+            Transform root = a.transform;
+            sb.Append($"hipsW={root.InverseTransformPoint(hips.position):F3} hipsR={(Quaternion.Inverse(root.rotation) * hips.rotation).eulerAngles:F0}");
+            return sb.ToString();
+        }
 
         private static Kind Classify(string bone)
         {
