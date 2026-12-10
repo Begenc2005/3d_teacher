@@ -23,6 +23,18 @@ IDLE_SOURCE = ("m_idle_breathe_03", 0, 135)  # idle pozu = bu bölümün ilk kar
 OPEN = 0.15
 SOFT = 0.45   # gevşek açık el (parmaklar bitişik, hafif kıvrık)
 RELAX = 0.85
+# Faz 4d: uzanan/sunan el için Rocketbox rahat el pozu (idle kıvrımının %70'i: parmaklar bitişik, hafif kıvrık,
+# başparmak gevşek); 0,15–0,45 gibi yarım açık değerler parmakları "pençe" gibi ayırıyordu. Parmaklar kameraya
+# doğru değil öne-dışa bakar (önden bakışta kısalıp yumruk gibi görünmesin), avuç yukarı ve öğrenciye açık.
+REACH_FINGERS = 0.7
+
+# Faz 4d: boşta kalan kol (diğer el jest yaparken) gövde yanında sarkar (build_clips.side_arm_spec): Rocketbox
+# idle kaynağındaki kol, duruş uygulanmış; kıyafetten uzaklık (göğüs uzayı, m: x dışa, y öne, z yukarı) ve parmaklar
+SIDE_OFS = (0.02, -0.02, 0.0)
+SIDE_FINGERS = 1.0
+# Kol anahtarlarında "side" = bu sarkan kol. Tek elli jestlerde diğer el önce yana iner, jest bitince birleşik
+# ele döner; tek başına avuç yukarı bel önünde duran el ("garson tepsisi") yok.
+SIDE = "side"
 
 # Kalbe el (Türkmen saygı selamı): sağ el göğsün sol tarafına; geçişte el gövdenin önünden gelir.
 HEART_R = dict(pos=(0.075, -0.24, 0.17), fwd=(0.75, 0.15, 0.65), palm=(-0.1, 1.0, -0.1), pole=(-0.65, -0.45, -0.4),
@@ -48,14 +60,14 @@ EXPLAIN_L = dict(pos=(0.14, -0.33, -0.06), fwd=(0.3, -0.92, 0.22), palm=(-0.42, 
 
 def _approve(z):
     """Onay: sağ el göğüs önünde, avuç yukarı ve öğrenciye dönük, parmaklar açık."""
-    return dict(pos=(-0.12, -0.35, z), fwd=(-0.2, -0.9, 0.38), palm=(0.15, -0.35, 0.92), pole=(-0.6, 0.3, -0.4),
-                fingers=OPEN, space="chest")
+    return dict(pos=(-0.12, -0.35, z), fwd=(-0.5, -0.68, 0.45), palm=(0.3, -0.45, 0.84), pole=(-0.6, 0.3, -0.4),
+                fingers=REACH_FINGERS, space="chest")
 
 
 def _reach(y, z):
     """Cesaretlendirme: sağ el bel-göğüs arası yumuşakça öğrenciye uzanır, avuç yukarı-öne, parmaklar gevşek."""
-    return dict(pos=(-0.17, y, z), fwd=(-0.2, -0.93, 0.3), palm=(0.2, -0.5, 0.84), pole=(-0.65, 0.35, -0.55),
-                fingers=0.3, space="chest")
+    return dict(pos=(-0.17, y, z), fwd=(-0.55, -0.7, 0.35), palm=(0.3, -0.5, 0.8), pole=(-0.65, 0.35, -0.55),
+                fingers=REACH_FINGERS, space="chest")
 
 
 def _soothe(z):
@@ -113,12 +125,12 @@ CLIPS = {
                 hands=CLASP),
     # Tahtayı gösterme (mocap): gövde ve baş tahtaya döner; sağ üst kol gövde yanında hafif açık ve önde, dirsek
     # aşağıda, ön kol öne-dışa, avuç yukarı ve izleyiciye açık, parmaklar tahtaya (omuz kalkmaz, ceket omzu düz
-    # kalır; kol çapraz uzanmaz). Sol el bel önünde gevşek durur.
+    # kalır; kol çapraz uzanmaz). Sol kol gövde yanında sarkar (Faz 4d).
     "point_board": dict(kind="mocap", src="m_gestic_presentation_right_01",
                         warp=[(0, 20), (30, 70), (55, 100), (72, 128), (84, 150)], head_damp=0.55, low_to_clasp=True, edge=16,
                         torso_damp=0.35,
                         arm_ik={"R": (POINT_R, [(0, 0.0), (14, 0.4), (26, 1.0), (70, 1.0), (84, 0.0)]),
-                                "L": (REST_L, [(0, 0.0), (16, 1.0), (70, 1.0), (84, 0.0)])}),
+                                "L": (SIDE, [(0, 0.0), (16, 1.0), (70, 1.0), (84, 0.0)])}),
     # Açıklama (mocap, kadın oyuncu): iki avuç açık, göğüs önünde açıklayıcı jest
     # Faz 4b: mocap'te bilekler göğüs önünde çapraz geçiyordu (ön kol gövdeye 25-27 mm giriyordu); iki avuç
     # yukarı-içe açık, eller omuz genişliğinde ayrı "şöyle düşünün" anlatımı. Mocap %20 kalır (canlılık).
@@ -132,7 +144,9 @@ CLIPS = {
                    head=[(0, (0, 0, 0)), (14, (2, 0, 0)), (22, (5, 0, 0)), (30, (0, 0, 0)), (37, (4, 0, 0)),
                          (46, (0, 0, 0)), (60, (0, 0, 0))],
                    smile=[(0, 0.0), (12, 0.8), (22, 0.9), (46, 0.9), (60, 0.0)],
-                   arm_ik={"R": (dict(_approve(-0.04), fingers=SOFT), [(0, 0.0), (10, 0.5), (18, 1.0), (44, 1.0), (60, 0.0)])}),
+                   # Faz 4d: tek elli övgü: sağ el sunar (rahat el), sol kol yana sarkar
+                   arm_ik={"R": (_approve(-0.02), [(0, 0.0), (10, 0.5), (18, 1.0), (44, 1.0), (60, 0.0)]),
+                           "L": (SIDE, [(0, 0.0), (14, 1.0), (46, 1.0), (60, 0.0)])}),
     "greet": dict(kind="keys", frames=60, keys=[
         (0, {}),
         (8, {"R": HEART_VIA, "smile": 0.3}),
@@ -142,10 +156,10 @@ CLIPS = {
         (48, {"R": HEART_R, "neck": (2, 0, 0), "smile": 0.5}),
         (53, {"R": HEART_VIA, "smile": 0.3}),
         (60, {}),
-    ]),
+    ], arm_keys={"L": [(0, None), (3, None), (18, SIDE), (44, SIDE), (58, None), (60, None)]}),
     # Cesaretlendirme (kılavuz: öne doğru yumuşak eğilme): gövde hafif öne, baş hafif yana eğik ve öğrenciye dönük;
     # sağ el bel-göğüs arasından yumuşakça öğrenciye uzanır (avuç yukarı-öne, "yapabilirsin"), kısa bir bekleyiş ve
-    # küçük ikinci vurgu; sol el bel önünde kalır
+    # küçük ikinci vurgu; sol kol yana sarkar (Faz 4d)
     "encourage": dict(kind="keys", frames=60, keys=[
         (0, {}),
         (16, {"spine": (5, 0, 0), "neck": (-2, 0, 5), "R": _reach(-0.42, 0.0), "smile": 0.5}),
@@ -153,7 +167,7 @@ CLIPS = {
         (36, {"spine": (6, 0, 0), "neck": (-2, 0, 6), "R": _reach(-0.45, 0.01), "smile": 0.7}),
         (44, {"spine": (7, 0, 0), "neck": (-3, 0, 5), "R": _reach(-0.47, 0.03), "smile": 0.6}),
         (60, {}),
-    ]),
+    ], arm_keys={"L": [(0, None), (3, None), (17, SIDE), (42, SIDE), (58, None), (60, None)]}),
 }
 
 # Faz 4c: öğretmen çoğunlukla öğrenciye (kameraya) bakar. Başın aşağı eğimi (dinlenme pozuna göre, derece)

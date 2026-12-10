@@ -362,6 +362,35 @@ def lean_fix(src):
     return Wm[P + "Spine2"] @ W0[P + "Spine2"].inverted()
 
 
+def apply_arm_ik(name, spec, q, i):
+    """Kol mocap zamanlamasıyla bir IK hedefine karışır ("side" = gövde yanında sarkan kol)."""
+    for key, (tgt, wkeys) in spec.get("arm_ik", {}).items():
+        w = curve(wkeys, i)
+        if w > 1e-3:
+            side = SIDES[key]
+            cur = arm_spec_from_pose(q, side, (0.0, 0.0, 0.0))
+            tg = arm_target(tgt, side)
+            t = world_spec(q, dict(tg, space=tg.get("space", "world")))
+            fk_ = t.get("fingers")
+            t["fingers"] = None
+            fj = [IDX[n] for n in FINGERS if n.startswith(P + side)]
+            before = q[fj].copy()
+            solve_arm(q, side, interp_arm(cur, t, w))
+            if os.environ.get("HAND_DEBUG") == name and i == 30:
+                W_, P_ = fk(q)
+                print("IK hedef", tuple(round(x, 3) for x in Vector(t["pos"]) + CHEST_REST), "w", round(w, 2),
+                      "bilek", tuple(round(x, 3) for x in P_[P + side + "Hand"]),
+                      "baş", tuple(round(x, 3) for x in P_[P + "Head"]),
+                      "omuz", tuple(round(x, 3) for x in P_[P + side + "Arm"]))
+            if fk_ is not None:
+                tmp = q.copy()
+                for n in FINGERS:
+                    if n.startswith(P + side):
+                        tmp[IDX[n]] = curl_q(MOCAP_IDLE[IDX[n]], min(fk_, 1.5) if "Thumb" in n else fk_)
+                for k_, j_ in enumerate(fj):
+                    q[j_] = slerp_q(before[k_], tmp[j_], w)
+
+
 def build_mocap(name, spec):
     src = source(spec["src"])
     Rc = lean_fix(src)
@@ -396,8 +425,22 @@ def build_mocap(name, spec):
         if "hands" in spec:
             for key, side in SIDES.items():
                 solve_arm(clip[i], side, dict(spec["hands"][key]))
-        # el kalça hizasına indiğinde kol birleşik-el pozuna karışır: öğretmen jestler arasında ellerini önde
-        # birleştirir; kollar yanda sarkıp bol elbiseye/ceket eteğine girmez
+    # Faz 4d: el kalça hizasına indiğinde kol, diğer el de alçaktaysa birleşik-el pozuna, diğer el jest yapıyorsa
+    # gövde yanında sarkan kola karışır ("garson tepsisi" gibi tek başına avuç yukarı duran el olmasın). Diğer
+    # elin alçaklığı IK hedefleri uygulanmış haliyle ölçülür ve zamanda yumuşatılır.
+    N_ = len(clip)
+    low_w = {side: np.zeros(N_) for side in SIDES.values()}
+    for i in range(N_):
+        tmp = clip[i].copy()
+        apply_arm_ik(name, spec, tmp, i)
+        _, P_ = fk(tmp)
+        for side in SIDES.values():
+            low_w[side][i] = smooth((C.LOW_Z[1] - P_[P + side + "Hand"].z) / (C.LOW_Z[1] - C.LOW_Z[0]))
+    ker = np.exp(-0.5 * (np.arange(-9, 10) / 3.0) ** 2)
+    ker /= ker.sum()
+    both = {side: np.convolve(np.pad(low_w[SIDES[o]], 9, mode="edge"), ker, mode="valid")
+            for side, o in (("Right", "L"), ("Left", "R"))}
+    for i in range(N_):
         if spec.get("low_to_clasp"):
             for key, side in SIDES.items():
                 W_, P_ = fk(clip[i])
@@ -407,34 +450,12 @@ def build_mocap(name, spec):
                     cur = arm_spec_from_pose(clip[i], side, (0.0, 0.0, 0.0))
                     fj = [IDX[n] for n in FINGERS if n.startswith(P + side)]
                     before = clip[i][fj].copy()
-                    solve_arm(clip[i], side, interp_arm(cur, world_spec(clip[i], C.CLASP[key]), w))
+                    c = float(np.clip(both[side][i], 0.0, 1.0))
+                    rest = interp_arm(world_spec(clip[i], SIDE_ARM[side]), world_spec(clip[i], C.CLASP[key]), c)
+                    solve_arm(clip[i], side, interp_arm(cur, rest, w))
                     for k_, j_ in enumerate(fj):          # parmaklar da aynı oranda gevşek kıvrıma
                         clip[i][j_] = slerp_q(before[k_], clip[i][j_], w)
-        # kol mocap zamanlamasıyla bir IK hedefine karışır (kadraja sığan, gövdeye girmeyen uzanma)
-        for key, (tgt, wkeys) in spec.get("arm_ik", {}).items():
-            w = curve(wkeys, i)
-            if w > 1e-3:
-                side = SIDES[key]
-                cur = arm_spec_from_pose(clip[i], side, (0.0, 0.0, 0.0))
-                t = world_spec(clip[i], dict(tgt, space=tgt.get("space", "world")))
-                fk_ = t.get("fingers")
-                t["fingers"] = None
-                fj = [IDX[n] for n in FINGERS if n.startswith(P + side)]
-                before = clip[i][fj].copy()
-                solve_arm(clip[i], side, interp_arm(cur, t, w))
-                if os.environ.get("HAND_DEBUG") == name and i == 30:
-                    W_, P_ = fk(clip[i])
-                    print("IK hedef", tuple(round(x, 3) for x in Vector(t["pos"]) + CHEST_REST), "w", round(w, 2),
-                          "bilek", tuple(round(x, 3) for x in P_[P + side + "Hand"]),
-                          "baş", tuple(round(x, 3) for x in P_[P + "Head"]),
-                          "omuz", tuple(round(x, 3) for x in P_[P + side + "Arm"]))
-                if fk_ is not None:
-                    tmp = clip[i].copy()
-                    for n in FINGERS:
-                        if n.startswith(P + side):
-                            tmp[IDX[n]] = curl_q(MOCAP_IDLE[IDX[n]], min(fk_, 1.5) if "Thumb" in n else fk_)
-                    for k_, j_ in enumerate(fj):
-                        clip[i][j_] = slerp_q(before[k_], tmp[j_], w)
+        apply_arm_ik(name, spec, clip[i], i)
     clip = edge_blend(clip, spec.get("edge", 12))
     smile = np.array([curve(spec["smile"], i) for i in range(len(clip))]) if "smile" in spec else np.zeros(len(clip))
     return clip, smile
@@ -544,6 +565,36 @@ def idle_arm_spec(side):
 IDLE_ARM = {s: idle_arm_spec(s) for s in SIDES.values()}
 
 
+def side_arm_spec(side):
+    """Faz 4d: boşta kalan kol (diğer el jest yaparken): Rocketbox mocap duruşundaki gibi gövde yanında sarkar,
+    avuç içe (uyluğa) dönük, parmaklar idle'daki gibi gevşek kıvrık. Duruş (omuz aşağı/geri) uygulanır;
+    C.SIDE_OFS ile kıyafetten biraz uzak tutulur (x dışa, y öne, z yukarı; göğüs uzayı)."""
+    q = MOCAP_IDLE.copy()
+    keep_fixed_upright(q)
+    posture(q)
+    W, Pz = fk(q)
+    d = W[P + "Spine2"] @ REST_W[P + "Spine2"].inverted()
+    di = d.inverted()
+    M = W[P + side + "Hand"] @ HAND_OFS[side].inverted()
+    fwd, palm = M.col[1], M.col[2]
+    palm_c = Pz[P + side + "Hand"] + fwd * PALM_D[side]
+    elbow = Pz[P + side + "ForeArm"] - Pz[P + side + "Arm"]
+    pos = di @ (palm_c - Pz[P + "Spine2"])
+    ox, oy, oz = C.SIDE_OFS
+    pos += Vector(((ox if side == "Left" else -ox), oy, oz))
+    return dict(pos=tuple(pos), fwd=tuple(di @ fwd), palm=tuple(di @ palm), pole=tuple(di @ elbow),
+                fingers=C.SIDE_FINGERS, space="chest")
+
+
+SIDE_ARM = {s: side_arm_spec(s) for s in SIDES.values()}
+print("YAN KOL", {k: {f: tuple(round(x, 3) for x in v[f]) for f in ("pos", "fwd", "palm", "pole")} for k, v in SIDE_ARM.items()})
+
+
+def arm_target(t, side):
+    """Klip tarifindeki kol hedefi: dict ya da "side" (gövde yanında sarkan kol)."""
+    return dict(SIDE_ARM[side]) if isinstance(t, str) and t == "side" else dict(t)
+
+
 def to_chest(spec):
     """world_chest tarifini göğüs uzayına çevir (dinlenme göğsüne göre; dönüşsüz) -> enterpolasyon için."""
     if spec.get("space") == "chest":
@@ -640,11 +691,16 @@ def build_keys(name, spec, breath):
         a, b, u = key_value(keys, f, "neck", (0, 0, 0))
         apply_neck(q, tuple(x + (y - x) * u for x, y in zip(a, b)))
         for key, side in SIDES.items():
-            a, b, u = key_value(keys, f, key, None)
+            # arm_keys: bu kolun kendi anahtarları (diğer anahtar karelerinden bağımsız; None = idle)
+            ak = spec.get("arm_keys", {}).get(key)
+            if ak is not None:
+                a, b, u = key_value([(f_, {key: v_}) for f_, v_ in ak], f, key, None)
+            else:
+                a, b, u = key_value(keys, f, key, None)
             if a is None and b is None:
                 continue
-            a = IDLE_ARM[side] if a is None else dict(a)
-            b = IDLE_ARM[side] if b is None else dict(b)
+            a = IDLE_ARM[side] if a is None else arm_target(a, side)
+            b = IDLE_ARM[side] if b is None else arm_target(b, side)
             # dünya-göğüs uzayı: ara değerde gövdeye göre (dinlenme) sabit nokta
             for s_ in (a, b):
                 if s_["space"] == "world_chest":

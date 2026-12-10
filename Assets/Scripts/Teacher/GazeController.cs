@@ -68,6 +68,13 @@ namespace UmmanMekdep.Teacher
         [Tooltip("Düzeltmenin boyna düşen payı (kalanı baş).")]
         [Range(0f, 1f)] [SerializeField] private float neckShare = 0.35f;
 
+        [Tooltip("Öğrenciye bakarken başın yana yatıklığının (roll) geri alınan oranı; yatık baş ağzı eğik, " +
+                 "gülümsemeyi sırıtma gibi gösterir (Faz 4d).")]
+        [Range(0f, 1f)] [SerializeField] private float headLevelRoll = 0.75f;
+
+        [Tooltip("Yatıklık düzeltmesinin en büyük değeri (derece).")]
+        [Range(0f, 20f)] [SerializeField] private float headLevelMax = 10f;
+
         [Tooltip("Baş düzeltmesinin açılıp kapanma zaman sabiti (sn; jest değişince).")]
         [Range(0.01f, 1f)] [SerializeField] private float headBlendTime = 0.25f;
 
@@ -80,6 +87,7 @@ namespace UmmanMekdep.Teacher
         private Transform _head;
         private Transform _neck;
         private Vector3 _headLocalForward;
+        private Vector3 _headLocalUp;
         private float _headBlend = 1f;
 
         public string CurrentTarget => _target;
@@ -140,6 +148,7 @@ namespace UmmanMekdep.Teacher
             if (_head != null)
             {
                 _headLocalForward = (Quaternion.Inverse(BindRotation(_head)) * _characterRoot.forward).normalized;
+                _headLocalUp = (Quaternion.Inverse(BindRotation(_head)) * _characterRoot.up).normalized;
             }
 
             if (!HasEyes)
@@ -218,16 +227,42 @@ namespace UmmanMekdep.Teacher
             Vector3 face = _head.rotation * _headLocalForward;
             Vector3 toStudent = StudentDirection(eyes);
             Quaternion corr = HeadCorrection(face, toStudent, headWeight * blend, headDeadZone, headMaxCorrection);
-            if (corr == Quaternion.identity)
+            if (corr != Quaternion.identity)
             {
-                return;
+                Quaternion headWorld = _head.rotation;
+                if (_neck != null && neckShare > 0f)
+                {
+                    _neck.rotation = Quaternion.Slerp(Quaternion.identity, corr, neckShare) * _neck.rotation;
+                }
+                _head.rotation = corr * headWorld;
             }
-            Quaternion headWorld = _head.rotation;
-            if (_neck != null && neckShare > 0f)
+            face = _head.rotation * _headLocalForward;
+            Quaternion level = RollCorrection(face, _head.rotation * _headLocalUp, _characterRoot.up,
+                headLevelRoll * blend, headLevelMax);
+            _head.rotation = level * _head.rotation;
+        }
+
+        /// <summary>
+        /// Yatıklık düzeltmesi (dünya döndürmesi, yüz ekseni çevresinde): başın yukarısı <paramref name="up"/>
+        /// ile dikeyin yüz eksenine dik düzlemdeki açısının <paramref name="weight"/> kadarı (en çok
+        /// <paramref name="maxCorrection"/>) geri alınır. Baş eğimi (pitch) ve sapması (yaw) değişmez.
+        /// </summary>
+        public static Quaternion RollCorrection(Vector3 face, Vector3 up, Vector3 worldUp, float weight,
+            float maxCorrection)
+        {
+            if (face.sqrMagnitude < 1e-8f || weight <= 0f)
             {
-                _neck.rotation = Quaternion.Slerp(Quaternion.identity, corr, neckShare) * _neck.rotation;
+                return Quaternion.identity;
             }
-            _head.rotation = corr * headWorld;
+            Vector3 a = Vector3.ProjectOnPlane(up, face);
+            Vector3 b = Vector3.ProjectOnPlane(worldUp, face);
+            if (a.sqrMagnitude < 1e-8f || b.sqrMagnitude < 1e-8f)
+            {
+                return Quaternion.identity;
+            }
+            float roll = Vector3.SignedAngle(a, b, face);
+            float corr = Mathf.Clamp(roll * Mathf.Clamp01(weight), -maxCorrection, maxCorrection);
+            return Mathf.Abs(corr) < 1e-3f ? Quaternion.identity : Quaternion.AngleAxis(corr, face);
         }
 
         /// <summary>
