@@ -73,6 +73,9 @@ NEUTRAL_BAKE = {
 # kaldırıyor, sırıtma gibi görünüyordu: 0,40. Şekiller ayna simetrik (L = R).
 # Faz 4d (C2): dudak bölgesinin pürüzsüzlük artışı (ıslak dudak); kadında azaltıldı, yoksa 0,18
 LIP_GLOSS = {"female": 0.08}
+# Faz 4d (C2; kadın): yan dişler gölgede (textures.teeth_shade). inner/outer: ağız ortasından yanal uzaklık (m),
+# dark: en yanda koyulaşma oranı. Ön kesiciler (konuşmada görünen) aynı kalır.
+TEETH_SHADE = {"female": {"inner": 0.009, "outer": 0.020, "dark": 0.7}}
 # Faz 4c (C2; erkek): saç kabuğunun açık kenarlarında (tepe/arka pul kartlar, ense) alfa bu kadar piksel (2048'lik
 # saç dokusunda) boyunca yumuşakça sıfıra iner: yakın planda siluet köşeli görünmesin (textures.feather_open_borders)
 HAIR_EDGE_FEATHER_PX = {"male": 22}

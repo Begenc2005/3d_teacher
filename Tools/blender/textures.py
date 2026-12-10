@@ -857,6 +857,27 @@ def teeth_recolor(col):
     return out
 
 
+def teeth_shade(part, tri, shade):
+    """Faz 4d: ağız içindeki yan/arka dişler gölgede kalır (telefonda AO yok). Gülümsemede dudak köşesindeki
+    aralıktan görünen parlak yan dişler yarım profilde ince beyaz bir çizgi yapıp gülümsemeyi sırıtma gibi
+    gösteriyordu. Diş dokusu, ön kesicilerden (|x| < inner) yanlara (|x| > outer) doğru `dark` oranında
+    koyulaşır; dişin 3B konumu UV'den taranır."""
+    col = part.color.copy()
+    size = col.shape[0]
+    uv = tri["teeth__uv"].astype(np.float64)
+    co = tri["teeth__co"].astype(np.float64)
+    att, mask = rasterize(np.stack([uv[..., 0] * size, uv[..., 1] * size], -1), co, size, size)
+    att, mask = dilate(att, mask, 8)
+    cx = co[..., 0].mean()
+    ax = np.abs(att[..., 0] - cx)
+    t = np.clip((ax - shade["inner"]) / (shade["outer"] - shade["inner"]), 0, 1)
+    k = 1 - shade["dark"] * t * t * (3 - 2 * t)
+    k = np.where(mask, k, 1.0)
+    col[..., :3] *= k[..., None]
+    print("diş gölgesi: %d piksel, en koyu %.2f" % (mask.sum(), k.min()))
+    return Part(col, part.normal, part.ms)
+
+
 def scarf_part(region_px, edge_len=0.55):
     """Başörtüsü: krem zemin, seyrek küçük bordo güller (yeşil yapraklı), yüz kenarında bordo şerit +
     altın zikzak. UV düzeni teacher_spec.SCARF_UV: v >= band_v0 kenar şeridi (u = kenar boyunca),
@@ -1181,6 +1202,8 @@ def main():
             p = eye_part(src["eyes"]["DiffuseTexture"], 1024, S.STYLE)
         elif part == "teeth":
             p = part_from_source(src["teeth"]["DiffuseTexture"], 1024, 0.5, recolor=teeth_recolor)
+            if who in S.TEETH_SHADE:
+                p = teeth_shade(p, tri, S.TEETH_SHADE[who])
         elif part == "tongue":
             p = part_from_source(src["tongue"]["DiffuseTexture"], 1024, 0.5, bump=1.0)
         elif part == "silver":
