@@ -40,10 +40,16 @@ Kaynak: CI'daki Unity (URP, TeacherDemo sahnesi, telefon penceresi 1:1,85) gör�
      sapma 0,00°.
    - Baş yatıklığı: `GazeController` öğrenciye bakarken başın yana yatıklığının %75'ini (en çok 10°) geri alıyor.
      Yatık bir baş, simetrik bir ağzı bile eğik gösterir. Yakın planda ölçülen değerler: @@HEADPOSE@@.
-   - Asıl görünür neden: nötr yüze pişirilmiş güçlü gülümseme (0,55) ile Unity dinlenme gülümsemesinin (0,2)
-     toplamı, yarım profilde uzak ağız köşesini fazla kaldırıyordu. Islak dudak parlaklığı da o köşede ince
-     beyaz bir çizgi yapıyordu. Pişmiş gülümseme 0,40'a indirildi ve dudak parlaklığı azaltıldı
-     (`teacher_spec.NEUTRAL_BAKE`, `LIP_GLOSS`). Yüz hâlâ sıcak ve güler yüzlü.
+   - Asıl görünür neden: gülümsemede dudak köşeleri hafifçe aralanıyor ve aralıktan yan dişler görünüyor.
+     Telefonda ortam kapatması (AO) olmadığından bu dişler ağzın içinde gölgede kalmıyor, parlak beyaz
+     çıkıyordu. Yarım profilde yalnız uzak köşedeki bu ince beyaz çizgi görünüyor ve ağız tek taraftan
+     kalkıyormuş gibi okunuyordu: "sırıtma". Blender'da diş malzemesini kırmızıya boyayarak doğrulandı.
+   - Çözüm, üç adım:
+     - Yan dişler dokuda ağız ortasından yanlara doğru %70'e kadar koyulaştırıldı (`textures.teeth_shade`,
+       `teacher_spec.TEETH_SHADE`). Ön kesiciler, yani konuşurken görünen dişler, aynı kaldı.
+     - Nötr yüze pişirilen gülümseme 0,55'ten 0,40'a indi (`NEUTRAL_BAKE`).
+     - Dudak parlaklığı azaltıldı (`LIP_GLOSS`).
+   - Yüz hâlâ sıcak ve güler yüzlü.
 5. **Erkek alın saç çizgisi.** Piksel gürültüsü ve tel uçları kaldırıldı. Alın çizgisi artık 20 mm'lik yumuşak
    alfa geçişi (smoothstep) ile bitiyor, üstünde yalnız geniş ölçekli hafif bir dalga var
    (`teacher_spec.HAIRLINE_SOFT`).
