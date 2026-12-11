@@ -58,7 +58,11 @@ namespace UmmanMekdep.Teacher.Tests
                 AnimationClip idle = TeacherAnimationSetup.LoadClip(TeacherNames.IdleBreathe);
                 bool detail = false;
                 var gaze = go.GetComponentInParent<GazeController>();
-                foreach ((string view, float yaw) in new[] { ("front", 0f), ("halfprofile", 30f) })
+                // Faz 5a: kadında 3/4 (45°) ve yan (90°) dinlenme görünümleri de
+                var views = who == "TeacherFemale"
+                    ? new[] { ("front", 0f), ("halfprofile", 30f), ("threequarter", 45f), ("side", 90f) }
+                    : new[] { ("front", 0f), ("halfprofile", 30f) };
+                foreach ((string view, float yaw) in views)
                 {
                     T.SamplePose(animator, idle, 0f);
                     Quaternion r0 = go.transform.rotation;
@@ -75,6 +79,15 @@ namespace UmmanMekdep.Teacher.Tests
                     {
                         go.transform.rotation = r0;
                     }
+                }
+                if (who == "TeacherFemale")
+                {
+                    T.SamplePose(animator, idle, 0f);
+                    if (gaze != null)
+                    {
+                        gaze.SettleNow(null);
+                    }
+                    detail |= ShootCloseups(cam, go, who);
                 }
                 var face = go.GetComponentInParent<FaceMoodController>();
                 foreach (string clipName in TeacherNames.AllClips.Where(c => c != TeacherNames.IdleBreathe))
@@ -180,6 +193,64 @@ namespace UmmanMekdep.Teacher.Tests
                 ShaderUtil.allowAsyncCompilation = async;
                 EditorSceneManager.OpenScene(ProjectSetup.DemoScenePath, OpenSceneMode.Single);
             }
+        }
+
+        /// <summary>
+        /// Faz 5a: dinlenme pozunda üst gövde (göğüs hattı, omuz ve kollar) ve bel (eski üst/etek birleşimi)
+        /// yakın planları, önden ve 35° yandan. Kamera karakterin önünde (+Z), dikey görüş penceresi metre cinsinden.
+        /// </summary>
+        private static bool ShootCloseups(Camera cam, GameObject go, string who)
+        {
+            var animator = go.GetComponent<Animator>();
+            Transform neck = animator.GetBoneTransform(HumanBodyBones.Neck);
+            Transform hips = animator.GetBoneTransform(HumanBodyBones.Hips);
+            if (neck == null || hips == null)
+            {
+                return false;
+            }
+            Vector3 p0 = cam.transform.position;
+            Quaternion r0 = cam.transform.rotation;
+            float f0 = cam.fieldOfView;
+            bool detail = false;
+            const float dist = 0.9f;
+            var shots = new[]
+            {
+                ("chest", new Vector3(neck.position.x, neck.position.y - 0.19f, hips.position.z), 0.44f, 560, 560),
+                ("waist", new Vector3(hips.position.x, hips.position.y + 0.02f, hips.position.z), 0.32f, 560, 420),
+            };
+            try
+            {
+                foreach ((string part, Vector3 target, float height, int w, int h) in shots)
+                {
+                    foreach ((string view, float yaw) in new[] { ("front", 0f), ("threequarter", 35f) })
+                    {
+                        float a = yaw * Mathf.Deg2Rad;
+                        var pos = new Vector3(target.x - dist * Mathf.Sin(a), target.y, target.z + dist * Mathf.Cos(a));
+                        cam.transform.SetPositionAndRotation(pos, Quaternion.LookRotation(target - pos, Vector3.up));
+                        cam.fieldOfView = 2f * Mathf.Atan(0.5f * height / dist) * Mathf.Rad2Deg;
+                        List<GameObject> baked = T.BakeSkinning(go);
+                        Texture2D tex;
+                        try
+                        {
+                            tex = T.RenderCamera(cam, w, h);
+                        }
+                        finally
+                        {
+                            T.UnbakeSkinning(go, baked);
+                        }
+                        detail |= T.HasDetail(tex);
+                        File.WriteAllBytes(Path.Combine(Dir("stills"), $"{who}_closeup_{part}_{view}.jpg"),
+                                           tex.EncodeToJPG(92));
+                        Object.DestroyImmediate(tex);
+                    }
+                }
+            }
+            finally
+            {
+                cam.transform.SetPositionAndRotation(p0, r0);
+                cam.fieldOfView = f0;
+            }
+            return detail;
         }
 
         private static bool Shoot(Camera cam, TeacherFraming framing, GameObject go, int w, int h, string dir,

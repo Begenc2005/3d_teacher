@@ -107,7 +107,7 @@ if WHO == "female":
     # Faz 4: kazak kalçanın üstünde bitiyordu ve vücuda yapışıktı -> etek + dökümlü (bol) kesim
     import drape  # noqa: E402
     drape.extend_skirt(outfit, H, RIG, CUT_Z)
-    drape.loosen(outfit, RIG)
+    drape.loosen(outfit, RIG, H)
 
 for obj in [H, outfit]:
     for lb in LEG_BONES:
@@ -420,6 +420,10 @@ bpy.ops.object.modifier_apply(modifier=dm.name)
 
 decimate_plain(body, B.get("hands", 0.4))
 decimate_plain(outfit, B.get("outfit", 0.55))
+if WHO == "female":
+    # Faz 5a: elbise UV adaları aynı doku yoğunluğuna getirilip 2:1 atlas bölgesine yeniden yerleştirilir
+    # (etek üst gövdenin adasının devamı: belde dikiş/kesik yok)
+    drape.repack_uv(outfit, CUT_Z)
 
 
 def smooth_collar_notch(obj, radius=0.04, iters=14):
