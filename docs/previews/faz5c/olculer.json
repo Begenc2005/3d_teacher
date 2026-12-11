@@ -1,0 +1,122 @@
+{
+ "kadin_5c": {
+  "dinlenme_pozu": {
+   "stature": 1.6427,
+   "head_height": 0.2201,
+   "head_breadth": 0.1376,
+   "head_breadth_z": 1.5925,
+   "menton_z": 1.4225,
+   "biacromial": 0.3678,
+   "bideltoid": 0.41,
+   "bideltoid_z": 1.2439,
+   "hip_sil": 0.4183,
+   "hip_sil_z": 0.7686,
+   "stature_over_head": 7.4622,
+   "bideltoid_over_head": 2.9805,
+   "hip_over_shoulder": 1.0201,
+   "idle_biacromial": 0.3579,
+   "idle_bideltoid": 0.4092
+  },
+  "anatomik_durus": {
+   "stature": 1.6427,
+   "head_height": 0.2201,
+   "head_breadth": 0.1376,
+   "head_breadth_with_ears": 0.1813,
+   "biacromial": 0.3632,
+   "hip_skin": 0.3782,
+   "hip_skin_z": 0.7686,
+   "arm_joint_dist": 0.3354,
+   "stature_over_head": 7.4622
+  }
+ },
+ "kadin_5b": {
+  "dinlenme_pozu": {
+   "stature": 1.7979,
+   "head_height": 0.234,
+   "head_breadth": 0.1459,
+   "head_breadth_z": 1.7439,
+   "menton_z": 1.5639,
+   "biacromial": 0.3417,
+   "bideltoid": 0.3821,
+   "bideltoid_z": 1.4058,
+   "hip_sil": 0.4755,
+   "hip_sil_z": 0.8605,
+   "stature_over_head": 7.683,
+   "bideltoid_over_head": 2.6197,
+   "hip_over_shoulder": 1.2442,
+   "idle_biacromial": 0.3319,
+   "idle_bideltoid": 0.3928
+  },
+  "anatomik_durus": {
+   "stature": 1.7979,
+   "head_height": 0.234,
+   "head_breadth": 0.1459,
+   "head_breadth_with_ears": 0.192,
+   "biacromial": 0.3364,
+   "hip_skin": 0.4003,
+   "hip_skin_z": 0.8605,
+   "arm_joint_dist": 0.3077,
+   "stature_over_head": 7.683
+  }
+ },
+ "kadin_4e": {
+  "dinlenme_pozu": {
+   "stature": 1.7953,
+   "head_height": 0.2336,
+   "head_breadth": 0.1456,
+   "head_breadth_z": 1.7417,
+   "menton_z": 1.5617,
+   "biacromial": 0.3744,
+   "bideltoid": 0.4737,
+   "bideltoid_z": 1.3904,
+   "hip_sil": 0.4727,
+   "hip_sil_z": 0.8154,
+   "stature_over_head": 7.685,
+   "bideltoid_over_head": 3.2536,
+   "hip_over_shoulder": 0.9979,
+   "idle_biacromial": 0.3651,
+   "idle_bideltoid": 0.4681
+  },
+  "anatomik_durus": {
+   "stature": 1.7953,
+   "head_height": 0.2336,
+   "head_breadth": 0.1456,
+   "head_breadth_with_ears": 0.1916,
+   "biacromial": 0.3684,
+   "hip_skin": 0.3958,
+   "hip_skin_z": 0.8154,
+   "arm_joint_dist": 0.3361,
+   "stature_over_head": 7.685
+  }
+ },
+ "erkek": {
+  "dinlenme_pozu": {
+   "stature": 1.7481,
+   "head_height": 0.2414,
+   "head_breadth": 0.1401,
+   "head_breadth_z": 1.6917,
+   "menton_z": 1.5067,
+   "biacromial": 0.3963,
+   "bideltoid": 0.4952,
+   "bideltoid_z": 1.3688,
+   "hip_sil": 0.4077,
+   "hip_sil_z": 0.795,
+   "stature_over_head": 7.2409,
+   "bideltoid_over_head": 3.5356,
+   "hip_over_shoulder": 0.8233,
+   "idle_biacromial": 0.3884,
+   "idle_bideltoid": 0.4918
+  },
+  "anatomik_durus": {
+   "stature": 1.7481,
+   "head_height": 0.2414,
+   "head_breadth": 0.1401,
+   "head_breadth_with_ears": 0.1866,
+   "biacromial": 0.3912,
+   "hip_skin": 0.3863,
+   "hip_skin_z": 0.795,
+   "arm_joint_dist": 0.3815,
+   "stature_over_head": 7.2409
+  }
+ }
+}

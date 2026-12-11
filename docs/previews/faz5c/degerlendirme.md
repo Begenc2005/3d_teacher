@@ -1,0 +1,111 @@
+# Faz 5c: gerçek insan oranları (kadın)
+
+Faz 5a–5b'de kadının omzu daraltılmıştı (`measure-shoulder-dist-decr`). Bu kural iptal edildi: omuz başa göre çok dar,
+baş büyük görünüyordu. Bu fazda iki öğretmen de aynı yöntemle ölçüldü ve yalnız kadın gerçek yetişkin kadın oranlarına
+getirildi. Erkek modeline dokunulmadı: `Art/Characters/TeacherMale` ve `Assets/Characters/TeacherMale` değişmedi.
+Erkeğin ölçüleri aşağıda yalnız bilgi için yer alıyor.
+
+## Ölçüm yöntemi (`Tools/blender/proportions.py`, sonuçlar `olculer.json`)
+
+**Anatomik ölçüler.** A adımının `.blend`'inde, tam MakeHuman derisinde, ayakta duruşta alınır. Taban ağının köşe
+sıraları korunur.
+
+| Ölçü | Tanım |
+|---|---|
+| Boy | Kafa derisinin tepesi – taban |
+| Baş yüksekliği | Tepe – menton. Menton: orta hatta, pogonionun en çok 3,5 cm gerisindeki en alçak çene noktası |
+| Baş genişliği | Yüz-kafatasının en geniş yatay ölçüsü, kulaklar hariç. Kulak köşeleri MPFB `ears/*.target` dosyalarından |
+| Biakromiyal | İki akromiyon (omuz ucu kemik noktası) arası. Nokta MakeHuman ölçü cetvelindeki omuz ucu köşesi (8274): `measure-shoulder-dist` cetvelinin ucu ve üst kol uzunluğunun başı. Karşı taraf aynalı köşe |
+| Bideltoid | Kumaşlı omuz genişliği. Akromiyonun 3 cm üstü ile 8 cm altı arasında kumaşın en dış yatay ölçüsü |
+| Kalça (siluet) | Derinin en geniş kalça hizasında (±2 cm) kumaşın yatay ölçüsü, kollar hariç |
+
+**Son modelde.** Noktalar bağlı oldukları kemikle (klavikula, baş) bağlama (dinlenme) pozuna taşınır.
+
+**Idle pozunda.** Bideltoid ve biakromiyal ayrıca `idle_breathe` klibinin 0. karesinde de ölçülür; telefonda görülen
+duruş budur.
+
+## Sonuçlar (cm)
+
+| Ölçü | Hedef | Kadın 4e | Kadın 5b | **Kadın 5c** | Erkek (değişmedi) |
+|---|---|---|---|---|---|
+| Boy | ~165 | 179,5 | 179,8 | **164,3** | 174,8 |
+| Baş yüksekliği (tepe–çene) | | 23,4 | 23,4 | **22,0** | 24,1 |
+| **Boy / baş yüksekliği** | 7–7,5 | 7,68 | 7,68 | **7,46** | 7,24 |
+| Baş genişliği, kulaksız (kulaklı) | | 14,6 (19,2) | 14,6 (19,2) | **13,8** (18,1) | 14,0 (18,7) |
+| Biakromiyal, anatomik / dinlenme / idle | 36–38 | 36,8 / 37,4 / 36,5 | 33,6 / 34,2 / 33,2 | **36,3 / 36,8 / 35,8** | 39,1 / 39,6 / 38,8 |
+| Bideltoid, dinlenme / idle | 40–43 | 47,4 / 46,8 | 38,2 / 39,3 | **41,0 / 40,9** | 49,5 / 49,2 |
+| **Bideltoid / baş genişliği** | 2,7–3,0 | 3,25 | 2,62 | **2,98** | 3,54 |
+| Kalça siluet (deri) | | 47,3 (39,6) | 47,5 (40,0) | **41,8** (37,8) | 40,8 (38,6) |
+| **Kalça / omuz (bideltoid)** | 0,95–1,05 | 1,00 | 1,24 | **1,02** | 0,82 |
+
+Kadının ölçülerinin değişimi:
+
+- **Faz 5b.** Bideltoid / baş = 2,62 ve kalça / omuz = 1,24 idi: armut siluet, dar omuz, büyük görünen baş.
+- **Faz 4e.** Omuz kas/kumaş hacmiyle genişti: bideltoid / baş = 3,25, kubbe gibi deltoid.
+- **Faz 5c.** Bütün hedefler içinde.
+  - **Boy / baş 7,46.** Baş küçültülmedi; boy kısaltıldı.
+  - **Omuz.** Kemik genişliği 4e'ye yakın (biakromiyal 36,3 cm), ama kumaşlı omuz 41 cm: deltoid hacmi yok.
+
+**Erkek bilgi için ölçüldü, değiştirilmedi.**
+- Boy / baş 7,24: aralıkta.
+- Biakromiyal 39,1 cm: erkek için olağan.
+- Bideltoid / baş 3,54: kadın aralığının (2,7–3,0) üstünde. Erkek ceketi omuzda dolgulu ve kol başı bol; bu değer erkek
+  için gerçekçi.
+- Kalça / omuz 0,82: erkekte V siluet beklenir.
+
+## Ne değişti (yalnız kadın)
+
+**Boy: 1,80 → 1,64 m.**
+- Değişiklik: MakeHuman `height` makrosu 0,66 → 0,56 (`faces/female_3.json`).
+- Baş yüksekliği 23,4 → 22,0 cm, boy / baş 7,68 → 7,46.
+- Gövde kısaldı, baş küçültülmedi.
+
+**Omuz genişliği klavikula uzunluğuyla.**
+- Değişiklik: `measure-shoulder-dist-decr` 0,45 → **`measure-shoulder-dist-incr` 0,75** (MPFB'nin kendi hedefi, CC0).
+- Biakromiyal 33,6 → 36,3 cm (boy kısaldığı halde).
+- Deltoid hacmi artırılmadı: `upperarm-shoulder-muscle-decr` 1,0 kaldı; kol hedefleri aynı.
+
+**Elbise bolluğu.**
+- Gövde 13 → 8 mm, kalça/etek 22 → 12 mm, kol başı 12 → 6 mm.
+- Göğüs ölçüsü (`cupsize`) 0,3 → 0,2.
+- Etkileri:
+  - kalça silueti 47,5 → 41,8 cm;
+  - bideltoid 41,0 cm, yani baş genişliğinin 2,98 katı;
+  - point_board klibinde sağ elin göğüs önünden geçerken kumaşa girmesi (10 mm) giderildi.
+
+**Faz 5b'den korunanlar.**
+- Omuz hattı `shoulder.py` (eklem çevresinde göreli): boyundan omza 19° eğimli düz trapez hattı, 3 cm yarıçaplı
+  akromiyon köşesi, kubbe yok.
+- Set-in kol dikişi (`textures.SEAM`).
+- Kollar ince: kumaş çevresi üst kol 32,0 cm, ön kol 25,8 cm, oran **1,24–1,25** (≤ 1,3).
+
+**Unity kadrajı** (`TeacherFraming`).
+- Sorun: kadraj değerleri metre cinsinden ve erkeğe göre ayarlıydı. 1,64 m'lik kadın pencerede alçakta ve küçük
+  kalırdı.
+- Çözüm: kadraj artık öğretmenin bağlama pozundaki baş kemiği yüksekliği / erkeğinki oranıyla ölçekleniyor.
+  - Erkekte oran tam 1: kadrajı değişmedi.
+  - Kadında oran 0,94.
+  - Oran derinin bindpose matrisinden okunur, poza (jestlere) bağlı değildir.
+- Testler:
+  - Yeni EditMode testi `Framing_ScalesToTeacherHeight`.
+  - Klip testlerindeki yükseklik sınırları (kalça, el, greet'te el göğüste) aynı oranla ölçekleniyor.
+
+## Önizlemeler
+
+| Dosya | İçerik |
+|---|---|
+| `oranlar_tam_vucut.jpg` | Baştan ayağa, önden, ortografik; bağlama pozunda ölçü çizgileri. Çizgiler: boy, baş birimleri, baş genişliği, biakromiyal, bideltoid, kalça. Kadın (5c) ve erkek (değişmedi). Gri bacaklar modelde yok (kadrajda görünmüyor); oran için MakeHuman taban ağından eklendi |
+| `ust_govde_4e_5b_5c.jpg` | Önden üst gövde, idle pozu, Faz 4e / 5b / 5c yan yana (Blender). Her biri kendi boy ölçeğiyle, Unity kadrajı gibi |
+| `kadin_tam_boy_blender.jpg` | Kadın önden / 3/4 (45°) / yandan (90°), idle pozu (Blender) |
+| `gestures_TeacherFemale_blender.jpg` | 11 jestin her birinden 3 kare (%25, %50, %75), Blender |
+| `olculer.json` | Bütün ölçüler (anatomik ve dinlenme pozu, idle) |
+
+## Sınırlar ve denetimler
+
+- **Üçgen ve materyal.**
+  - LOD0 24.945 üçgen (≤ 25.000), LOD1 9.976 üçgen (≤ 10.000).
+  - Materyaller 4 / 3.
+  - Kemik sayısı değişmedi; köşe başına en çok 4 ağırlık.
+  - 15 vizem + 13 ifade, adları aynı.
+- **İçe geçme.** Blender `check_clips.py`, LOD0, her 2. kare, 12 klip: kol→gövde **0 köşe** (eşik 3 mm),
+  örtü→kol 0.
