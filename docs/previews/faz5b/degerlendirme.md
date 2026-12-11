@@ -69,4 +69,4 @@ Omuz artık kalçadan geniş değil.
   - Blender (`check_clips.py`, LOD0, her 2. kare): 12 klibin hepsinde kol→gövde **0 köşe** (eşik 3 mm).
   - Unity TeacherPenetrationTests (Humanoid eşlemesiyle, 12 klip): kadında bütün kliplerde en derin **0,0 mm**,
     >5 mm köşe-kare 0.
-- **CI.** EditMode 188/188 geçti. Android derlemesi: PR açıklamasına bakın.
+- **CI.** EditMode 188/188 geçti; Android derlemesi başarılı, APK **58,1 MB** (58.062.309 bayt ≤ 60.000.000).
