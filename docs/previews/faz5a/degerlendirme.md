@@ -1,7 +1,7 @@
 # Faz 5a: kadın gövdesi (kollar, göğüs, bel dikişi)
 
 Kaynak: Blender önce/sonra yakın planları (aynı sahne, ışık ve kamera; önce = Faz 4e modeli, sonra = bu dal) ve
-CI'daki Unity (URP, TeacherDemo sahnesi) çizimleri (`TeacherFaz4Previews`, çalışma `RUN_ID`). Erkek modeline
+CI'daki Unity (URP, TeacherDemo sahnesi) çizimleri (`TeacherFaz4Previews`, çalışma `48789035344`, commit `9d90f0d`). Erkek modeline
 dokunulmadı: `Art/Characters/TeacherMale` ve `Assets/Characters/TeacherMale` değişmedi.
 
 | Dosya | İçerik |
@@ -74,5 +74,5 @@ dokunulmadı: `Art/Characters/TeacherMale` ve `Assets/Characters/TeacherMale` de
 - **Üçgen ve materyal.** LOD0 24.929 / LOD1 9.978 üçgen (≤ 25.000 / 10.000). Materyaller 4 / 3, kemik sayısı
   değişmedi, köşe başına en çok 4 ağırlık; 15 vizem + 13 ifade adları aynı.
 - **İçe geçme.** Mevcut 12 klip yeni kadın ağıyla denendi (`check_clips.py`, LOD0, her 2. kare):
-  bütün kliplerde kol→gövde **0 köşe** (eşik 3 mm). Unity TeacherPenetrationTests: RESULT_PEN.
-- **CI.** EditMode RESULT_EM; Android RESULT_APK.
+  bütün kliplerde kol→gövde **0 köşe** (eşik 3 mm). Unity TeacherPenetrationTests (Humanoid eşlemesiyle, 12 klip): kadında bütün kliplerde en derin **0,0 mm**, >5 mm köşe-kare 0.
+- **CI.** EditMode 188/188 geçti; Android derlemesi başarılı, APK **58,1 MB** (58.057.169 bayt ≤ 60.000.000).
