@@ -222,5 +222,10 @@ for obj in meshes:
     obj.data.vertices.foreach_set("co", co.ravel())
     obj.data.update()
 
+if WHO == "female" and "Outfit" in bpy.data.objects:
+    # Faz 5b: omuz hattı dinlenme pozunda (trapez hattı + akromiyon köşesi + düşen kol; bkz. shoulder.py)
+    import shoulder  # noqa: E402
+    shoulder.square_shoulders(bpy.data.objects["Outfit"], RIG)
+
 bpy.ops.wm.save_as_mainfile(filepath=OUT)
 print("KAYDEDILDI", OUT)

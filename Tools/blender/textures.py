@@ -518,6 +518,11 @@ def suit_part(src_dir, size, tri=None, bones=None):
     return Part(col, nrm, ms)
 
 
+# Faz 5b: kol dikişi (m): düzlemin omuz ekleminden dışa uzaklığı ve eğimi, kol ekseninden en çok yarıçap, oluk genişliği
+# (Gauss sigma), kabartı yüksekliği birimi ve renk koyulaşması
+SEAM = {"offset": 0.035, "tilt": 0.0, "radius": 0.11, "width": 0.0018, "depth": 1.0, "shade": 0.08}
+
+
 def dress_part(tri, region_px, bones):
     """Bordo kadife elbise + yaka, göğüs ve manşet nakışları. Atlas bölgesinde doğrudan üretilir."""
     (x0, y0, x1, y1) = region_px
@@ -589,6 +594,27 @@ def dress_part(tri, region_px, bones):
     # (telefonda kas tanımı gibi tümsek görünüyordu); yalnız göğüs altından aşağı yumuşak dikey döküm kalır.
     fold = _dress_folds(P, mask2, bones, elbow=0.0, pit=0.0, back=0.0) * (~emb)
     hgt = hgt + fold
+    # Faz 5b: takma kol (set-in sleeve) dikişi omuz ucunda: kol eksenine dik, omuz ekleminden geçen düzlemle
+    # kumaşın kesiştiği halka. İnce oluk + iki yanında hafif kabarık dikiş payı, çok hafif koyu çizgi.
+    seam = np.zeros((H, W), np.float32)
+    for side in ("Left", "Right"):
+        sh, _ = b(side + "Arm")
+        el, _ = b(side + "ForeArm")
+        ax = (el - sh) / np.linalg.norm(el - sh)
+        # düzlem: omuz ucundan (eklemin 'offset' dışından) geçer, normali yatay dışa yönden kol eksenine doğru
+        # 'tilt' kadar döner (0 = dikey düzlem: önde ve arkada koltuk altına dik iner)
+        out = np.array([np.sign(sh[0]), 0.0, 0.0])
+        n = out * (1 - SEAM["tilt"]) + ax * SEAM["tilt"]
+        n /= np.linalg.norm(n)
+        v = P - sh
+        d = v @ n - SEAM["offset"]
+        radial = np.linalg.norm(v - (v @ ax)[..., None] * ax, axis=-1)
+        near = (radial < SEAM["radius"]) & mask2 & ~emb
+        g = np.exp(-0.5 * (d / SEAM["width"]) ** 2)
+        a = np.exp(-0.5 * ((np.abs(d) - 2.2 * SEAM["width"]) / SEAM["width"]) ** 2)
+        seam = np.maximum(seam, np.where(near, g, 0))
+        hgt = hgt + np.where(near, -SEAM["depth"] * g + 0.35 * SEAM["depth"] * a, 0)
+    col = col * (1.0 - SEAM["shade"] * seam[..., None])
     # ezik kadife: havın yönü bölgeden bölgeye değişir -> parlaklıkta düşük frekanslı lekeler
     crush = fbm(H, W, 24, 3, 31) - 0.5
     col = col * (1.0 + 0.05 * crush[..., None] * (~emb)[..., None])
