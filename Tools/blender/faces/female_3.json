@@ -2,12 +2,12 @@
   "id": "female_3",
   "label": "Kadın 3",
   "character": "female",
-  "summary": "Avrupa/İran yönü daha belirgin: uzun oval yüz, iri badem göz, hafif kemerli ince burun, belirgin yay dudak, yumuşak, hafif kavisli kaş. Faz 4: kaşlar yumuşatıldı (iç uç inik değil, daha açık ve seyrek), göz açıklığı rahatlatıldı. Faz 4b: kaş daha açık kahve ve ince (seyrek, kenarları incelir), kirpik daha hafif (üst kapakta sürme etkisi yok).",
+  "summary": "Avrupa/İran yönü daha belirgin: uzun oval yüz, iri badem göz, hafif kemerli ince burun, belirgin yay dudak, yumuşak, hafif kavisli kaş. Faz 4: kaşlar yumuşatıldı (iç uç inik değil, daha açık ve seyrek), göz açıklığı rahatlatıldı. Faz 4b: kaş daha açık kahve ve ince (seyrek, kenarları incelir), kirpik daha hafif (üst kapakta sürme etkisi yok). Faz 5c: gerçek insan oranları; boy ~1,64 m (height 0,66 -> 0,56, boy/baş 7,46).",
   "macro": {
     "age": 0.56,
     "weight": 0.45,
     "muscle": 0.22,
-    "height": 0.66,
+    "height": 0.56,
     "proportions": 0.65,
     "race": {
       "caucasian": 0.7,

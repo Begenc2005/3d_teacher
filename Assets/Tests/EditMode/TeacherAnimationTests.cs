@@ -175,6 +175,8 @@ namespace UmmanMekdep.Teacher.Tests
                     var animator = go.GetComponent<Animator>();
                     Assert.IsNotNull(animator);
                     Assert.IsTrue(animator.isHuman, model + ": Humanoid değil");
+                    // Faz 5c: öğretmenlerin boyu farklı; yükseklik sınırları boy oranıyla (erkekte 1) ölçeklenir
+                    float k = TeacherFraming.TeacherScale(go.transform, animator);
                     foreach (float t in new[] { 0f, clip.length * 0.5f })
                     {
                         string how = SamplePose(animator, clip, t);
@@ -184,13 +186,13 @@ namespace UmmanMekdep.Teacher.Tests
                         Vector3 hips = animator.GetBoneTransform(HumanBodyBones.Hips).position;
                         Vector3 head = animator.GetBoneTransform(HumanBodyBones.Head).position;
                         string at = $"{name} / {Path.GetFileNameWithoutExtension(model)} t={t:0.00}";
-                        Assert.That(hips.y, Is.InRange(0.85f, 1.25f), at + ": kalça yüksekliği " + hips);
+                        Assert.That(hips.y, Is.InRange(0.85f * k, 1.25f * k), at + ": kalça yüksekliği " + hips);
                         Assert.That(Mathf.Abs(hips.x) + Mathf.Abs(hips.z), Is.LessThan(0.15f), at + ": kalça kaymış " + hips);
                         Assert.That(head.y - hips.y, Is.InRange(0.45f, 0.75f), at + ": baş kalçanın üstünde değil");
                         foreach (HumanBodyBones hb in new[] { HumanBodyBones.LeftHand, HumanBodyBones.RightHand })
                         {
                             Vector3 h = animator.GetBoneTransform(hb).position;
-                            Assert.That(h.y, Is.InRange(0.65f, 1.75f), at + ": " + hb + " " + h);
+                            Assert.That(h.y, Is.InRange(0.65f * k, 1.75f * k), at + ": " + hb + " " + h);
                             Assert.That(Mathf.Abs(h.x), Is.LessThan(0.6f), at + ": " + hb + " " + h);
                         }
                     }
@@ -199,7 +201,7 @@ namespace UmmanMekdep.Teacher.Tests
                         // el göğüste: klip gerçekten uygulanıyor (bağlama pozunda eller kalça hizasında)
                         SamplePose(animator, clip, 1.0f);
                         Vector3 rh = animator.GetBoneTransform(HumanBodyBones.RightHand).position;
-                        Assert.That(rh.y, Is.GreaterThan(1.15f), "greet: sağ el göğse kalkmadı " + rh);
+                        Assert.That(rh.y, Is.GreaterThan(1.15f * k), "greet: sağ el göğse kalkmadı " + rh);
                         Assert.That(Mathf.Abs(rh.x), Is.LessThan(0.2f), "greet: sağ el göğüs önünde değil " + rh);
                     }
                 }
@@ -223,6 +225,43 @@ namespace UmmanMekdep.Teacher.Tests
             TeacherFraming.Solve(3f / 4f, 1.55f, 27f, 1.84f, 0.98f, 0.27f, out Vector3 pos, out Vector3 target);
             Assert.AreEqual(1.791f, pos.z, 0.002f);
             Assert.AreEqual(1.41f, target.y, 0.002f);
+        }
+
+        /// <summary>
+        /// Faz 5c: kadraj öğretmenin boyuna göre ölçeklenir (bağlama pozundaki baş kemiği / erkeğinki). Erkekte oran
+        /// tam 1 (kadraj değişmez), kadında (~1,64 m) daha küçük; oran poza bağlı değildir.
+        /// </summary>
+        [Test]
+        public void Framing_ScalesToTeacherHeight()
+        {
+            float male = 0f, female = 0f;
+            foreach (string model in new[] { TeacherAnimationSetup.MaleModelPath, TeacherAnimationSetup.FemaleModelPath })
+            {
+                var go = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(model));
+                try
+                {
+                    var animator = go.GetComponent<Animator>();
+                    float k = TeacherFraming.TeacherScale(go.transform, animator);
+                    SamplePose(animator, TeacherAnimationSetup.LoadClip(TeacherNames.PointBoard), 1.0f);
+                    Assert.AreEqual(k, TeacherFraming.TeacherScale(go.transform, animator), 1e-5f, model + ": ölçek poza bağlı");
+                    Log($"[Kadraj] {Path.GetFileNameWithoutExtension(model)} boy ölçeği {k:0.000}");
+                    if (model == TeacherAnimationSetup.MaleModelPath)
+                    {
+                        male = k;
+                    }
+                    else
+                    {
+                        female = k;
+                    }
+                }
+                finally
+                {
+                    StopSampling();
+                    Object.DestroyImmediate(go);
+                }
+            }
+            Assert.AreEqual(1f, male, 0f, "erkek kadrajı değişmemeli");
+            Assert.That(female, Is.InRange(0.9f, 0.97f), "kadın boy ölçeği");
         }
 
         // ------------------------------------------------------------------ CI ekran görüntüsü

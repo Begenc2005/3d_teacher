@@ -3,7 +3,7 @@
  "bones": 65,
  "lods": {
   "LOD0": {
-   "tris": 24929,
+   "tris": 24945,
    "materials": [
     "TeacherFemale_LOD0_Cards",
     "TeacherFemale_LOD0_Cloth",
@@ -12,7 +12,7 @@
    ],
    "meshes": {
     "Body": {
-     "tris": 2652,
+     "tris": 2655,
      "materials": [
       "TeacherFemale_LOD0_Skin"
      ],
@@ -44,7 +44,7 @@
      "max_influences": 1
     },
     "Head": {
-     "tris": 11718,
+     "tris": 11731,
      "materials": [
       "TeacherFemale_LOD0_Skin",
       "TeacherFemale_LOD0_Cards",
@@ -101,7 +101,7 @@
    }
   },
   "LOD1": {
-   "tris": 9977,
+   "tris": 9976,
    "materials": [
     "TeacherFemale_LOD1_Cards",
     "TeacherFemale_LOD1_Cloth",
@@ -179,7 +179,7 @@
      "max_influences": 4
     },
     "Headscarf": {
-     "tris": 1500,
+     "tris": 1499,
      "materials": [
       "TeacherFemale_LOD1_Cloth"
      ],

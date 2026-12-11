@@ -13,6 +13,11 @@ namespace UmmanMekdep.Teacher
     /// Değerler Tools/blender/anim/framing.py ile aynıdır (jest klipleri bu kadraja göre denetlenir:
     /// eller pencerenin içinde kalır). Öğretmen kökü (ayak tabanı) <see cref="teacher"/> konumundadır ve +Z'ye
     /// (kameraya) bakar.
+    ///
+    /// Faz 5c: öğretmenlerin boyu farklı (kadın ~1,64 m, erkek ~1,75 m). Kadraj değerleri erkeğe göre metre
+    /// cinsindendir; <see cref="scaleToTeacher"/> açıkken hepsi öğretmenin bağlama (dinlenme) pozundaki baş kemiği
+    /// yüksekliği / <see cref="ReferenceHeadHeight"/> oranıyla ölçeklenir. Böylece her öğretmen pencerede aynı
+    /// oranda görünür; oran poza (jestlere) bağlı değildir. Erkekte oran 1'dir.
     /// </summary>
     [ExecuteAlways]
     [RequireComponent(typeof(Camera))]
@@ -23,6 +28,9 @@ namespace UmmanMekdep.Teacher
         public const float DefaultTop = 1.84f;
         public const float DefaultBottom = 0.98f;
         public const float DefaultHalfWidth = 0.27f;
+
+        /// <summary>Kadraj değerlerinin ayarlandığı öğretmenin (TeacherMale) bağlama pozunda baş kemiği yüksekliği (m).</summary>
+        public const float ReferenceHeadHeight = 1.5914f;
 
         [Tooltip("Öğretmenin kökü (ayak tabanı). Boşsa dünya orijini.")]
         [SerializeField] private Transform teacher;
@@ -42,7 +50,12 @@ namespace UmmanMekdep.Teacher
         [Tooltip("Görünmesi gereken yarı genişlik (m): omuzlar + pay.")]
         [SerializeField] private float halfWidth = DefaultHalfWidth;
 
+        [Tooltip("Kadrajı öğretmenin boyuna göre ölçekle (baş kemiği yüksekliği / referans).")]
+        [SerializeField] private bool scaleToTeacher = true;
+
         private Camera _camera;
+        private Animator _scaledFor;
+        private float _scale = 1f;
 
         public Transform Teacher
         {
@@ -108,13 +121,69 @@ namespace UmmanMekdep.Teacher
             {
                 _camera = GetComponent<Camera>();
             }
-            Solve(aspect, eyeHeight, verticalFov, top, bottom, halfWidth, out Vector3 pos, out Vector3 target);
             Transform root = teacher;
+            float k = scaleToTeacher ? ScaleFor(root) : 1f;
+            Solve(aspect, eyeHeight * k, verticalFov, top * k, bottom * k, halfWidth * k, out Vector3 pos, out Vector3 target);
             Vector3 p = root != null ? root.TransformPoint(pos) : pos;
             Vector3 t = root != null ? root.TransformPoint(target) : target;
             Vector3 up = root != null ? root.up : Vector3.up;
             transform.SetPositionAndRotation(p, Quaternion.LookRotation(t - p, up));
             _camera.fieldOfView = verticalFov;
+        }
+
+        /// <summary>Şu anki öğretmen modeli için kadraj ölçeği (model değişince yeniden hesaplanır).</summary>
+        public float ScaleFor(Transform root)
+        {
+            Animator animator = root != null ? root.GetComponentInChildren<Animator>() : null;
+            if (animator != _scaledFor)
+            {
+                _scaledFor = animator;
+                _scale = TeacherScale(root, animator);
+            }
+            return _scale;
+        }
+
+        /// <summary>
+        /// Baş kemiğinin bağlama pozundaki yüksekliği (öğretmen kökünde) / <see cref="ReferenceHeadHeight"/>.
+        /// Bağlama pozu derinin bindpose matrisinden okunur: canlandırmadan bağımsızdır. %1'den küçük fark 1 sayılır.
+        /// </summary>
+        public static float TeacherScale(Transform root, Animator animator)
+        {
+            if (root == null || animator == null || !animator.isHuman)
+            {
+                return 1f;
+            }
+            Transform head = animator.GetBoneTransform(HumanBodyBones.Head);
+            if (head == null)
+            {
+                return 1f;
+            }
+            foreach (SkinnedMeshRenderer smr in root.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                Mesh mesh = smr.sharedMesh;
+                if (mesh == null)
+                {
+                    continue;
+                }
+                Transform[] bones = smr.bones;
+                Matrix4x4[] bind = mesh.bindposes;
+                for (int i = 0; i < bones.Length && i < bind.Length; i++)
+                {
+                    if (bones[i] != head)
+                    {
+                        continue;
+                    }
+                    Matrix4x4 world = smr.transform.localToWorldMatrix * bind[i].inverse;
+                    float y = root.InverseTransformPoint(world.GetColumn(3)).y;
+                    float k = y / ReferenceHeadHeight;
+                    if (k < 0.5f || k > 1.5f)
+                    {
+                        return 1f;
+                    }
+                    return Mathf.Abs(k - 1f) < 0.01f ? 1f : k;
+                }
+            }
+            return 1f;
         }
     }
 }
