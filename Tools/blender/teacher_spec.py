@@ -160,6 +160,22 @@ DRESS = {
     "collar_keep": 0.05,     # boyun kemiğinin bu kadar altına kadar yaka değişmez
     "relax_iters": 6,
 }
+# Faz 5b: kadın elbisesinde omuz hattı (shoulder.py, dinlenme pozunda; m, derece)
+SHOULDER = {
+    "slope_deg": 19.0,       # boyun dibinden omuz ucuna trapez hattı eğimi (önden)
+    "corner_r": 0.03,       # akromiyon köşesinin yarıçapı (yumuşak ama belirgin)
+    "arm_tilt": 0.14,        # köşeden aşağı yan çizgi: kolun dinlenme açısı (tan 8°)
+    "neck_dx": 0.065,        # trapez hattının başı: omuz ekleminin bu kadar içi (yaka dışı)
+    "side_ref_dz": 0.13,     # yan çizginin referansı: omuz ekleminin bu kadar altındaki kol dış yüzü
+    "centre_dx": -0.01,      # eşleme merkezi (omuz eklemine göre)
+    "centre_dz": -0.02,
+    "radius": 0.16,          # etki bölgesi (merkezden)
+    "inner": 0.075,
+    "fade_deg": 20.0,        # açı aralığının uçlarında yumuşak geçiş
+    "min_ratio": 0.8,
+    "max_ratio": 1.3,
+    "relax_iters": 3,        # eşlemeden sonra bölgede hafif Laplace (seyrek ağda faset kalmasın)
+}
 CORNEA_BULGE = 0.0014  # iris üzerindeki kornea kubbesi (m)
 # MPFB brown_eye.png'de iris merkezleri (UV, v yukarı) ve yarıçapı (ölçüldü)
 IRIS_UV = ((0.2886, 0.2906), (0.7046, 0.7027))
@@ -303,7 +319,8 @@ CHARACTERS = {
         # Faz 5a: kas tanımı olmayan ince, yumuşak kadın kolu ve dar omuz (MPFB'nin kendi hedefleri, CC0).
         # Kas makrosu da düşük (yüz dosyası); göğüs alçakgönüllü ve yumuşak, göğüs kası düz.
         "detail_targets": [(s + n, w) for s in ("l-", "r-") for n, w in (
-            ("upperarm-muscle-decr", 0.8), ("upperarm-shoulder-muscle-decr", 0.8),
+            # Faz 5b: deltoid (omuz kası) 0,8 -> 1,0
+            ("upperarm-muscle-decr", 0.8), ("upperarm-shoulder-muscle-decr", 1.0),
             ("upperarm-fat-decr", 0.3), ("upperarm-scale-horiz-decr", 0.35), ("upperarm-scale-depth-decr", 0.35),
             ("lowerarm-muscle-decr", 0.5))] + [
             ("measure-shoulder-dist-decr", 0.45), ("torso-muscle-pectoral-decr", 0.6),

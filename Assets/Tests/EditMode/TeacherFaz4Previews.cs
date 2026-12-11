@@ -197,7 +197,7 @@ namespace UmmanMekdep.Teacher.Tests
 
         /// <summary>
         /// Faz 5a: dinlenme pozunda üst gövde (göğüs hattı, omuz ve kollar) ve bel (eski üst/etek birleşimi)
-        /// yakın planları, önden ve 35° yandan. Kamera karakterin önünde (+Z), dikey görüş penceresi metre cinsinden.
+        /// yakın planları; Faz 5b: omuz hattı yakın planı; önden ve 35° yandan. Kamera karakterin önünde (+Z), dikey görüş penceresi metre cinsinden.
         /// </summary>
         private static bool ShootCloseups(Camera cam, GameObject go, string who)
         {
@@ -217,6 +217,8 @@ namespace UmmanMekdep.Teacher.Tests
             {
                 ("chest", new Vector3(neck.position.x, neck.position.y - 0.19f, hips.position.z), 0.44f, 560, 560),
                 ("waist", new Vector3(hips.position.x, hips.position.y + 0.02f, hips.position.z), 0.32f, 560, 420),
+                // Faz 5b: omuz hattı (boyundan omuz ucuna eğim, akromiyon köşesi, kol dikişi)
+                ("shoulder", new Vector3(neck.position.x, neck.position.y - 0.07f, hips.position.z), 0.30f, 640, 400),
             };
             try
             {
