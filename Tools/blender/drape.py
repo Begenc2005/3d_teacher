@@ -4,10 +4,10 @@ MakeHuman'ın `toigo_fisherman_sweater` örgüsü vücuda yapışık bir kazakt�
 kalçanın üstünde biter. Öğretmen elbisesi (Türkmen köýnegi) bol kesimli, uzun bir elbisedir. Bu modül:
 
   extend_skirt  kazağın alt kenarından aşağı, kesim düzleminin altına kadar düz/hafif A kesim etek örer
-                (yeni halkalar; UV'ler alt kenardakilerden: kadife dikey yönde akar, ağırlık kalçaya geçer)
+                (yeni halkalar; UV'ler üstteki kazak adasının aynı yoğunlukta devamı, ağırlık kalçaya geçer)
   loosen        gövde kumaşını dökümlü yapar: her yükseklikte kesit dışbükey zarfa çekilir (göğüsler arası ve
-                göğüs altı boşluklar dolar), önde kumaş göğüs hizasından aşağı neredeyse dik düşer (yapışık
-                göğüs altı yok), her yere birkaç mm bolluk; kollar biraz bol.
+                göğüs altı boşluklar dolar), dikeyde gergin kumaş zarfı (göğüs ucundan eteğe düz, yumuşak hat;
+                Faz 5a), her yere birkaç mm bolluk; kollar deri profilinden düz düşen hafif bol tüp (Faz 5a).
 Yalnız köşeler taşınır (üçgen sayısı değişmez), ağırlıklar korunur.
 """
 import math
@@ -160,18 +160,68 @@ def extend_skirt(outfit, skin, rig, cut_z):
     bm.verts.ensure_lookup_table()
     uvl = bm.loops.layers.uv[0]
     dl = bm.verts.layers.deform.verify()
-    # alt kenar köşelerinin UV'si (köşeye bağlı herhangi bir döngüden)
-    hem_uv = {}
-    for i in hem:
-        for lp in bm.verts[i].link_loops:
-            hem_uv[i] = tuple(lp[uvl].uv)
-            break
+    # Faz 5a: etek UV'si üstteki kazak yüzünün UV adasının devamı (aynı doku yoğunluğu, dikişsiz).
+    # Her alt kenar kenarı (j, j+1) için üstündeki yüzden iki köşenin UV'si ve "aşağı" yönü (kenara dik,
+    # yüz merkezinden uzağa) alınır; yoğunluk = UV uzunluğu / 3B uzunluk. Önceden etek halkaları alt kenar
+    # köşesinin tek bir UV'sini kopyalıyordu: dikey çizgili gerilmiş doku, yan dikişte adalar arası
+    # atlayan yüzler ve belde belirgin doku/renk kesiği.
+    n_h = len(hem)
+    col_uv, col_down, col_dens = [], [], []
+    for j in range(n_h):
+        va, vb = bm.verts[hem[j]], bm.verts[hem[(j + 1) % n_h]]
+        fs = [f for f in va.link_faces if vb in f.verts]
+        if not fs:
+            col_uv.append(None)
+            col_down.append(None)
+            col_dens.append(None)
+            continue
+        f = fs[0]
+        ua = next(np.array(lp[uvl].uv) for lp in f.loops if lp.vert == va)
+        ub = next(np.array(lp[uvl].uv) for lp in f.loops if lp.vert == vb)
+        fc = np.mean([np.array(lp[uvl].uv) for lp in f.loops], axis=0)
+        e = ub - ua
+        d = np.array([e[1], -e[0]])
+        d /= max(np.linalg.norm(d), 1e-12)
+        if d @ (fc - (ua + ub) / 2) > 0:
+            d = -d
+        L3 = np.linalg.norm(co[hem[(j + 1) % n_h]] - co[hem[j]])
+        col_uv.append((ua, ub))
+        col_down.append(d)
+        col_dens.append(np.linalg.norm(e) / max(L3, 1e-6))
+    # yoğunluk: komşu sütunlarda yumuşatılmış (aynı ada içinde)
+    dens_ok = [x for x in col_dens if x is not None]
+    med = float(np.median(dens_ok)) if dens_ok else 1.0
+
+    def _same(j0, j1):
+        """j0 sütununun sağ köşesi ile j1 sütununun sol köşesi aynı UV'de mi (aynı ada)."""
+        if col_uv[j0] is None or col_uv[j1] is None:
+            return False
+        return np.linalg.norm(col_uv[j0][1] - col_uv[j1][0]) < 1e-5
+
+    # köşe başına (sütun içinde) aşağı yön ve yoğunluk: aynı adadaki komşu sütunla ortalanır
+    vert_down = {}
+    for j in range(n_h):
+        if col_uv[j] is None:
+            continue
+        for side, jj in ((0, (j - 1) % n_h), (1, (j + 1) % n_h)):
+            d = col_down[j].copy()
+            dn = col_dens[j]
+            if side == 0 and _same(jj, j):
+                d, dn = d + col_down[jj], 0.5 * (dn + col_dens[jj])
+            if side == 1 and _same(j, jj):
+                d, dn = d + col_down[jj], 0.5 * (dn + col_dens[jj])
+            d /= max(np.linalg.norm(d), 1e-12)
+            # uçuk değerler (çok kısa kenar) medyana çekilir
+            dn = float(np.clip(dn, 0.6 * med, 1.6 * med))
+            vert_down[(j, side)] = (d, dn)
     hem_w = {i: dict(bm.verts[i][dl].items()) for i in hem}
     hips_g = outfit.vertex_groups[P + "Hips"].index if P + "Hips" in outfit.vertex_groups else \
         outfit.vertex_groups.new(name=P + "Hips").index
     prev = [bm.verts[i] for i in hem]
     mat_idx = prev[0].link_faces[0].material_index if prev[0].link_faces else 0
-    prev_uv = [hem_uv[i] for i in hem]
+    arc = np.zeros(n_h)          # alt kenardan aşağı sütun boyunca 3B yay uzunluğu
+    prev_co = co[hem].copy()
+    prev_arc = arc.copy()
     added = 0
     for k in range(1, n_rings + 1):
         t = k / n_rings
@@ -183,7 +233,7 @@ def extend_skirt(outfit, skin, rig, cut_z):
         else:
             body = np.zeros(nb)
         ring = []
-        ring_uv = []
+        ring_uv = []             # yeni köşelerin dünya konumu (yay uzunluğu için)
         for j, i in enumerate(hem):
             th = th_h[j]
             r = max(r_h[j] + C["flare"] * (z_top - z), body[_bin(np.array([th]), nb)[0]] + C["skirt_ease"])
@@ -200,10 +250,11 @@ def extend_skirt(outfit, skin, rig, cut_z):
                 v[dl][g] = w * (1 - t)
             v[dl][hips_g] = v[dl].get(hips_g, 0.0) + t
             ring.append(v)
-            u0, v0 = hem_uv[i]
-            ring_uv.append((u0, v0 - C["uv_drop"] * t))
+            ring_uv.append((x, y, zz))
             added += 1
         n = len(hem)
+        ring_co = np.array(ring_uv)
+        cur_arc = prev_arc + np.linalg.norm(ring_co - prev_co, axis=1)
         for j in range(n):
             a, b = prev[j], prev[(j + 1) % n]
             c, d = ring[(j + 1) % n], ring[j]
@@ -212,9 +263,17 @@ def extend_skirt(outfit, skin, rig, cut_z):
             f = bm.faces.new((a, b, c, d))
             f.material_index = mat_idx
             f.smooth = True
-            for lp_, uv in zip(f.loops, (prev_uv[j], prev_uv[(j + 1) % n], ring_uv[(j + 1) % n], ring_uv[j])):
-                lp_[uvl].uv = uv
-        prev, prev_uv = ring, ring_uv
+            if col_uv[j] is None:
+                continue
+            jl, jr = j, (j + 1) % n
+            dl_, nl_ = vert_down[(j, 0)]
+            dr_, nr_ = vert_down[(j, 1)]
+            uvs = (col_uv[j][0] + dl_ * nl_ * prev_arc[jl], col_uv[j][1] + dr_ * nr_ * prev_arc[jr],
+                   col_uv[j][1] + dr_ * nr_ * cur_arc[jr], col_uv[j][0] + dl_ * nl_ * cur_arc[jl])
+            for lp_, uv in zip(f.loops, uvs):
+                lp_[uvl].uv = (float(uv[0]), float(uv[1]))
+        prev = ring
+        prev_co, prev_arc = ring_co, cur_arc
     bm.normal_update()
     bm.to_mesh(me)
     bm.free()
@@ -250,8 +309,60 @@ def _fix_new_normals(obj, first_new, centre):
     me.update()
 
 
-def loosen(outfit, rig):
-    """Gövde kumaşını dökümlü yapar (yalnız köşe taşır)."""
+def _concave_majorant(z, r):
+    """r(z) noktalarının en küçük içbükey üst zarfı (gergin kumaş: tümsekten tümseğe düz hat), z'de."""
+    pts = list(zip(z, r))
+    up = []
+    for p in pts:                       # z artan
+        while len(up) >= 2:
+            (x0, y0), (x1, y1) = up[-2], up[-1]
+            if (x1 - x0) * (p[1] - y0) - (y1 - y0) * (p[0] - x0) >= 0:
+                up.pop()
+            else:
+                break
+        up.append(p)
+    ux, uy = np.array(up).T
+    return np.interp(z, ux, uy)
+
+
+def _gauss_kernel(sig):
+    kk = np.arange(-int(3 * sig) - 1, int(3 * sig) + 2)
+    kv = np.exp(-0.5 * (kk / max(sig, 1e-6)) ** 2)
+    return kv / kv.sum()
+
+
+def _smooth2(a, sig_z, sig_t):
+    """(z, θ) ızgarasında Gauss: z'de kenar uzatma, θ'da çevrimsel."""
+    kz, kt = _gauss_kernel(sig_z), _gauss_kernel(sig_t)
+    pz, pt = len(kz) // 2, len(kt) // 2
+    a = np.stack([np.convolve(np.pad(a[:, i], pz, mode="edge"), kz, "valid") for i in range(a.shape[1])], 1)
+    a = np.stack([np.convolve(np.pad(a[k], pt, mode="wrap"), kt, "valid") for k in range(a.shape[0])], 0)
+    return a
+
+
+def _bilinear(grid, fz, ft):
+    """grid[nz, nb]: fz kesirli dilim (kenarda sabit), ft kesirli açı bölmesi (çevrimsel)."""
+    nz, nb = grid.shape
+    fz = np.clip(fz, 0, nz - 1)
+    z0 = np.minimum(np.floor(fz).astype(int), nz - 2) if nz > 1 else np.zeros(len(fz), int)
+    wz = fz - z0
+    t0 = np.floor(ft).astype(int)
+    wt = ft - t0
+    t0 %= nb
+    t1 = (t0 + 1) % nb
+    z1 = np.minimum(z0 + 1, nz - 1)
+    return ((1 - wz) * ((1 - wt) * grid[z0, t0] + wt * grid[z0, t1])
+            + wz * ((1 - wt) * grid[z1, t0] + wt * grid[z1, t1]))
+
+
+def loosen(outfit, rig, skin=None):
+    """Gövde kumaşını dökümlü yapar, kolları düz düşen bol kol yapar (yalnız köşe taşır).
+
+    Faz 5a: önceki sürüm göğüs altından aşağı dik bir "perde" ve 1,5 cm'lik dilimlerde basamaklı hedef
+    kullanıyordu: göğüs altında yatay çıkıntı/çizgi ve kutu gibi düz göğüs. Şimdi her açıda kesit
+    yarıçapının dikeyde en küçük içbükey üst zarfı (gergin kumaş: göğüs ucundan eteğe düz hat, göğüs altı
+    boşluğu yumuşak dolar) alınır, (z, θ)'da Gauss ile yuvarlatılır ve köşeler çift doğrusal enterpolasyonla
+    taşınır (basamak yok)."""
     C = S.DRESS
     hips = rig.matrix_world @ rig.data.bones[P + "Hips"].head_local
     neck = rig.matrix_world @ rig.data.bones[P + "Neck"].head_local
@@ -264,71 +375,61 @@ def loosen(outfit, rig):
     dz = 0.015
     z_lo, z_hi = z.min(), neck.z - C["collar_keep"]
     nz = int(math.ceil((z_hi - z_lo) / dz)) + 1
+    zs = z_lo + np.arange(nz) * dz
     torso = arm < 0.5
     # her dilimde kesitin dışbükey zarfı
     hull = np.full((nz, nb), np.nan)
     for k in range(nz):
-        zc = z_lo + k * dz
-        s = torso & (np.abs(z - zc) < dz * 0.75)
+        s = torso & (np.abs(z - zs[k]) < dz * 0.75)
         if s.sum() > 8:
             hull[k] = _hull_radius(theta[s], r[s], nb)
     for k in range(nz):              # boş dilimler komşudan
         if np.isnan(hull[k]).all():
             j = k - 1 if k > 0 and not np.isnan(hull[k - 1]).all() else min(nz - 1, k + 1)
             hull[k] = hull[j]
-    # önde (|θ| < front_deg) kumaş göğüsten aşağı dik düşer: yukarıdan aşağı en dış yarıçap, hafif içe eğimle
-    hang = hull.copy()
     ang = (np.arange(nb) + 0.5) / nb * 2 * np.pi - np.pi
-    # dik düşüş ağırlığı açıya göre: önde tam (göğüsten aşağı), yanlarda az (kollar yakın), arkada çoğu
-    # (kürek kemiklerinden aşağı)
     a = np.abs(ang)
     fd, bd = math.radians(C["front_deg"]), math.radians(C["back_deg"])
+    # gergin döküm payı açıya göre: önde tam, yanlarda az (kollar gövdeye yakın), arkada çoğu
     hang_w = np.where(a < fd, 1.0, np.where(a > bd, C["back_hang"], C["side_hang"]))
     hang_w = np.convolve(np.pad(hang_w, 4, mode="wrap"), np.ones(9) / 9, "valid")
-    for k in range(nz - 2, -1, -1):
-        drop = hang[k + 1] - C["hang_taper"] * dz
-        hang[k] = hull[k] + (np.maximum(drop, hull[k]) - hull[k]) * hang_w
-    # aşağıdan yukarı A çizgisi: kalça genişliği bele doğru yavaşça daralır (bel boşluğu dolar, etek
-    # kazaktan basamakla çıkmaz)
-    up_w = hang_w * C["aline_w"] + (1 - hang_w) * C["aline_side"]
-    for k in range(1, nz):
-        rise = hang[k - 1] - C["aline_taper"] * dz
-        hang[k] = np.maximum(hang[k], hang[k] + (rise - hang[k]).clip(0) * up_w)
-    # dikeyde yumuşatma (yalnız dışa): alt kenar/etek birleşimi ve göbek gibi basamaklar kaybolur
-    sig = C["vertical_smooth"] / dz
-    kk = np.arange(-int(3 * sig), int(3 * sig) + 1)
-    kv = np.exp(-0.5 * (kk / sig) ** 2)
-    kv /= kv.sum()
-    for _ in range(2):
-        sm = np.stack([np.convolve(np.pad(hang[:, i], len(kk) // 2, mode="edge"), kv, "valid") for i in range(nb)], 1)
-        hang = np.maximum(hang, sm)
+    # yanlarda zarf koltuk altının altından başlar (omuz/kol başı yanda zarfa katılmaz)
+    pit_z = min((rig.matrix_world @ rig.data.bones[P + sd + "Arm"].head_local).z for sd in ("Left", "Right")) \
+        - C["pit_drop"]
+    k_pit = int(np.searchsorted(zs, pit_z))
+    # zarf kalça hizasında biter: altında etek kendi A kesimiyle açılır (zarf eteğin alt ucuna uzanınca karın
+    # önü ve yanlar 1 cm dışarı çıkıp önde birleşen/yana sarkan kollarla çakışıyordu)
+    k_low = int(np.searchsorted(zs, hips.z + C["drape_low"]))
+    side_w = np.clip((a - fd) / math.radians(15), 0, 1) * np.clip((bd - a) / math.radians(15), 0, 1)
+    tgt = hull.copy()
+    for i in range(nb):
+        full = hull[:, i].copy()
+        full[k_low:] = _concave_majorant(zs[k_low:], hull[k_low:, i])
+        low = hull[:, i].copy()
+        if k_pit - k_low > 2:
+            low[k_low:k_pit] = _concave_majorant(zs[k_low:k_pit], hull[k_low:k_pit, i])
+        m = full * (1 - side_w[i]) + low * side_w[i]
+        tgt[:, i] = hull[:, i] + (m - hull[:, i]) * hang_w[i] * C["drape_fill"]
+    # yuvarlatma: Gauss, her adımda zarfın dışında kalır (göğüs hattı yumuşak, köşe/çizgi yok)
+    sig_z = C["vertical_smooth"] / dz
+    for _ in range(4):
+        tgt = _smooth2(np.maximum(tgt, hull), sig_z, 1.5)
+    tgt = np.maximum(tgt, hull)
     if os.environ.get("DRAPE_DEBUG"):
         for k in range(0, nz, 2):
-            print("DBG z %.3f hull %s hang %s" % (z_lo + k * dz, np.round(100 * hull[k, ::9], 1), np.round(100 * hang[k, ::9], 1)))
-    # köşeleri hedefe taşı: yalnız dışa; kola/yakaya/alt kesite yakın yerlerde etki azalır
-    kz = np.clip(np.round((z - z_lo) / dz).astype(int), 0, nz - 1)
-    kb = _bin(theta, nb)
-    target = hang[kz, kb] + C["ease"]
+            print("DBG z %.3f hull %s tgt %s" % (zs[k], np.round(100 * hull[k, ::9], 1), np.round(100 * tgt[k, ::9], 1)))
+    # köşeleri hedefe taşı (çift doğrusal): yalnız dışa; kola/yakaya yakın yerlerde etki azalır
+    fz = (z - z_lo) / dz
+    ft = (theta + np.pi) / (2 * np.pi) * nb - 0.5
+    target = _bilinear(tgt, fz, ft) + C["ease"]
     w = np.clip(1.0 - arm / 0.5, 0, 1)
     w *= np.clip((z_hi - z) / 0.04, 0, 1)                    # yaka korunur
     newr = r + np.maximum(target - r, 0.0) * w
-    # kollar: biraz bol (kol ekseninden dışa)
     nco = co.copy()
     nco[:, 0] = centre[0] + np.sin(theta) * newr
     nco[:, 1] = centre[1] - np.cos(theta) * newr
-    if C["sleeve_ease"] > 0:
-        for side in ("Left", "Right"):
-            for a_, b_ in (("Arm", "ForeArm"), ("ForeArm", "Hand")):
-                h = np.array(rig.matrix_world @ rig.data.bones[P + side + a_].head_local)
-                t_ = np.array(rig.matrix_world @ rig.data.bones[P + side + b_].head_local)
-                ax = (t_ - h) / np.linalg.norm(t_ - h)
-                gw = G.group_sum(outfit, lambda n, s=side, a=a_: n == P + s + a)
-                sel = gw > 0.3
-                rel = co[sel] - h
-                along = rel @ ax
-                radial = rel - np.outer(along, ax)
-                rn = np.linalg.norm(radial, axis=1, keepdims=True)
-                nco[sel] += radial / np.maximum(rn, 1e-6) * C["sleeve_ease"] * np.minimum(1.0, gw[sel][:, None])
+    if skin is not None:
+        _sleeves(outfit, rig, skin, co, nco)
     moved = np.linalg.norm(nco - co, axis=1)
     inv = np.array(outfit.matrix_world.inverted())
     loc = nco @ inv[:3, :3].T + inv[:3, 3]
@@ -339,6 +440,165 @@ def loosen(outfit, rig):
     print("DÖKÜM: taşınan köşe %d, ortalama %.1f mm, en çok %.1f mm" % (
         int((moved > 1e-4).sum()), 1000 * moved[moved > 1e-4].mean() if (moved > 1e-4).any() else 0,
         1000 * moved.max()))
+
+
+def _arm_frame(p0, p1):
+    ax = (p1 - p0) / np.linalg.norm(p1 - p0)
+    u = np.cross(ax, [0.0, 0.0, 1.0])
+    if np.linalg.norm(u) < 1e-6:
+        u = np.cross(ax, [0.0, 1.0, 0.0])
+    u /= np.linalg.norm(u)
+    return ax, u, np.cross(ax, u)
+
+
+def _arm_param(pts, S0, E, W):
+    """Kol zinciri (omuz eklemi S0 -> dirsek E -> bilek W) boyunca yay s, eksene dik yarıçap ve açı φ."""
+    a1, u1, v1 = _arm_frame(S0, E)
+    a2, u2, v2 = _arm_frame(E, W)
+    L1 = np.linalg.norm(E - S0)
+    fore = (pts - E) @ a2 >= 0
+    s = np.where(fore, L1 + (pts - E) @ a2, (pts - S0) @ a1)
+    base = np.where(fore[:, None], E + np.outer((pts - E) @ a2, a2), S0 + np.outer((pts - S0) @ a1, a1))
+    rad = pts - base
+    ru = np.where(fore, rad @ u2, rad @ u1)
+    rv = np.where(fore, rad @ v2, rad @ v1)
+    return s, np.hypot(ru, rv), np.arctan2(rv, ru), rad
+
+
+def _sleeves(outfit, rig, skin, co, nco):
+    """Faz 5a: kol kumaşı deri profilinden düz düşen hafif bol tüp. Önceki kol kazağın vücuda yapışık
+    kolunu izliyordu (deltoid/biseps şişkinliği). Hedef yarıçap = deri + bolluk; bilekten yukarı doğru
+    en büyük değer taşınır (kumaş dirsekte daralıp yeniden genişlemez), s ve φ'de Gauss ile yumuşatılır.
+    Kumaşın kendi katmanları (manşet kıvrığı) korunur: kaydırma, kolun mevcut dış zarfından hedefe farktır."""
+    C = S.DRESS
+    sco = G.world_coords(skin)
+    ds, nphi = 0.01, 24
+    for side in ("Left", "Right"):
+        S0 = np.array(rig.matrix_world @ rig.data.bones[P + side + "Arm"].head_local)
+        E = np.array(rig.matrix_world @ rig.data.bones[P + side + "ForeArm"].head_local)
+        W = np.array(rig.matrix_world @ rig.data.bones[P + side + "Hand"].head_local)
+        L = np.linalg.norm(E - S0) + np.linalg.norm(W - E)
+        gw = G.group_sum(outfit, lambda n, sd=side: n in (P + sd + "Arm", P + sd + "ForeArm", P + sd + "Hand"))
+        sel = gw > 0.02
+        sk_w = G.group_sum(skin, lambda n, sd=side: n in (P + sd + "Arm", P + sd + "ForeArm"))
+        s_k, r_k, f_k, _ = _arm_param(sco[sk_w > 0.5], S0, E, W)
+        s_o, r_o, f_o, rad_o = _arm_param(co[sel], S0, E, W)
+        ns = int(math.ceil((L + 0.06) / ds)) + 1
+        s0 = -0.06
+
+        def grid(s_, r_, f_, mask):
+            g = np.full((ns, nphi), np.nan)
+            si = np.clip(np.round((s_ - s0) / ds).astype(int), 0, ns - 1)
+            fi = ((f_ + np.pi) / (2 * np.pi) * nphi).astype(int) % nphi
+            for a_, b_, rr in zip(si[mask], fi[mask], r_[mask]):
+                if np.isnan(g[a_, b_]) or rr > g[a_, b_]:
+                    g[a_, b_] = rr
+            # boşlar: önce s boyunca, sonra φ boyunca doğrusal
+            for j in range(nphi):
+                ok = ~np.isnan(g[:, j])
+                if ok.sum() >= 2:
+                    g[:, j] = np.interp(np.arange(ns), np.nonzero(ok)[0], g[ok, j])
+            for i in range(ns):
+                ok = ~np.isnan(g[i])
+                if ok.sum() >= 2:
+                    idx = np.nonzero(ok)[0]
+                    g[i] = np.interp(np.arange(nphi), idx, g[i, idx], period=nphi)
+                elif ok.sum() == 1:
+                    g[i] = g[i, ok][0]
+            return g
+
+        skin_g = grid(s_k, r_k, f_k, (r_k < 0.09) & (s_k > s0) & (s_k < L - 0.01))
+        cur_g = grid(s_o, r_o, f_o, r_o < 0.11)
+        if np.isnan(skin_g).any() or np.isnan(cur_g).any():
+            print("KOL: %s profil eksik, atlandı" % side)
+            continue
+        t_s = np.clip((s0 + np.arange(ns) * ds) / L, 0, 1)
+        ease = C["sleeve_ease_upper"] * (1 - t_s) + C["sleeve_ease_lower"] * t_s
+        base = skin_g + ease[:, None]
+        # bilekten omza: kumaş aşağı düz düşer (yukarıda daralma yok); dirsekten yukarı en çok
+        # sleeve_taper (m/m) kadar genişler -> hafif konik, şişkinliksiz tüp
+        tgt = base.copy()
+        for i in range(ns - 2, -1, -1):
+            tgt[i] = np.maximum(base[i], tgt[i + 1] - C["sleeve_taper"] * ds)
+        # açıda tek biçimli kesit (yuvarlak, kas çıkıntısı yok): her s'de φ ortalamasına çekilir
+        tgt = tgt * (1 - C["sleeve_round"]) + tgt.mean(1, keepdims=True) * C["sleeve_round"]
+        for _ in range(4):
+            tgt = _smooth2(np.maximum(tgt, skin_g + C["sleeve_min_gap"]), 3.0, 1.0)
+        tgt = np.maximum(tgt, skin_g + C["sleeve_min_gap"])
+        cur_s = _smooth2(cur_g, 1.0, 0.5)
+        delta = tgt - cur_s
+        fs = (s_o - s0) / ds
+        ff = (f_o + np.pi) / (2 * np.pi) * nphi - 0.5
+        d = _bilinear(delta, fs, ff)
+        # omuz ekleminden aşağı 7 cm'de devreye girer; kol ağırlığı az olan (koltuk altı/omuz) köşelerde azalır
+        b = np.clip(s_o / 0.07, 0, 1) ** 2 * (3 - 2 * np.clip(s_o / 0.07, 0, 1)) * np.clip(gw[sel] / 0.7, 0, 1)
+        dirn = rad_o / np.maximum(r_o, 1e-6)[:, None]
+        idx = np.nonzero(sel)[0]
+        nco[idx] += dirn * (d * b)[:, None]
+        c_up = 2 * np.pi * tgt[(np.arange(ns) * ds + s0 > 0.05) & (np.arange(ns) * ds + s0 < np.linalg.norm(E - S0))].mean(1).max()
+        c_lo = 2 * np.pi * tgt[(np.arange(ns) * ds + s0 > np.linalg.norm(E - S0) + 0.02)].mean(1).max()
+        print("KOL %s: hedef çevre üst kol %.1f cm, ön kol %.1f cm (oran %.2f); kaydırma ort %.1f mm, en çok %.1f mm"
+              % (side, 100 * c_up, 100 * c_lo, c_up / c_lo, 1000 * np.abs(d * b).mean(), 1000 * np.abs(d * b).max()))
+
+
+def repack_uv(outfit, cut_z, aspect=2.0, margin=0.006):
+    """Elbise UV'si: adalar 3B alanlarına göre aynı ölçeğe getirilir (average_islands_scale), atlas bölgesi
+    en/boy oranına (2:1 piksel) göre v ölçeklenir ve döndürmeden paketlenir. Alt kapak (tek noktaya
+    eşlenmiş düz disk) pakete katılmaz, en alttaki kumaş yüzünün UV'sini alır."""
+    import bpy
+    me = outfit.data
+    co = G.world_coords(outfit)
+    cap = np.zeros(len(me.polygons), bool)
+    for p in me.polygons:
+        vz = co[list(p.vertices), 2]
+        cap[p.index] = vz.max() < cut_z + 0.006 and abs(p.normal.z) > 0.95
+    G.set_active(outfit)
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_mode(type='FACE')
+    bpy.ops.mesh.select_all(action='DESELECT')
+    bpy.ops.object.mode_set(mode='OBJECT')
+    for p in me.polygons:
+        p.select = not cap[p.index]
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.uv.select_all(action='SELECT')
+    bpy.ops.uv.average_islands_scale()
+    bpy.ops.object.mode_set(mode='OBJECT')
+    uv = me.uv_layers[0].data
+    a = np.empty(len(uv) * 2)
+    uv.foreach_get("uv", a)
+    a = a.reshape(-1, 2)
+    a[:, 1] *= aspect
+    uv.foreach_set("uv", a.ravel())
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.uv.select_all(action='SELECT')
+    bpy.ops.uv.pack_islands(rotate=False, margin=margin, shape_method='CONCAVE')
+    bpy.ops.object.mode_set(mode='OBJECT')
+    uv.foreach_get("uv", a.ravel())
+    # kapak: en alttaki kumaş yüzünün UV'si
+    low = min((p for p in me.polygons if not cap[p.index]), key=lambda p: co[list(p.vertices), 2].mean())
+    u0 = a[low.loop_start].copy()
+    for p in me.polygons:
+        if cap[p.index]:
+            for li in p.loop_indices:
+                a[li] = u0
+    uv.foreach_set("uv", a.ravel())
+    me.update()
+    # rapor: ada başına doku yoğunluğu (piksel/m, 2048 genişlik) yayılımı
+    tri_d = []
+    for p in me.polygons:
+        if cap[p.index] or len(p.vertices) < 3:
+            continue
+        l = list(p.loop_indices)
+        v = list(p.vertices)
+        A3 = np.linalg.norm(np.cross(co[v[1]] - co[v[0]], co[v[2]] - co[v[0]])) / 2
+        u = a[l] * np.array([1.0, 1.0 / aspect])
+        A2 = abs(np.cross(u[1] - u[0], u[2] - u[0])) / 2
+        if A3 > 1e-6:
+            tri_d.append(math.sqrt(A2 / A3) * 2048)
+    tri_d = np.array(tri_d)
+    print("UV: %d kapak yüzü; doku yoğunluğu px/m medyan %.0f, %%10-%%90 %.0f-%.0f; kapsam u %.3f-%.3f v %.3f-%.3f"
+          % (int(cap.sum()), np.median(tri_d), np.percentile(tri_d, 10), np.percentile(tri_d, 90),
+             a[:, 0].min(), a[:, 0].max(), a[:, 1].min(), a[:, 1].max()))
 
 
 def _relax(obj, mask, iters, tangential=True):

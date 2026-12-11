@@ -535,7 +535,8 @@ def dress_part(tri, region_px, bones):
     pile = fbm(H, W, 2, 2, 9) - 0.5
     # Faz 4b: mat kadife (parlak lekeler olmasın): ışıltı farkı azaltıldı, pürüzsüzlük düşük
     col = BORDO[None, None, :] * (1.0 + 0.12 * sheen[..., None] + 0.08 * pile[..., None])
-    hgt = 0.25 * pile
+    # Faz 5a: hav kabartısı 0,25 -> 0,06 (telefonda dövülmüş/kas tümseği gibi benekli görünüyordu)
+    hgt = 0.06 * pile
     smooth = np.full((H, W), 0.12, np.float32)
     metal = np.zeros((H, W), np.float32)
 
@@ -584,12 +585,14 @@ def dress_part(tri, region_px, bones):
         paint(cuff, a * 0.035, d / 0.06, 0.016)
     # Faz 4: kumaş kıvrımları (normal haritasında). Gövdede göğüs altından aşağı yumuşak dikey dökümler,
     # kollarda dirsek içinde akordeon kırışıklar, koltuk altında ışınsal kırışıklar. Nakışlı yerler düz kalır.
-    fold = _dress_folds(P, mask2, bones) * (~emb)
+    # Faz 5a: kollarda dirsek akordeonu/koltuk altı kırışıkları ve sırttaki yatay gerginlik kaldırıldı
+    # (telefonda kas tanımı gibi tümsek görünüyordu); yalnız göğüs altından aşağı yumuşak dikey döküm kalır.
+    fold = _dress_folds(P, mask2, bones, elbow=0.0, pit=0.0, back=0.0) * (~emb)
     hgt = hgt + fold
     # ezik kadife: havın yönü bölgeden bölgeye değişir -> parlaklıkta düşük frekanslı lekeler
     crush = fbm(H, W, 24, 3, 31) - 0.5
-    col = col * (1.0 + 0.10 * crush[..., None] * (~emb)[..., None])
-    smooth = np.where(emb, smooth, np.clip(0.30 + 0.12 * crush, 0.18, 0.42))
+    col = col * (1.0 + 0.05 * crush[..., None] * (~emb)[..., None])
+    smooth = np.where(emb, smooth, np.clip(0.30 + 0.04 * crush, 0.18, 0.42))
     color = np.concatenate([np.clip(col, 0, 1), np.ones((H, W, 1), np.float32)], -1)
     normal = normal_from_height(hgt, 1.2)
     ms = np.zeros((H, W, 4), np.float32)
@@ -599,7 +602,7 @@ def dress_part(tri, region_px, bones):
     return Part(color, normal, ms)
 
 
-def _dress_folds(P, mask, bones, torso_folds=True, elbow=1.1, pit=0.9):
+def _dress_folds(P, mask, bones, torso_folds=True, elbow=1.1, pit=0.9, back=0.4):
     """Kıvrım yüksekliği (piksel başına 3B konumdan). Değer ~±2 (normal_from_height güç 1.2 ile)."""
     def b(name):
         v = bones["mixamorig:" + name]
@@ -653,8 +656,8 @@ def _dress_folds(P, mask, bones, torso_folds=True, elbow=1.1, pit=0.9):
          + 0.20 * np.sin(th * 17.0 + 4.0))
     hgt += np.where(torso, 1.7 * ramp * np.tanh(1.6 * f), 0)
     # sırtta kürek kemiği altında hafif yatay gerginlik
-    back = np.clip((np.abs(th) - 2.0) / 0.6, 0, 1)
-    hgt += np.where(torso, 0.4 * back * np.exp(-((z - (neck[2] - 0.18)) / 0.05) ** 2) * np.sin(z / 0.03 * np.pi), 0)
+    blade = np.clip((np.abs(th) - 2.0) / 0.6, 0, 1)
+    hgt += np.where(torso, back * blade * np.exp(-((z - (neck[2] - 0.18)) / 0.05) ** 2) * np.sin(z / 0.03 * np.pi), 0)
     return _blur2(hgt.astype(np.float32), 2) * mask
 
 

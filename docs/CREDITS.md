@@ -38,6 +38,7 @@ Kaynak: MPFB ile gelen veri (`LICENSE.ASSETS.md`: CC0) ve
 | Kirpikler | `eyelashes01` (erkek), `eyelashes02` (kadın) | MakeHuman system assets | makehuman_system | CC0 |
 | Ağız içi | `teeth_base`, `tongue01` | MakeHuman system assets | makehuman_system | CC0 |
 | C yüz varyasyonları: yüz biçimi ve köken karışımı | MakeHuman makro (ırk karışımı Avrupa/Asya/Afrika) ve yüz hedefleri (`eye-epicanthus-*`, `eye-eyefold-*`, `cheek-bones-*`, `nose-hump-*`, `mouth-cupidsbow-*` …; `Tools/blender/faces/*.json`) | MPFB 2.0.18 dahili | MakeHuman Team | CC0 |
+| Kadın gövdesi (Faz 5a): ince, kas tanımı olmayan kol, dar omuz | MakeHuman beden hedefleri: `l/r-upperarm-muscle-decr`, `l/r-upperarm-shoulder-muscle-decr`, `l/r-upperarm-fat-decr`, `l/r-upperarm-scale-horiz/depth-decr`, `l/r-lowerarm-muscle-decr`, `measure-shoulder-dist-decr`, `torso-muscle-pectoral-decr`, `torso-muscle-dorsi-decr`, `torso-vshape-decr` (`teacher_spec.CHARACTERS['female']['detail_targets']`) | MPFB 2.0.18 dahili | MakeHuman Team | CC0 |
 | C, Erkek 1 ve 2: cilt kaynağı | `middleage_asian_male` | MakeHuman system assets | makehuman_system | CC0 |
 | C, Erkek 3: cilt kaynağı | `middleage_caucasian_male` | MakeHuman system assets | makehuman_system | CC0 |
 | C, Kadın 1–3: cilt kaynağı | `onlytheghosts_young_eurasian_female` | Skins 01 | onlytheghosts | CC0 |

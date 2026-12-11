@@ -141,18 +141,22 @@ DRESS = {
     "skirt_folds": 9,        # etek kıvrım sayısı (çevrede)
     "skirt_fold": 0.008,     # kıvrım derinliği (m, etek altında)           # etek A kesimi: 1 m inişte yarıçap artışı
     "skirt_ease": 0.022,     # kalça/uyluk derisinden en az bu kadar dışarıda
-    "uv_drop": 0.0,          # etek halkalarının UV'si alt kenarınki (kadife dikey akar)
-    "front_deg": 70.0,       # önde dik düşen döküm bölgesi (merkezden ±)
+    "front_deg": 60.0,       # önde tam gergin döküm bölgesi (merkezden ±)
     "back_deg": 115.0,       # bunun ötesi arka
-    "side_hang": 0.35,       # yanlarda dik düşüş payı (kollar gövdeye yakın)
+    "side_hang": 0.15,       # yanlarda gergin döküm payı (kollar gövdeye yakın)
     "back_hang": 0.85,
-    "aline_taper": 0.35,     # kalçadan yukarı daralma (m/m)
-    "aline_w": 1.0,          # A çizgisi payı önde/arkada
-    "aline_side": 0.5,       # yanlarda
-    "vertical_smooth": 0.05, # dikey yumuşatma (m, Gauss sigma)
-    "hang_taper": 0.12,      # dik düşüşte içe eğim (m/m)
+    "drape_fill": 0.8,       # gergin zarfa doğru dolgu oranı (1 = tam; bel ve göğüs altında hafif çizgi kalır)
+    "drape_low": 0.0,        # gergin döküm zarfı kalça kemiğinin bu kadar üstünde biter
+    "pit_drop": 0.07,        # yanlarda döküm omuz ekleminin bu kadar altından başlar (koltuk altı)
+    "vertical_smooth": 0.035, # döküm hedefinin dikey Gauss yuvarlatması (m, sigma)
     "ease": 0.013,           # her yere bolluk (Faz 4b: göğüs/gövde daha bol, 6 -> 13 mm)
-    "sleeve_ease": 0.010,
+    # Faz 5a kol: deriden bolluk (omuzda -> bilekte), dirsekten yukarı genişleme eğimi, kesitin
+    # yuvarlaklığı (0 = deriyi izler, 1 = tam yuvarlak), deriye en az boşluk
+    "sleeve_ease_upper": 0.012,
+    "sleeve_ease_lower": 0.010,
+    "sleeve_taper": 0.03,
+    "sleeve_round": 0.6,
+    "sleeve_min_gap": 0.006,
     "collar_keep": 0.05,     # boyun kemiğinin bu kadar altına kadar yaka değişmez
     "relax_iters": 6,
 }
@@ -296,6 +300,14 @@ CHARACTERS = {
                   "height": 0.65, "proportions": 0.6, "cupsize": 0.3, "firmness": 0.5,
                   "race": {"asian": 0.4, "caucasian": 0.58, "african": 0.02}},
         "skin": "toigo_light_skin_female_bronze.mhmat",
+        # Faz 5a: kas tanımı olmayan ince, yumuşak kadın kolu ve dar omuz (MPFB'nin kendi hedefleri, CC0).
+        # Kas makrosu da düşük (yüz dosyası); göğüs alçakgönüllü ve yumuşak, göğüs kası düz.
+        "detail_targets": [(s + n, w) for s in ("l-", "r-") for n, w in (
+            ("upperarm-muscle-decr", 0.8), ("upperarm-shoulder-muscle-decr", 0.8),
+            ("upperarm-fat-decr", 0.3), ("upperarm-scale-horiz-decr", 0.35), ("upperarm-scale-depth-decr", 0.35),
+            ("lowerarm-muscle-decr", 0.5))] + [
+            ("measure-shoulder-dist-decr", 0.45), ("torso-muscle-pectoral-decr", 0.6),
+            ("torso-muscle-dorsi-decr", 0.5), ("torso-vshape-decr", 0.3)],
         "assets": dict(_COMMON_ASSETS, **{
             "eyebrows": ("eyebrows", "eyebrow010.mhclo"),
             "eyelashes": ("eyelashes", "eyelashes02.mhclo"),
