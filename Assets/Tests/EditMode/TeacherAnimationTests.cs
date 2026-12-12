@@ -264,6 +264,73 @@ namespace UmmanMekdep.Teacher.Tests
             Assert.That(female, Is.InRange(0.9f, 0.97f), "kadın boy ölçeği");
         }
 
+        /// <summary>
+        /// Faz 5c: Unity'nin kendi pozunda (Humanoid, idle_breathe 0. kare) başın tepesi (başörtüsü/saç dahil)
+        /// telefon ve tablet penceresinde, üst kenarın altında kalır. Run 48962850032'de kadının .meta iskeleti eski
+        /// 1,80 m'lik modelden kaldığı için Unity gövdeyi uzatıyor, kadraj ise yeni boya (0,94) göre kurulduğundan
+        /// başın üstü kesiliyordu.
+        /// </summary>
+        [Test]
+        public void Framing_HeadTopInsideWindow()
+        {
+            var fails = new List<string>();
+            foreach (string model in new[] { TeacherAnimationSetup.MaleModelPath, TeacherAnimationSetup.FemaleModelPath })
+            {
+                var go = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(model));
+                var camGo = new GameObject("FramingTestCamera");
+                try
+                {
+                    var animator = go.GetComponent<Animator>();
+                    animator.runtimeAnimatorController = null;
+                    SamplePose(animator, TeacherAnimationSetup.LoadClip(TeacherNames.IdleBreathe), 0f);
+                    float topY = float.MinValue;
+                    Vector3 topP = Vector3.zero;
+                    foreach (SkinnedMeshRenderer smr in go.GetComponentsInChildren<SkinnedMeshRenderer>())
+                    {
+                        if (!(smr.name.StartsWith("Head") || smr.name.StartsWith("Hair")))
+                        {
+                            continue;
+                        }
+                        var baked = new Mesh();
+                        smr.BakeMesh(baked, true);
+                        Matrix4x4 m = Matrix4x4.TRS(smr.transform.position, smr.transform.rotation, Vector3.one);
+                        foreach (Vector3 v in baked.vertices)
+                        {
+                            Vector3 w = m.MultiplyPoint3x4(v);
+                            if (w.y > topY)
+                            {
+                                topY = w.y;
+                                topP = w;
+                            }
+                        }
+                        Object.DestroyImmediate(baked);
+                    }
+                    var cam = camGo.AddComponent<Camera>();
+                    var framing = camGo.AddComponent<TeacherFraming>();
+                    framing.Teacher = go.transform;
+                    string who = Path.GetFileNameWithoutExtension(model);
+                    foreach ((string name, float aspect) in new[] { ("telefon", 1f / 1.85f), ("tablet", 3f / 4f) })
+                    {
+                        cam.aspect = aspect;
+                        framing.ApplyForAspect(aspect);
+                        Vector3 vp = cam.WorldToViewportPoint(topP);
+                        Log($"[Kadraj] {who} {name}: baş tepesi y={topY:0.000} m, pencerede {vp.y:0.000} (üst kenar 1)");
+                        if (vp.y > 0.99f)
+                        {
+                            fails.Add($"{who} {name}: baş tepesi pencerenin {(vp.y - 1f) * 100f:0.0}% dışında");
+                        }
+                    }
+                }
+                finally
+                {
+                    StopSampling();
+                    Object.DestroyImmediate(camGo);
+                    Object.DestroyImmediate(go);
+                }
+            }
+            Assert.IsEmpty(fails, string.Join("; ", fails));
+        }
+
         // ------------------------------------------------------------------ CI ekran görüntüsü
 
         private static readonly (string clip, float time)[] Poses =

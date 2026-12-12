@@ -90,11 +90,56 @@ Kadının ölçülerinin değişimi:
   - Yeni EditMode testi `Framing_ScalesToTeacherHeight`.
   - Klip testlerindeki yükseklik sınırları (kalça, el, greet'te el göğüste) aynı oranla ölçekleniyor.
 
-**Unity Humanoid avatar iskeleti** (`Tools/blender/anim/meta_skeleton.py`).
-- Sorun: ilk CI önizlemelerinde (run 48962850032) kadının gözleri yüzden taşıyordu. `promote_variant.sh` `.meta`'ları korur; `.meta`'daki Humanoid iskelet açıklaması (`humanDescription.skeleton`) 1,80 m'lik modelden kalmıştı. Unity kemikleri bu açıklamadaki konumlara koyar: kalça 9,7 cm yüksek, göğüs-boyun arası 2,3 cm uzun, gözler 7 mm öndeydi.
-- Çözüm: iki kadın `.meta`'sının (LOD0, LOD1) iskeleti yeni modelin A-poz iskeletinden yeniden yazıldı, kollar yine T-pozda (`tpose_meta.py`). GUID, Humanoid eşlemesi ve kas sınırları değişmedi.
-- Doğrulama: araç erkek `.meta`'sını (değişmeyen model) 0,00001 mm içinde aynen üretiyor; erkek `.meta`'larına dokunulmadı.
-- Yeni EditMode testi `AvatarSkeletonMatchesModelBones`: `.meta` iskeletindeki her düğümün konumu modelin kemiğiyle 1 mm içinde aynı (dört model).
+## Unity'de gözler ve kadraj (kök neden: eski Humanoid iskeleti)
+
+**Belirti.** Run 48962850032'nin Unity çizimlerinde kadının:
+- göz kapakları ve kirpikleri görünmüyordu;
+- göz küreleri beyaz halkayla dışarı fırlamış gibiydi;
+- gövdesi uzun, başın üstü kadrajdan taşmıştı.
+
+Blender çizimleri doğruydu. Faz 5b'de ve erkekte Unity'de de sorun yoktu. Yan yana karşılaştırma: `goz_5b_5c_unity.jpg`.
+
+**Kök neden.**
+- `promote_variant.sh` FBX `.meta` dosyalarını (GUID, Humanoid eşlemesi) korur.
+- `.meta`'daki Humanoid iskelet açıklaması (`humanDescription.skeleton`) bu yüzden 1,80 m'lik modelden kalmıştı.
+- Unity Humanoid, kemik konumlarını bu açıklamadan alır. Göz, kapak ve kirpik ağlarının kendisi doğruydu; yalnız
+  kemikler eski yerdeydi:
+  - **göz kemikleri baş kemiğine göre 7 mm önde, 1,6 mm yukarıda:** göz küresi kapakların önüne çıktı;
+  - **kalça 9,7 cm, göğüs-boyun arası 2,3 cm uzun:** gövde 1,80 m boyunda kaldı.
+- Kadraj ise yeni boya (bağlama pozundan 0,94) göre kuruluyordu, bu yüzden baş üstten kesildi.
+- Şekil anahtarlarında sorun yok: Blender'da ve Unity'de dinlenmede bütün ağırlıklar 0.
+
+**Çözüm** (`Tools/blender/anim/meta_skeleton.py`).
+- İki kadın `.meta`'sının (LOD0, LOD1) iskeleti yeni modelin A-poz iskeletinden yeniden yazıldı.
+- Kollar yine T-pozda (`tpose_meta.py`).
+- GUID, Humanoid eşlemesi ve kas sınırları değişmedi.
+- Araç, erkek `.meta`'sını (değişmeyen model) 0,00001 mm içinde aynen üretiyor. Erkek `.meta`'larına dokunulmadı.
+
+**Yeni EditMode testleri.**
+- `AvatarSkeletonMatchesModelBones` (4 model): `.meta` iskeletindeki her düğümün konumu modelin kemiğiyle 1 mm içinde
+  aynı.
+- `TeacherEyeTests.UpperLidInFrontOfEyeAndCoversIris` (4 model, Unity Humanoid pozu: idle 0. kare):
+  - Ölçüler baş kemiğinin bağlama uzayında alınır; Blender karşılığı `Tools/blender/eye_check.py`.
+  - **Kapak önde.** İris sütunundaki üst kapak kenarı göz yüzeyinin en az 0,5 mm önünde olmalı. Blender'da 2,7–4,0 mm;
+    eski iskeletle ≈ −4 mm.
+  - **İrisi örtme.** Üst kapak irisin üst kısmının %12–30'unu örtmeli. İris dokudaki koyu diskten UV ile göz ağına
+    taşınır.
+  - **Ölçülen (Blender, dinlenme).**
+
+    | | Sol | Sağ |
+    |---|---|---|
+    | Kadın LOD0 | %15,6 | %19,2 |
+    | Kadın LOD1 | %14,9 | %19,5 |
+    | Erkek LOD0 | %22,7 | %27,6 |
+    | Erkek LOD1 | %22,9 | %26,1 |
+
+  - İstenen ~%15–25 aralığına kadın tam, erkek sağ göz 2,6 puan dışarıda. Erkeğe dokunulmadığı için test sınırı %12–30.
+  - Baş ağında dinlenmede açık şekil anahtarı olmamalı.
+- `TeacherEyeTests.FemaleEyeToFaceRatioMatchesMale` (LOD0, LOD1):
+  - Göz küresi çapı / yüz genişliği (göz hizası, kulakların önü) kadında erkeğinkinin ±%10'u içinde olmalı.
+  - Blender'da LOD0: kadın 0,238, erkek 0,245 (0,97). LOD1: 0,252 / 0,260 (0,97).
+- `Framing_HeadTopInsideWindow`: idle pozunda baş tepesi (başörtüsü/saç dahil) telefon ve tablet penceresinin içinde
+  kalmalı.
 
 ## Önizlemeler
 
@@ -104,6 +149,7 @@ Kadının ölçülerinin değişimi:
 | `ust_govde_4e_5b_5c.jpg` | Önden üst gövde, idle pozu, Faz 4e / 5b / 5c yan yana (Blender). Her biri kendi boy ölçeğiyle, Unity kadrajı gibi |
 | `kadin_tam_boy_blender.jpg` | Kadın önden / 3/4 (45°) / yandan (90°), idle pozu (Blender) |
 | `gestures_TeacherFemale_blender.jpg` | 11 jestin her birinden 3 kare (%25, %50, %75), Blender |
+| `goz_5b_5c_unity.jpg` | Unity (CI), kadın yüz önden / 3/4 ve dinlenme önden: Faz 5b, Faz 5c eski `.meta` iskeleti (gözler fırlamış, baş kesik), Faz 5c düzeltilmiş |
 | `kadin_dinlenme_tam_boy.jpg` | Unity (CI), kadın önden / 3/4 / yandan tam boy, idle pozu |
 | `kadin_omuz_unity.jpg` | Unity (CI), omuz hattı ve üst gövde, önden ve 35° |
 | `gestures_TeacherFemale.jpg` | Unity (CI, `TeacherFaz4Previews`), 11 jest |

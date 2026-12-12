@@ -9,6 +9,9 @@
   python3 Tools/ci/compose_faz5c.py unity <faz4_stills> <çıktı_dir>
       Unity URP çizimlerinden kadın dinlenme pozu önden / 3/4 / yandan ve omuz + üst gövde yakın planı
       (compose_faz5b ile aynı).
+  python3 Tools/ci/compose_faz5c.py goz <çıktı.jpg> <etiket>=<ci_çıktı_dir> ...
+      Unity kadın yüzü önden, 3/4 ve dinlenme önden; sütun başına bir CI çalışması (extract_log_files.py
+      çıktısı: renders/, faz4/stills/), ör. Faz 5b / 5c (eski .meta iskeleti) / 5c (düzeltilmiş).
 """
 import json
 import os
@@ -135,6 +138,40 @@ def ust(out, pairs):
     print("üst gövde:", out)
 
 
+GOZ_ROWS = [("yüz önden", "renders/TeacherFemale_face_front.jpg"),
+            ("yüz 3/4", "renders/TeacherFemale_face_threequarter.jpg"),
+            ("dinlenme önden", "faz4/stills/TeacherFemale_rest_front.jpg")]
+
+
+def goz(out, cols):
+    labels, dirs = zip(*(c.split("=", 1) for c in cols))
+    rows = []
+    for _, rel in GOZ_ROWS:
+        ims = [Image.open(os.path.join(d, rel)).convert("RGB") for d in dirs]
+        h = 520 if "stills" in rel else 450
+        rows.append([i.resize((round(i.width * h / i.height), h), Image.LANCZOS) for i in ims])
+    colw = [max(r[k].width for r in rows) for k in range(len(dirs))]
+    lw, top, gap = 150, 44, 8
+    W = lw + sum(colw) + gap * len(dirs)
+    H = top + sum(r[0].height + gap for r in rows)
+    c = Image.new("RGB", (W, H), BG)
+    d = ImageDraw.Draw(c)
+    x = lw
+    for k, lab in enumerate(labels):
+        d.text((x + 6, 8), lab, fill=(20, 20, 20), font=font(24, True))
+        x += colw[k] + gap
+    y = top
+    for (name, _), r in zip(GOZ_ROWS, rows):
+        d.text((8, y + r[0].height // 2 - 12), name, fill=(20, 20, 20), font=font(20))
+        x = lw
+        for k, im in enumerate(r):
+            c.paste(im, (x + (colw[k] - im.width) // 2, y))
+            x += colw[k] + gap
+        y += r[0].height + gap
+    c.save(out, quality=88)
+    print("göz:", out)
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1]
     if cmd == "oran":
@@ -145,5 +182,7 @@ if __name__ == "__main__":
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         import compose_faz5b
         compose_faz5b.main(sys.argv[2], sys.argv[3])
+    elif cmd == "goz":
+        goz(sys.argv[2], sys.argv[3:])
     else:
-        raise SystemExit("oran | ust | unity")
+        raise SystemExit("oran | ust | unity | goz")
