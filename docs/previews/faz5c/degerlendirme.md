@@ -90,6 +90,12 @@ Kadının ölçülerinin değişimi:
   - Yeni EditMode testi `Framing_ScalesToTeacherHeight`.
   - Klip testlerindeki yükseklik sınırları (kalça, el, greet'te el göğüste) aynı oranla ölçekleniyor.
 
+**Unity Humanoid avatar iskeleti** (`Tools/blender/anim/meta_skeleton.py`).
+- Sorun: ilk CI önizlemelerinde (run 48962850032) kadının gözleri yüzden taşıyordu. `promote_variant.sh` `.meta`'ları korur; `.meta`'daki Humanoid iskelet açıklaması (`humanDescription.skeleton`) 1,80 m'lik modelden kalmıştı. Unity kemikleri bu açıklamadaki konumlara koyar: kalça 9,7 cm yüksek, göğüs-boyun arası 2,3 cm uzun, gözler 7 mm öndeydi.
+- Çözüm: iki kadın `.meta`'sının (LOD0, LOD1) iskeleti yeni modelin A-poz iskeletinden yeniden yazıldı, kollar yine T-pozda (`tpose_meta.py`). GUID, Humanoid eşlemesi ve kas sınırları değişmedi.
+- Doğrulama: araç erkek `.meta`'sını (değişmeyen model) 0,00001 mm içinde aynen üretiyor; erkek `.meta`'larına dokunulmadı.
+- Yeni EditMode testi `AvatarSkeletonMatchesModelBones`: `.meta` iskeletindeki her düğümün konumu modelin kemiğiyle 1 mm içinde aynı (dört model).
+
 ## Önizlemeler
 
 | Dosya | İçerik |
@@ -98,6 +104,9 @@ Kadının ölçülerinin değişimi:
 | `ust_govde_4e_5b_5c.jpg` | Önden üst gövde, idle pozu, Faz 4e / 5b / 5c yan yana (Blender). Her biri kendi boy ölçeğiyle, Unity kadrajı gibi |
 | `kadin_tam_boy_blender.jpg` | Kadın önden / 3/4 (45°) / yandan (90°), idle pozu (Blender) |
 | `gestures_TeacherFemale_blender.jpg` | 11 jestin her birinden 3 kare (%25, %50, %75), Blender |
+| `kadin_dinlenme_tam_boy.jpg` | Unity (CI), kadın önden / 3/4 / yandan tam boy, idle pozu |
+| `kadin_omuz_unity.jpg` | Unity (CI), omuz hattı ve üst gövde, önden ve 35° |
+| `gestures_TeacherFemale.jpg` | Unity (CI, `TeacherFaz4Previews`), 11 jest |
 | `olculer.json` | Bütün ölçüler (anatomik ve dinlenme pozu, idle) |
 
 ## Sınırlar ve denetimler

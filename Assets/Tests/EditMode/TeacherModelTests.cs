@@ -249,6 +249,47 @@ namespace UmmanMekdep.Teacher.Tests
             CollectionAssert.Contains(bones, "RightEye");
         }
 
+        /// <summary>
+        /// Faz 5c: .meta'daki Humanoid iskelet açıklamasının (humanDescription.skeleton) kemik konumları modelin
+        /// kendi kemikleriyle aynı olmalı. Humanoid kemikleri bu açıklamadaki konumlara koyar; model boyu değişip
+        /// .meta eski kalınca kemikler eski boyda kalır (kadın 1,80 -> 1,64 m: kalça 9,7 cm yüksek, gözler 7 mm
+        /// önde, göz küreleri yüzden taşıyordu). Yenileme: Tools/blender/anim/meta_skeleton.py. Dönüşler
+        /// karşılaştırılmaz: kollar açıklamada T-pozdadır (tpose_meta.py).
+        /// </summary>
+        [TestCaseSource(nameof(Models))]
+        public void AvatarSkeletonMatchesModelBones(string character, string lod)
+        {
+            GameObject go = Load(character, lod);
+            var importer = (ModelImporter)AssetImporter.GetAtPath(ModelPath(character, lod));
+            SkeletonBone[] skeleton = importer.humanDescription.skeleton;
+            Assert.Greater(skeleton.Length, 50, "iskelet açıklaması boş");
+            int compared = 0;
+            float worst = 0f;
+            string worstName = "";
+            foreach (SkeletonBone b in skeleton)
+            {
+                Transform t = b.name == go.name ? go.transform : FindDeep(go.transform, b.name);
+                if (t == null)
+                {
+                    continue;
+                }
+
+                float d = Vector3.Distance(t.localPosition, b.position);
+                if (d > worst)
+                {
+                    worst = d;
+                    worstName = b.name;
+                }
+
+                compared++;
+            }
+
+            Debug.Log(string.Format("[Avatar] {0}_{1}: {2} düğüm, en büyük konum farkı {3:F2} mm ({4})",
+                character, lod, compared, worst * 1000f, worstName));
+            Assert.Greater(compared, 50, "iskelet açıklamasındaki düğümler modelde bulunamadı");
+            Assert.Less(worst, 0.001f, worstName + ": .meta iskelet konumu modelden farklı (meta_skeleton.py)");
+        }
+
         [TestCaseSource(nameof(Models))]
         public void ScaleAndOrientation(string character, string lod)
         {
