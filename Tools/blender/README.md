@@ -95,10 +95,12 @@ Tools/blender/promote_variant.sh C male_2 female_1   # C: seçilen erkek ve kad�
 Tools/blender/promote_variant.sh C male_1 female_3 s2   # C + başörtüsü stili (Art/Variants/C/female_3/s2/)
 ```
 
-Boy veya baş ölçüsü değiştiyse taşımadan sonra karakterin `.meta` iskeletini yenileyin (bkz. `anim/meta_skeleton.py`); kadın modeli değiştiyse kadın kliplerini de yeniden dışa aktarın (`anim/export_clips.py`, `Assets/Animations/TeacherFemale`):
+Boy veya baş ölçüsü değiştiyse taşımadan sonra karakterin `.meta` iskeletini yenileyin (bkz. `anim/meta_skeleton.py`); kadın modeli değiştiyse kadın kliplerini de korumadan geçirip yeniden dışa aktarın (`anim/char_guard.py`, `anim/export_clips.py`, `Assets/Animations/TeacherFemale`):
 
 ```bash
 blender -b Art/Characters/TeacherFemale/TeacherFemale.blend -P Tools/blender/anim/meta_skeleton.py -- Assets/Characters/TeacherFemale/TeacherFemale_LOD0.fbx.meta Assets/Characters/TeacherFemale/TeacherFemale_LOD1.fbx.meta
+blender -b Art/Characters/TeacherFemale/TeacherFemale.blend -P Tools/blender/anim/char_guard.py -- <klip_dir> <kadın_klip_dir>
+blender -b Art/Characters/TeacherFemale/TeacherFemale.blend -P Tools/blender/anim/export_clips.py -- <kadın_klip_dir> Assets/Animations/TeacherFemale
 ```
 Varyant çıktıları (A/B dosyaları artık depoda değil; yeniden üretilebilir) `Art/Variants/<A|B>/<Ad>/` ya da `Art/Variants/C/<yüz>/<Ad>/` (FBX, Textures/, .blend)
 ve `docs/previews/<A|B>/`, `docs/previews/C/<yüz>/` altına gider; Unity ve CI yalnızca `Assets/Characters`
@@ -196,6 +198,7 @@ Tools/blender/anim/build_anim.sh /opt/dl/rb/Assets/Animations/all_animations_max
 | `anim/framing.py` | Kadraj tanımı (göz hizası, 27°, telefon 1:1,85 / tablet 3:4; uzaklık pencereye göre) — Unity'de `TeacherFraming.cs` |
 | `anim/check_clips.py` | LOD0 ağlarıyla çakışma raporu: ön kol/el → gövde (kravat dahil), başörtüsü → kol |
 | `anim/export_clips.py` | `Assets/Animations/Teacher/<klip>.fbx` + `.meta` (Humanoid eşlemesi `unity_skeleton.py`), `Art/Animations/clips_report.json`. Faz 5c: kadın için aynı klipler kadın iskeletiyle `Assets/Animations/TeacherFemale/` altına (`blender -b Art/Characters/TeacherFemale/TeacherFemale.blend -P Tools/blender/anim/export_clips.py -- <klip_dir> Assets/Animations/TeacherFemale`; rapor `clips_report_TeacherFemale.json`). Unity'de kadın `TeacherFemale.overrideController` ile oynatır |
+| `anim/char_guard.py` | (Faz 5c) Kadın klip seti için, dışa aktarmadan önce kadının kendi ağlarıyla koruma: (1) avuç "tepsi" koruması kadının avuç normaliyle (`palm_guard` kuralı, ayrık ölçütü testten sıkı), (2) Unity Humanoid'in ön kol/el bükümünü `foreArmTwist` payıyla yeniden dağıtmasına karşı içe geçme zarfı (k = 0 / 0,5 / 1), 1,5 mm'yi aşarsa üst kol omuz çevresinde dışarı döner. `blender -b Art/Characters/TeacherFemale/TeacherFemale.blend -P Tools/blender/anim/char_guard.py -- <klip_dir> <çıktı_dir> [klip ...]`; satırlar `KORUMA ...` |
 | `anim/preview_clips.py`, `anim/compose_faz2.py` | EEVEE önizleme kareleri → `docs/previews/faz2` kontak sayfası ve videolar |
 | `unity_skeleton.py` | Unity'nin yazdığı `humanDescription` (human + skeleton) ile birebir aynı listeyi Blender iskeletinden hesaplar |
 

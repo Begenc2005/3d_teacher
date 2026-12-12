@@ -145,6 +145,28 @@ Blender çizimleri doğruydu. Faz 5b'de ve erkekte Unity'de de sorun yoktu. Yan 
     karşılaştırma için.
 - APK'ya 12 klip eklendi (ortak set derlemede 717 KB).
 
+**Üçüncü bulgu: kadın klip setinde iki Unity farkı (run 48968286903).**
+- Kadın klipleriyle Unity kemik konumları Blender'la 1–4 mm içinde aynı oldu (sağ el birebir). Yine de iki test kırıldı:
+  - `Clip_ArmsStayOutsideBody(point_board)`: kadın sağ ön kolu 12,1 mm (t = 0,5 sn); Blender aynı karede 0,9 mm.
+  - `Clip_NoLonePalmUpHandAtBelly(talk_3)`: kadın sol avucu 75°, 0,5 sn (kare 80–94).
+- **Avuç.** Blender aynı değeri veriyor (75°; idle'da 69°, Unity 69°). Eller bu karelerde 10,1–10,7 cm ayrık, yani
+  testin 10 cm sınırının hemen üstünde. Ortak kliplerdeki koruma (`build_clips.palm_guard`) 10–12 cm arasında yumuşak
+  rampa kullandığı için burada neredeyse hiç düzeltmiyordu. Ortak kliplerle kadın eli başka açıya geldiğinden bu
+  durum daha önce görünmüyordu.
+- **Ön kol.** Kemik konumları aynı, fark ön kolun kendi ekseni çevresindeki dönüşünde:
+  - Unity Humanoid ön kolun yuvarlanmasını ve elin bükümünü tek "Forearm Twist" kasında toplar, avatarın
+    `foreArmTwist` (0,5) payıyla ön kol ile el arasında yeniden dağıtır. El yönü ve kemik konumları korunur.
+  - point_board 15. karede klipte sağ ön kol −94°, el +56° bükülü. Unity ön kola toplamın yarısına yakınını verir,
+    bu yüzden dirsek tarafındaki kolluk ~70° farklı döner.
+  - Blender'da bu dağılım taklit edilince içe geçme 0,9 mm'den 19,8 mm'ye çıkıyor (Unity 12,1 mm). Unity'nin
+    kesin değeri avatarın iç çerçevelerine bağlı, Blender'da birebir üretilemiyor.
+- **Çözüm: `Tools/blender/anim/char_guard.py`.** Kadın klipleri dışa aktarılmadan önce kadının kendi ağlarıyla
+  denetlenir. Erkek klipleri değişmez.
+  - *Avuç:* `palm_guard` kuralı, kadının avuç normaliyle ve testten biraz sıkı "ayrık" ölçütüyle (8,8–9,8 cm rampası).
+  - *İçe geçme:* ön kol bükümü k = 0 (Blender), 0,5 ve 1 (tam Unity dağılımı) zarfında ölçülür. En derin değer
+    1,5 mm'yi geçerse üst kol omuz çevresinde döner; düzeltme zamanda genişletilip yumuşatılır.
+  - Sonuçlar aşağıdaki "CI sonuçları" bölümünde.
+
 **Yeni EditMode testleri.**
 - `AvatarSkeletonMatchesModelBones` (4 model): `.meta` iskeletindeki her düğümün konumu modelin kemiğiyle 1 mm içinde
   aynı.

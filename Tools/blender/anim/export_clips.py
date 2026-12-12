@@ -11,8 +11,9 @@ blender -b Art/Characters/TeacherMale/TeacherMale.blend -P Tools/blender/anim/ex
 FBX ayarları modellerle aynıdır (c3_finalize.py): -Z ileri, Y yukarı, birincil kemik ekseni Y.
 
 Faz 5c: kadın öğretmenin kendi klip seti (aynı klip verisi, kadın iskeleti):
-blender -b Art/Characters/TeacherFemale/TeacherFemale.blend -P Tools/blender/anim/export_clips.py -- <klip_dir> \
+blender -b Art/Characters/TeacherFemale/TeacherFemale.blend -P Tools/blender/anim/export_clips.py -- <kadın_klip_dir> \
     Assets/Animations/TeacherFemale
+(<kadın_klip_dir>: ortak kliplerin char_guard.py'den geçmiş hali; avuç ve Unity ön kol bükümü koruması)
 Humanoid kasları avatar açıklamasına göre aktarır; erkek iskeletli klip, A-pozu farklı kadına (ön kol 11°, üst kol
 3,8°) Blender'daki pozdan 2-4 cm farklı uygulanıyordu (point_board'da ön kol göğse 7-10 mm giriyordu). Klip ve
 karakter açıklaması aynı olunca Unity pozu Blender'la 1-3 mm içinde aynıdır (erkekte olduğu gibi). Rapor:
