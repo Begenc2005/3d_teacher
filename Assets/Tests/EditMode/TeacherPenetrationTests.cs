@@ -56,9 +56,9 @@ namespace UmmanMekdep.Teacher.Tests
                         {
                             LastWorst += " | " + ArmPose(animator);
                         }
-                        if (t < 1e-4f)
+                        if (t < 1e-4f || Mathf.Abs(t - 0.5f) < 1e-3f || Mathf.Abs(t - 1.0f) < 1e-3f)
                         {
-                            T.Log($"[İçeGeçmeKemik] {who} {name} t=0: {ArmPose(animator)}");
+                            T.Log($"[İçeGeçmeKemik] {who} {name} t={t:0.0}: {ArmPose(animator)}");
                         }
                         count += n;
                         if (depth > worst)
