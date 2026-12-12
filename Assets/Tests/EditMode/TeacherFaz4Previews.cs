@@ -55,7 +55,7 @@ namespace UmmanMekdep.Teacher.Tests
             RunInDemoScene((cam, framing, go, who) =>
             {
                 var animator = go.GetComponent<Animator>();
-                AnimationClip idle = TeacherAnimationSetup.LoadClip(TeacherNames.IdleBreathe);
+                AnimationClip idle = TeacherAnimationSetup.LoadClip(TeacherNames.IdleBreathe, ModelOf(who));
                 bool detail = false;
                 var gaze = go.GetComponentInParent<GazeController>();
                 // Faz 5a: kadında 3/4 (45°) ve yan (90°) dinlenme görünümleri de
@@ -92,7 +92,7 @@ namespace UmmanMekdep.Teacher.Tests
                 var face = go.GetComponentInParent<FaceMoodController>();
                 foreach (string clipName in TeacherNames.AllClips.Where(c => c != TeacherNames.IdleBreathe))
                 {
-                    AnimationClip clip = TeacherAnimationSetup.LoadClip(clipName);
+                    AnimationClip clip = TeacherAnimationSetup.LoadClip(clipName, ModelOf(who));
                     if (face != null)
                     {
                         face.ApplyNow(FaceMood.MoodForGesture(clipName));
@@ -121,7 +121,7 @@ namespace UmmanMekdep.Teacher.Tests
         {
             RunInDemoScene((cam, framing, go, who) =>
             {
-                var sim = new Simulation(go);
+                var sim = new Simulation(go, ModelOf(who));
                 bool detail = false;
                 int frames = Mathf.RoundToInt(VideoLength * Fps);
                 string dir = Dir(Path.Combine("video", who));
@@ -140,6 +140,9 @@ namespace UmmanMekdep.Teacher.Tests
         }
 
         // ------------------------------------------------------------------ yardımcılar
+
+        /// <summary>Faz 5c: modelin kendi iskeletli klipleri (kadın: Assets/Animations/TeacherFemale).</summary>
+        private static string ModelOf(string who) => "Assets/Characters/" + who + "/" + who + "_LOD0.fbx";
 
         private delegate bool PerModel(Camera cam, TeacherFraming framing, GameObject go, string who);
 
@@ -319,7 +322,7 @@ namespace UmmanMekdep.Teacher.Tests
             public float MaxJawDeviation;
             private readonly GameObject _go;
 
-            public Simulation(GameObject go)
+            public Simulation(GameObject go, string modelPath)
             {
                 _go = go;
                 _animator = go.GetComponent<Animator>();
@@ -344,7 +347,7 @@ namespace UmmanMekdep.Teacher.Tests
                 _hips = _animator.GetBoneTransform(HumanBodyBones.Hips);
                 foreach (string c in TeacherNames.AllClips)
                 {
-                    _clips[c] = TeacherAnimationSetup.LoadClip(c);
+                    _clips[c] = TeacherAnimationSetup.LoadClip(c, modelPath);
                 }
                 _face = go.GetComponentInParent<FaceMoodController>();
                 _gaze = go.GetComponentInParent<GazeController>();

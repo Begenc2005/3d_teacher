@@ -104,7 +104,7 @@ namespace UmmanMekdep.Teacher.Tests
             {
                 var animator = go.GetComponent<Animator>();
                 animator.runtimeAnimatorController = null;
-                T.SamplePose(animator, TeacherAnimationSetup.LoadClip(TeacherNames.IdleBreathe), 0f);
+                T.SamplePose(animator, TeacherAnimationSetup.LoadClip(TeacherNames.IdleBreathe, path), 0f);
                 SkinnedMeshRenderer head = go.GetComponentsInChildren<SkinnedMeshRenderer>(true)
                     .First(s => s.name.StartsWith("Head") && !s.name.StartsWith("Headscarf"));
                 SkinnedMeshRenderer eyes = go.GetComponentsInChildren<SkinnedMeshRenderer>(true)

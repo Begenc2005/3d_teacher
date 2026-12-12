@@ -9,6 +9,14 @@ blender -b Art/Characters/TeacherMale/TeacherMale.blend -P Tools/blender/anim/ex
                                iskelet (unity_skeleton.py), malzeme yok. Klip ayarlarını (ad, döngü, kök kilidi)
                                TeacherModelPostprocessor.OnPreprocessAnimation verir.
 FBX ayarları modellerle aynıdır (c3_finalize.py): -Z ileri, Y yukarı, birincil kemik ekseni Y.
+
+Faz 5c: kadın öğretmenin kendi klip seti (aynı klip verisi, kadın iskeleti):
+blender -b Art/Characters/TeacherFemale/TeacherFemale.blend -P Tools/blender/anim/export_clips.py -- <klip_dir> \
+    Assets/Animations/TeacherFemale
+Humanoid kasları avatar açıklamasına göre aktarır; erkek iskeletli klip, A-pozu farklı kadına (ön kol 11°, üst kol
+3,8°) Blender'daki pozdan 2-4 cm farklı uygulanıyordu (point_board'da ön kol göğse 7-10 mm giriyordu). Klip ve
+karakter açıklaması aynı olunca Unity pozu Blender'la 1-3 mm içinde aynıdır (erkekte olduğu gibi). Rapor:
+Art/Animations/clips_report.json (erkek, Assets/Animations/Teacher) ya da clips_report_<çıktı klasörü>.json.
 """
 import hashlib
 import json
@@ -184,5 +192,7 @@ for clip in names:
         bpy.data.objects.remove(head, do_unlink=True)
     bpy.data.actions.remove(act)
 
-with open(os.path.join(ROOT, "Art", "Animations", "clips_report.json"), "w") as f:
+_out_name = os.path.basename(os.path.normpath(OUT))
+_report = "clips_report.json" if _out_name == "Teacher" else "clips_report_%s.json" % _out_name
+with open(os.path.join(ROOT, "Art", "Animations", _report), "w") as f:
     json.dump(report, f, indent=1, ensure_ascii=False)

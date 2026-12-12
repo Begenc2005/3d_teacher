@@ -52,12 +52,12 @@ namespace UmmanMekdep.Teacher.Tests
         [TestCaseSource(nameof(Clips))]
         public void Clip_NoLonePalmUpHandAtBelly(string name)
         {
-            AnimationClip clip = TeacherAnimationSetup.LoadClip(name);
-            Assert.IsNotNull(clip, name);
+            Assert.IsNotNull(TeacherAnimationSetup.LoadClip(name), name);
             var fails = new List<string>();
             foreach (string model in new[] { TeacherAnimationSetup.MaleModelPath, TeacherAnimationSetup.FemaleModelPath })
             {
                 string who = Path.GetFileNameWithoutExtension(model).Replace("_LOD0", "");
+                AnimationClip clip = TeacherAnimationSetup.LoadClip(name, model);
                 var go = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(model));
                 try
                 {

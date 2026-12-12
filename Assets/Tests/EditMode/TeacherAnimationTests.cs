@@ -51,15 +51,21 @@ namespace UmmanMekdep.Teacher.Tests
         [TestCaseSource(nameof(Clips))]
         public void Clip_IsHumanoid_NamedAndTimed(string name)
         {
-            string path = TeacherAnimationSetup.ClipPath(name);
+            // Faz 5c: ortak (erkek iskeletli) ve kadın iskeletli klip setleri aynı kurallara uyar
+            CheckClipAsset(name, TeacherAnimationSetup.ClipPath(name), TeacherAnimationSetup.LoadClip(name));
+            CheckClipAsset(name, TeacherAnimationSetup.FemaleClipPath(name),
+                TeacherAnimationSetup.LoadClip(name, TeacherAnimationSetup.FemaleModelPath));
+        }
+
+        private static void CheckClipAsset(string name, string path, AnimationClip clip)
+        {
             var importer = AssetImporter.GetAtPath(path) as ModelImporter;
             Assert.IsNotNull(importer, "Klip yok: " + path + " (Git LFS çekildi mi?)");
             Assert.AreEqual(ModelImporterAnimationType.Human, importer.animationType, name + ": Humanoid değil");
             Assert.IsTrue(TeacherModelPostprocessor.HasExplicitMapping(importer.humanDescription),
                 name + ": .meta açık Humanoid eşlemesini taşımıyor (ilk içe aktarmada otomatik eşleme hatası)");
 
-            AnimationClip clip = TeacherAnimationSetup.LoadClip(name);
-            Assert.IsNotNull(clip, name + ": FBX içinde klip yok");
+            Assert.IsNotNull(clip, path + ": FBX içinde klip yok");
             Assert.AreEqual(name, clip.name);
             Assert.IsTrue(clip.humanMotion, name + ": Humanoid kas eğrileri yok");
             Assert.AreEqual(30f, clip.frameRate, 0.01f, name + ": 30 fps değil");
@@ -75,9 +81,11 @@ namespace UmmanMekdep.Teacher.Tests
         [Test]
         public void SmileCurves_OnlyInGreetAndPraise()
         {
-            foreach (string name in TeacherNames.AllClips)
+            foreach (string name in TeacherNames.AllClips.Concat(TeacherNames.AllClips.Select(c => "F:" + c)))
             {
-                AnimationClip clip = TeacherAnimationSetup.LoadClip(name);
+                AnimationClip clip = name.StartsWith("F:")
+                    ? TeacherAnimationSetup.LoadClip(name.Substring(2), TeacherAnimationSetup.FemaleModelPath)
+                    : TeacherAnimationSetup.LoadClip(name);
                 Assert.IsNotNull(clip, name);
                 var bindings = AnimationUtility.GetCurveBindings(clip)
                     .Where(b => b.propertyName.StartsWith("blendShape.")).ToList();
@@ -85,7 +93,8 @@ namespace UmmanMekdep.Teacher.Tests
                 Assert.IsTrue(bindings.All(b => b.path == "Head" && b.type == typeof(SkinnedMeshRenderer)),
                     name + ": gülümseme eğrisi yolu 'Head' değil: " + string.Join(", ", bindings.Select(b => b.path)));
                 var shapes = bindings.Select(b => b.propertyName).ToList();
-                bool smile = name == TeacherNames.Greet || name == TeacherNames.Praise;
+                string clipName = name.StartsWith("F:") ? name.Substring(2) : name;
+                bool smile = clipName == TeacherNames.Greet || clipName == TeacherNames.Praise;
                 if (smile)
                 {
                     CollectionAssert.Contains(shapes, "blendShape." + TeacherNames.MouthSmileLeft, name);
@@ -121,6 +130,19 @@ namespace UmmanMekdep.Teacher.Tests
             {
                 Assert.IsTrue(states.ContainsKey(clip), "Jest katmanında durum yok: " + clip);
                 Assert.AreEqual(TeacherAnimationSetup.LoadClip(clip), states[clip].motion, clip);
+            }
+
+            // Faz 5c: kadın aynı durumları kadın iskeletli kliplerle oynatır
+            var oc = AssetDatabase.LoadAssetAtPath<AnimatorOverrideController>(TeacherAnimationSetup.FemaleControllerPath);
+            Assert.IsNotNull(oc, "Kadın override controller yok: " + TeacherAnimationSetup.FemaleControllerPath);
+            Assert.AreSame(ac, oc.runtimeAnimatorController);
+            Assert.AreSame(oc, TeacherAnimationSetup.ControllerFor(TeacherAnimationSetup.FemaleModelPath));
+            Assert.AreSame(ac, TeacherAnimationSetup.ControllerFor(TeacherAnimationSetup.MaleModelPath));
+            foreach (string clip in TeacherNames.AllClips)
+            {
+                AnimationClip female = TeacherAnimationSetup.LoadClip(clip, TeacherAnimationSetup.FemaleModelPath);
+                Assert.IsNotNull(female, clip);
+                Assert.AreSame(female, oc[TeacherAnimationSetup.LoadClip(clip)], clip + ": kadın klibine eşlenmemiş");
             }
         }
 
@@ -170,6 +192,7 @@ namespace UmmanMekdep.Teacher.Tests
             foreach (string model in new[] { TeacherAnimationSetup.MaleModelPath, TeacherAnimationSetup.FemaleModelPath })
             {
                 var go = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(model));
+                AnimationClip mclip = TeacherAnimationSetup.LoadClip(name, model);
                 try
                 {
                     var animator = go.GetComponent<Animator>();
@@ -177,9 +200,9 @@ namespace UmmanMekdep.Teacher.Tests
                     Assert.IsTrue(animator.isHuman, model + ": Humanoid değil");
                     // Faz 5c: öğretmenlerin boyu farklı; yükseklik sınırları boy oranıyla (erkekte 1) ölçeklenir
                     float k = TeacherFraming.TeacherScale(go.transform, animator);
-                    foreach (float t in new[] { 0f, clip.length * 0.5f })
+                    foreach (float t in new[] { 0f, mclip.length * 0.5f })
                     {
-                        string how = SamplePose(animator, clip, t);
+                        string how = SamplePose(animator, mclip, t);
                         Log($"[Poz] {name} {Path.GetFileNameWithoutExtension(model)} t={t:0.00} yöntem={how} " +
                             $"kalça={animator.GetBoneTransform(HumanBodyBones.Hips).position} " +
                             $"sağ el={animator.GetBoneTransform(HumanBodyBones.RightHand).position}");
@@ -199,7 +222,7 @@ namespace UmmanMekdep.Teacher.Tests
                     if (name == TeacherNames.Greet)
                     {
                         // el göğüste: klip gerçekten uygulanıyor (bağlama pozunda eller kalça hizasında)
-                        SamplePose(animator, clip, 1.0f);
+                        SamplePose(animator, mclip, 1.0f);
                         Vector3 rh = animator.GetBoneTransform(HumanBodyBones.RightHand).position;
                         Assert.That(rh.y, Is.GreaterThan(1.15f * k), "greet: sağ el göğse kalkmadı " + rh);
                         Assert.That(Mathf.Abs(rh.x), Is.LessThan(0.2f), "greet: sağ el göğüs önünde değil " + rh);
@@ -242,7 +265,7 @@ namespace UmmanMekdep.Teacher.Tests
                 {
                     var animator = go.GetComponent<Animator>();
                     float k = TeacherFraming.TeacherScale(go.transform, animator);
-                    SamplePose(animator, TeacherAnimationSetup.LoadClip(TeacherNames.PointBoard), 1.0f);
+                    SamplePose(animator, TeacherAnimationSetup.LoadClip(TeacherNames.PointBoard, model), 1.0f);
                     Assert.AreEqual(k, TeacherFraming.TeacherScale(go.transform, animator), 1e-5f, model + ": ölçek poza bağlı");
                     Log($"[Kadraj] {Path.GetFileNameWithoutExtension(model)} boy ölçeği {k:0.000}");
                     if (model == TeacherAnimationSetup.MaleModelPath)
@@ -282,7 +305,7 @@ namespace UmmanMekdep.Teacher.Tests
                 {
                     var animator = go.GetComponent<Animator>();
                     animator.runtimeAnimatorController = null;
-                    SamplePose(animator, TeacherAnimationSetup.LoadClip(TeacherNames.IdleBreathe), 0f);
+                    SamplePose(animator, TeacherAnimationSetup.LoadClip(TeacherNames.IdleBreathe, model), 0f);
                     float topY = float.MinValue;
                     Vector3 topP = Vector3.zero;
                     foreach (SkinnedMeshRenderer smr in go.GetComponentsInChildren<SkinnedMeshRenderer>())
@@ -389,7 +412,7 @@ namespace UmmanMekdep.Teacher.Tests
                     string who = Path.GetFileNameWithoutExtension(model).Replace("_LOD0", "");
                     foreach ((string clipName, float t) in Poses)
                     {
-                        string how = SamplePose(animator, TeacherAnimationSetup.LoadClip(clipName), t);
+                        string how = SamplePose(animator, TeacherAnimationSetup.LoadClip(clipName, model), t);
                         if (face != null)
                         {
                             face.ApplyNow(FaceMood.MoodForGesture(clipName));
@@ -404,7 +427,7 @@ namespace UmmanMekdep.Teacher.Tests
                             if (gaze != null)
                             {
                                 // Faz 4c: baş ve gözler bu kameraya (öğrenciye); poz her kadraj için yeniden örneklenir
-                                SamplePose(animator, TeacherAnimationSetup.LoadClip(clipName), t);
+                                SamplePose(animator, TeacherAnimationSetup.LoadClip(clipName, model), t);
                                 gaze.SettleNow(TeacherNames.IsLoopingClip(clipName) ? null : clipName);
                             }
                             if (written == 0)
@@ -438,7 +461,7 @@ namespace UmmanMekdep.Teacher.Tests
                             written++;
                         }
                     }
-                    SamplePose(animator, TeacherAnimationSetup.LoadClip(TeacherNames.IdleBreathe), 0f);
+                    SamplePose(animator, TeacherAnimationSetup.LoadClip(TeacherNames.IdleBreathe, model), 0f);
                     if (face != null)
                     {
                         face.ApplyNow(FaceMood.Mood.Rest);

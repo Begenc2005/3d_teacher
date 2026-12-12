@@ -23,7 +23,11 @@ aynı yerel dönüş, kadının kendi A-pozuna). Kadının A-pozu erkeğinkinden
 3,8°). İki açıklama da tam T-pozdayken Unity dirsek açısını erkekle aynı tutar, Blender ise kadının A-pozuna göre
 uygular. Fark point_board'da sağ elde 4,5 cm idi ve ön kol göğse 10 mm giriyordu. --ref ile kadının kol
 açıklaması "kadın A-pozu · (erkek A-pozu⁻¹ · erkek açıklaması)" olur. Böylece kas sıfırı iki öğretmende aynı yerel
-farka denk gelir ve Unity, Blender'da denetlenen pozu verir. Diğer kemikler A-pozdadır (erkekte de öyle).
+farka denk gelir. Diğer kemikler A-pozdadır (erkekte de öyle).
+Sonuç: fark yarıya indi (point_board 10 -> 7,1 mm) ama sınırın altına inmedi; Humanoid kas eksenlerini açıklamanın
+dünya yönelimine göre de kurduğu için tam eşleşmiyor. Bu yüzden kullanılmıyor: kadın, kendi iskeletiyle dışa
+aktarılmış klip setini oynatır (export_clips.py, Assets/Animations/TeacherFemale). Klip ve karakter açıklaması aynı
+olunca Unity pozu Blender'la 1-3 mm içinde aynıdır. Karakter .meta'sı --ref olmadan (T-poz) yazılır.
 """
 import json
 import os

@@ -95,16 +95,11 @@ Tools/blender/promote_variant.sh C male_2 female_1   # C: seçilen erkek ve kad�
 Tools/blender/promote_variant.sh C male_1 female_3 s2   # C + başörtüsü stili (Art/Variants/C/female_3/s2/)
 ```
 
-Boy veya baş ölçüsü değiştiyse taşımadan sonra karakterin `.meta` iskeletini yenileyin (bkz. `anim/meta_skeleton.py`):
+Boy veya baş ölçüsü değiştiyse taşımadan sonra karakterin `.meta` iskeletini yenileyin (bkz. `anim/meta_skeleton.py`); kadın modeli değiştiyse kadın kliplerini de yeniden dışa aktarın (`anim/export_clips.py`, `Assets/Animations/TeacherFemale`):
 
 ```bash
-blender -b Art/Characters/TeacherMale/TeacherMale.blend -P Tools/blender/anim/meta_skeleton.py -- --dump /tmp/erkek_apoz.json
+blender -b Art/Characters/TeacherFemale/TeacherFemale.blend -P Tools/blender/anim/meta_skeleton.py -- Assets/Characters/TeacherFemale/TeacherFemale_LOD0.fbx.meta Assets/Characters/TeacherFemale/TeacherFemale_LOD1.fbx.meta
 ```
-
-```bash
-blender -b Art/Characters/TeacherFemale/TeacherFemale.blend -P Tools/blender/anim/meta_skeleton.py -- --ref /tmp/erkek_apoz.json Assets/Characters/TeacherMale/TeacherMale_LOD0.fbx.meta Assets/Characters/TeacherFemale/TeacherFemale_LOD0.fbx.meta Assets/Characters/TeacherFemale/TeacherFemale_LOD1.fbx.meta
-```
-
 Varyant çıktıları (A/B dosyaları artık depoda değil; yeniden üretilebilir) `Art/Variants/<A|B>/<Ad>/` ya da `Art/Variants/C/<yüz>/<Ad>/` (FBX, Textures/, .blend)
 ve `docs/previews/<A|B>/`, `docs/previews/C/<yüz>/` altına gider; Unity ve CI yalnızca `Assets/Characters`
 setini görür. `Art/Variants/C/` git'e girmez (.gitignore): yüz varyasyonları yalnızca
@@ -197,10 +192,10 @@ Tools/blender/anim/build_anim.sh /opt/dl/rb/Assets/Animations/all_animations_max
 | `anim/palm_normals.py` | (Faz 4e) Avuç normalini ölçer: bağlama pozunda el ağının (el kemiğine ağırlığı > 0,9 köşeler) en ince ekseni, işareti avuç içine (parmak kıvrımı), elin eklem çerçevesinde (f: bilek→orta parmak kökü, a: serçe→işaret kökü, u = f×a). Çıktı `clips_spec.PALM_NF`; bir kez ölçülür ve tanım olarak sabittir (en ince eksen köşe kümesine duyarlı), Unity `TeacherPalmTests` aynı sayıları kullanır (u işareti ters) |
 | `anim/human_limits.py` | (Faz 4b) Humanoid kol kas sınırları: omuz, üst kol, ön kol ve el için karakter ve klip `.meta`'larında aynı geniş aralık (±170°, merkez 0). Varsayılan aralıklar (ör. Arm Front-Back ±100°, Hand In-Out ±40°) üst kol göğsün önünden karşıya geçince Unity'de dirseği 5-15 cm kırpıyor, kol gövdeye giriyordu. `export_clips.py` klip `.meta`'larına uygular; karakter `.meta`'ları için `python3 human_limits.py Assets/Characters/Teacher*/Teacher*_LOD*.fbx.meta` |
 | `anim/tpose_meta.py` | (Faz 4b) Humanoid avatar açıklamasında (karakter ve klip `.meta`'ları) üst kol, ön kol ve el T-poza hizalanır. Açıklama A-pozdayken (kollar aşağıda, dirsek 45° bükük) Unity üst kolun öne salınımını büküm olarak okuyor, dirseği 5-15 cm geride/içeride oynatıyordu; T-pozla Humanoid poz, Generic (kemik dönüşleri birebir) ile 1-3 mm içinde aynı. `export_clips.py` klip `.meta`'larına uygular; karakterler için `python3 tpose_meta.py Assets/Characters/Teacher*/Teacher*_LOD*.fbx.meta` (tekrar uygulamak bir şey değiştirmez) |
-| `anim/meta_skeleton.py` | (Faz 5c) Karakter `.meta`'sındaki Humanoid iskelet açıklamasının kemik konum/dönüşlerini yeni modelden yazar (A-poz, `unity_skeleton.compute`, ardından `tpose_meta.patch`); GUID, human listesi ve diğer satırlar değişmez. `promote_variant.sh` `.meta`'ları koruduğu için **boy veya baş ölçüsü değişince** çalıştırılmalı, yoksa Unity kemikleri eski boyda tutar (Faz 5c: kadında kalça 9,7 cm yüksek, gözler 7 mm önde). `blender -b Art/Characters/<Ad>/<Ad>.blend -P Tools/blender/anim/meta_skeleton.py -- Assets/Characters/<Ad>/<Ad>_LOD0.fbx.meta Assets/Characters/<Ad>/<Ad>_LOD1.fbx.meta`; Unity `TeacherModelTests.AvatarSkeletonMatchesModelBones` farkı 1 mm ile sınırlar. Kadın için `--ref`: kol açıklaması erkeğe göre (kadın A-pozu · erkek A-pozu⁻¹ · erkek açıklaması); Humanoid kasları açıklamaya göre aktardığı için Unity kol pozu Blender'da denetlenen pozla aynı olur (dosyanın başındaki açıklama) |
+| `anim/meta_skeleton.py` | (Faz 5c) Karakter `.meta`'sındaki Humanoid iskelet açıklamasının kemik konum/dönüşlerini yeni modelden yazar (A-poz, `unity_skeleton.compute`, ardından `tpose_meta.patch`); GUID, human listesi ve diğer satırlar değişmez. `promote_variant.sh` `.meta`'ları koruduğu için **boy veya baş ölçüsü değişince** çalıştırılmalı, yoksa Unity kemikleri eski boyda tutar (Faz 5c: kadında kalça 9,7 cm yüksek, gözler 7 mm önde). `blender -b Art/Characters/<Ad>/<Ad>.blend -P Tools/blender/anim/meta_skeleton.py -- Assets/Characters/<Ad>/<Ad>_LOD0.fbx.meta Assets/Characters/<Ad>/<Ad>_LOD1.fbx.meta`; Unity `TeacherModelTests.AvatarSkeletonMatchesModelBones` farkı 1 mm ile sınırlar. `--ref` (kol açıklaması başka öğretmene göre) denendi, kullanılmıyor: kadın kendi klip setiyle oynatır (`export_clips.py`) |
 | `anim/framing.py` | Kadraj tanımı (göz hizası, 27°, telefon 1:1,85 / tablet 3:4; uzaklık pencereye göre) — Unity'de `TeacherFraming.cs` |
 | `anim/check_clips.py` | LOD0 ağlarıyla çakışma raporu: ön kol/el → gövde (kravat dahil), başörtüsü → kol |
-| `anim/export_clips.py` | `Assets/Animations/Teacher/<klip>.fbx` + `.meta` (Humanoid eşlemesi `unity_skeleton.py`), `Art/Animations/clips_report.json` |
+| `anim/export_clips.py` | `Assets/Animations/Teacher/<klip>.fbx` + `.meta` (Humanoid eşlemesi `unity_skeleton.py`), `Art/Animations/clips_report.json`. Faz 5c: kadın için aynı klipler kadın iskeletiyle `Assets/Animations/TeacherFemale/` altına (`blender -b Art/Characters/TeacherFemale/TeacherFemale.blend -P Tools/blender/anim/export_clips.py -- <klip_dir> Assets/Animations/TeacherFemale`; rapor `clips_report_TeacherFemale.json`). Unity'de kadın `TeacherFemale.overrideController` ile oynatır |
 | `anim/preview_clips.py`, `anim/compose_faz2.py` | EEVEE önizleme kareleri → `docs/previews/faz2` kontak sayfası ve videolar |
 | `unity_skeleton.py` | Unity'nin yazdığı `humanDescription` (human + skeleton) ile birebir aynı listeyi Blender iskeletinden hesaplar |
 

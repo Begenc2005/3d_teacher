@@ -17,6 +17,11 @@ namespace UmmanMekdep.Teacher.Editor
     ///    explain, think, nod, praise, encourage + boş "None" varsayılanı. Geçiş yok; GestureController CrossFade ile
     ///    geçer ve katman ağırlığını yönetir.
     /// Varsa dokunmaz (EnsureAll); RebuildController her şeyi baştan üretir.
+    ///
+    /// Faz 5c: kadın öğretmen aynı klipleri kendi iskeletiyle dışa aktarılmış haliyle oynatır
+    /// (Assets/Animations/TeacherFemale, Tools/blender/anim/export_clips.py). Humanoid kasları avatar açıklamasına göre
+    /// aktarır; erkek iskeletli klip A-pozu farklı kadına Blender'daki pozdan 2-4 cm farklı uygulanıyordu. Kadın
+    /// için TeacherFemale.overrideController aynı durumları ve katmanları kullanır, yalnız klipleri değiştirir.
     /// </summary>
     public static class TeacherAnimationSetup
     {
@@ -28,19 +33,97 @@ namespace UmmanMekdep.Teacher.Editor
         public const string MaleModelPath = "Assets/Characters/TeacherMale/TeacherMale_LOD0.fbx";
         public const string FemaleModelPath = "Assets/Characters/TeacherFemale/TeacherFemale_LOD0.fbx";
 
+        public const string FemaleClipsFolder = "Assets/Animations/TeacherFemale";
+        public const string FemaleControllerPath = FemaleClipsFolder + "/TeacherFemale.overrideController";
+
         public static string ClipPath(string clip) => ClipsFolder + "/" + clip + ".fbx";
 
-        /// <summary>FBX içindeki klip (önizleme klipleri hariç).</summary>
-        public static AnimationClip LoadClip(string clip)
+        public static string FemaleClipPath(string clip) => FemaleClipsFolder + "/" + clip + ".fbx";
+
+        /// <summary>Model kadın öğretmen mi (Assets/Characters/TeacherFemale/...).</summary>
+        public static bool IsFemale(string modelPath) =>
+            modelPath != null && modelPath.Replace('\\', '/').Contains("/TeacherFemale/");
+
+        /// <summary>FBX içindeki klip (önizleme klipleri hariç): erkek iskeletli ortak klip.</summary>
+        public static AnimationClip LoadClip(string clip) => LoadClipAt(ClipPath(clip));
+
+        /// <summary>Modelin kendi iskeletiyle dışa aktarılmış klip (kadın: TeacherFemale, erkek: ortak).</summary>
+        public static AnimationClip LoadClip(string clip, string modelPath) =>
+            LoadClipAt(IsFemale(modelPath) ? FemaleClipPath(clip) : ClipPath(clip));
+
+        private static AnimationClip LoadClipAt(string path)
         {
-            return AssetDatabase.LoadAllAssetsAtPath(ClipPath(clip)).OfType<AnimationClip>()
+            return AssetDatabase.LoadAllAssetsAtPath(path).OfType<AnimationClip>()
                 .FirstOrDefault(c => !c.name.StartsWith("__preview__"));
+        }
+
+        /// <summary>Modelin Animator'ına atanacak controller (kadın: override controller).</summary>
+        public static RuntimeAnimatorController ControllerFor(string modelPath)
+        {
+            AnimatorController ac = EnsureController();
+            if (!IsFemale(modelPath))
+            {
+                return ac;
+            }
+            AnimatorOverrideController female = EnsureFemaleController();
+            return female != null ? (RuntimeAnimatorController)female : ac;
+        }
+
+        /// <summary>
+        /// Kadın öğretmenin override controller'ı: Teacher.controller'ın her klibi kadın iskeletli aynı adlı klibe.
+        /// </summary>
+        public static AnimatorOverrideController EnsureFemaleController()
+        {
+            AnimatorController ac = EnsureController();
+            if (ac == null)
+            {
+                return null;
+            }
+            var oc = AssetDatabase.LoadAssetAtPath<AnimatorOverrideController>(FemaleControllerPath);
+            bool created = oc == null;
+            if (created)
+            {
+                if (TeacherNames.AllClips.Any(c => LoadClipAt(FemaleClipPath(c)) == null))
+                {
+                    Debug.LogWarning("[TeacherAnimationSetup] Kadın klipleri eksik: " + FemaleClipsFolder);
+                    return null;
+                }
+                oc = new AnimatorOverrideController(ac) { name = "TeacherFemale" };
+            }
+            else if (oc.runtimeAnimatorController != ac)
+            {
+                oc.runtimeAnimatorController = ac;
+            }
+            var pairs = new List<KeyValuePair<AnimationClip, AnimationClip>>();
+            bool changed = created;
+            var current = new List<KeyValuePair<AnimationClip, AnimationClip>>(oc.overridesCount);
+            oc.GetOverrides(current);
+            foreach (KeyValuePair<AnimationClip, AnimationClip> kv in current)
+            {
+                AnimationClip female = kv.Key != null ? LoadClipAt(FemaleClipPath(kv.Key.name)) : null;
+                pairs.Add(new KeyValuePair<AnimationClip, AnimationClip>(kv.Key, female));
+                changed |= kv.Value != female;
+            }
+            if (!changed)
+            {
+                return oc;
+            }
+            oc.ApplyOverrides(pairs);
+            if (created)
+            {
+                AssetDatabase.CreateAsset(oc, FemaleControllerPath);
+            }
+            EditorUtility.SetDirty(oc);
+            AssetDatabase.SaveAssets();
+            Debug.Log("[TeacherAnimationSetup] Kadın override controller: " + FemaleControllerPath);
+            return oc;
         }
 
         [MenuItem("Umman Mekdep/Jestler: Animator Controller ve Demo Sahnesi")]
         public static void EnsureAll()
         {
             EnsureController();
+            EnsureFemaleController();
             EnsureDemoSceneModel();
             AssetDatabase.SaveAssets();
         }
@@ -50,7 +133,9 @@ namespace UmmanMekdep.Teacher.Editor
         {
             AssetDatabase.DeleteAsset(ControllerPath);
             AssetDatabase.DeleteAsset(MaskPath);
+            AssetDatabase.DeleteAsset(FemaleControllerPath);
             EnsureController();
+            EnsureFemaleController();
             AssetDatabase.SaveAssets();
         }
 
@@ -188,9 +273,10 @@ namespace UmmanMekdep.Teacher.Editor
                 changed = true;
             }
             AnimatorController ac = EnsureController();
-            if (ac != null && animator.runtimeAnimatorController != ac)
+            RuntimeAnimatorController rac = ControllerFor(modelPath);
+            if (rac != null && animator.runtimeAnimatorController != rac)
             {
-                animator.runtimeAnimatorController = ac;
+                animator.runtimeAnimatorController = rac;
                 changed = true;
             }
             if (animator.applyRootMotion || animator.cullingMode != AnimatorCullingMode.AlwaysAnimate)
@@ -244,6 +330,7 @@ namespace UmmanMekdep.Teacher.Editor
         {
             yield return ControllerPath;
             yield return MaskPath;
+            yield return FemaleControllerPath;
             yield return ProjectSetup.DemoScenePath;
             yield return ProjectSetup.UrpAssetPath;
             yield return ProjectSetup.UrpRendererPath;

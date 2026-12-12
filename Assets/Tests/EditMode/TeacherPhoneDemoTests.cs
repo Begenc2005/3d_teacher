@@ -46,6 +46,7 @@ namespace UmmanMekdep.Teacher.Tests
             Assert.IsNotNull(demo.femaleLod0);
             Assert.IsNotNull(demo.femaleLod1);
             Assert.IsNotNull(demo.controller);
+            Assert.IsInstanceOf<AnimatorOverrideController>(demo.femaleController, "kadın override controller atanmamış");
             Assert.IsNotNull(demo.teacherCamera);
             Assert.IsNotNull(demo.initialTeacher);
             Assert.IsNotNull(demo.teacherCamera.GetComponent<TeacherFraming>());
@@ -58,7 +59,14 @@ namespace UmmanMekdep.Teacher.Tests
         public void RigBuilder_BuildsCompleteTeacher(string character, int lod)
         {
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(TeacherPhoneDemoSetup.ModelPath(character, lod));
-            var controller = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(TeacherAnimationSetup.ControllerPath);
+            // Faz 5c: kadın, kadın iskeletli kliplerin override controller'ını kullanır
+            RuntimeAnimatorController controller =
+                TeacherAnimationSetup.ControllerFor(TeacherPhoneDemoSetup.ModelPath(character, lod));
+            Assert.IsNotNull(controller);
+            if (character == "TeacherFemale")
+            {
+                Assert.IsInstanceOf<AnimatorOverrideController>(controller);
+            }
             GameObject rig = TeacherRigBuilder.Build(prefab, controller);
             try
             {

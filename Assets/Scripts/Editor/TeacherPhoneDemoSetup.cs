@@ -45,6 +45,12 @@ namespace UmmanMekdep.Teacher.Editor
                 demo.controller = controller;
                 changed = true;
             }
+            RuntimeAnimatorController female = TeacherAnimationSetup.ControllerFor(ModelPath("TeacherFemale", 0));
+            if (female != null && female != controller && demo.femaleController != female)
+            {
+                demo.femaleController = female;
+                changed = true;
+            }
             if (cam != null && demo.teacherCamera != cam)
             {
                 demo.teacherCamera = cam;

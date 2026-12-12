@@ -33,13 +33,13 @@ namespace UmmanMekdep.Teacher.Tests
         [TestCaseSource(nameof(Clips))]
         public void Clip_ArmsStayOutsideBody(string name)
         {
-            AnimationClip clip = TeacherAnimationSetup.LoadClip(name);
-            Assert.IsNotNull(clip, name);
+            Assert.IsNotNull(TeacherAnimationSetup.LoadClip(name), name);
             var fails = new List<string>();
             foreach (string model in new[] { TeacherAnimationSetup.MaleModelPath, TeacherAnimationSetup.FemaleModelPath })
             {
                 string who = Path.GetFileNameWithoutExtension(model).Replace("_LOD0", "");
                 var go = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(model));
+                AnimationClip clip = TeacherAnimationSetup.LoadClip(name, model);
                 try
                 {
                     var animator = go.GetComponent<Animator>();

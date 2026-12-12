@@ -111,29 +111,39 @@ Blender çizimleri doğruydu. Faz 5b'de ve erkekte Unity'de de sorun yoktu. Yan 
 
 **Çözüm** (`Tools/blender/anim/meta_skeleton.py`).
 - İki kadın `.meta`'sının (LOD0, LOD1) iskeleti yeni modelin A-poz iskeletinden yeniden yazıldı.
-- Kol açıklaması erkeğe göre kuruldu (`--ref`; aşağıda "İkinci bulgu").
+- Kollar yine T-pozda (`tpose_meta.py`); kadın kendi klip setini kullanır (aşağıda "İkinci bulgu").
 - GUID, Humanoid eşlemesi ve kas sınırları değişmedi.
 - Araç, erkek `.meta`'sını (değişmeyen model) 0,00001 mm içinde aynen üretiyor. Erkek `.meta`'larına dokunulmadı.
 
 **İkinci bulgu: kol pozu Unity'de Blender'dan farklıydı.**
 - İskelet düzeltilince Unity'de kadının point_board klibinde (t = 0,5 sn) sağ ön kol kolluğu göğüs kumaşına 10 mm girdi
-  (sınır 5 mm). Blender'da aynı karede 0 mm.
+  (sınır 5 mm). Blender'da aynı karede 1,2 mm (eşik 3 mm).
 - Unity ile Blender kemik konumları (kalça uzayı) karşılaştırıldı:
-  - omuz ve üst kol başı 2 mm içinde aynı;
-  - sağ el 4,5 cm, sol el 2,7 cm farklı.
+  - erkekte 1–2 mm içinde aynı;
+  - kadında omuz ve üst kol başı aynı, sağ el 4,5 cm, sol el 2,7 cm farklı.
 - Neden:
-  - Klipler erkek iskeletiyle dışa aktarılır. Blender'da iki öğretmene de aynı yerel dönüşler, kendi A-pozlarına göre
-    uygulanır (`check_clips.py`, `build_clips.py` itmesi).
-  - Humanoid ise kas değerlerini avatar açıklamasına göre aktarır (kas 0 = açıklama pozu).
-  - İki açıklama da tam T-pozdaydı (`tpose_meta.py`). Kadının A-pozu erkeğinkinden ön kolda 11°, üst kolda 3,8°
-    farklı olduğu için Unity dirsek açısını erkekle aynı tutuyor, Blender ise kadının A-pozuna göre uyguluyordu.
-  - Faz 5b'de de bu fark vardı (ön kol 10°). Eski iskeletle point_board tesadüfen sınırın altında kalıyordu.
-- Çözüm (`meta_skeleton.py --ref`): kadının kol açıklaması = kadın A-pozu · (erkek A-pozu⁻¹ · erkek açıklaması). Kas
-  sıfırı iki öğretmende aynı yerel farka denk gelir; Unity, Blender'da denetlenen pozu verir.
-  - Erkek kendi referansıyla aynen çıkar.
-  - Kadında yalnız 6 kol kemiğinin açıklama dönüşü değişti.
-- İçe geçme testi artık t = 0, 0,5 ve 1,0 sn'de kol kemiği konumlarını günlüğe yazar (`[İçeGeçmeKemik]`), Blender
-  FK ile karşılaştırma için.
+  - Klipler erkek iskeletiyle dışa aktarılıyordu. Blender'da iki öğretmene de aynı yerel dönüşler, kendi A-pozlarına
+    göre uygulanır (`check_clips.py`, `build_clips.py` itmesi).
+  - Humanoid ise kas değerlerini avatar açıklamasına göre aktarır.
+  - Kadının A-pozu erkeğinkinden ön kolda 11°, üst kolda 3,8° farklı. Bu yüzden Unity kadına Blender'da denetlenmemiş
+    bir kol pozu veriyordu.
+  - Faz 5b'de de bu fark vardı (ön kol 10°); eski iskeletle point_board tesadüfen sınırın altında kalıyordu.
+- Denenen ara çözümler:
+  - Kadının kol açıklamasını erkeğe göre kurmak (`meta_skeleton.py --ref`) farkı yarıya indirdi; içe geçme 7,1 mm.
+  - Göğüs ölçüsünü 0,1'e indirmek Blender'da yalnız 1,5 mm pay kazandırdı.
+- **Çözüm: kadının kendi klip seti.**
+  - Aynı 12 klip, kadın iskeletiyle dışa aktarıldı (`Assets/Animations/TeacherFemale/`, `export_clips.py`).
+  - Klip ve karakter avatar açıklaması birebir aynı; bu durumda Humanoid pozu Blender'la 1–3 mm içinde aynıdır
+    (erkekte olduğu gibi).
+  - Kadın, aynı durum ve katmanları kullanan `TeacherFemale.overrideController` ile oynatır
+    (`TeacherAnimationSetup.ControllerFor`, `TeacherPhoneDemo.femaleController`).
+  - Erkek klipleri, controller'ı ve `.meta`'ları değişmedi.
+  - Kadın karakter `.meta`'sı yine tam T-pozda (`meta_skeleton.py`, `--ref` yok) ve kadın kliplerinin açıklamasıyla
+    aynı (fark 1e-16).
+  - Testler her öğretmende kendi klip setini kullanır.
+  - İçe geçme testi t = 0, 0,5 ve 1,0 sn'de kol kemiği konumlarını günlüğe yazar (`[İçeGeçmeKemik]`), Blender FK ile
+    karşılaştırma için.
+- APK'ya 12 klip eklendi (ortak set derlemede 717 KB).
 
 **Yeni EditMode testleri.**
 - `AvatarSkeletonMatchesModelBones` (4 model): `.meta` iskeletindeki her düğümün konumu modelin kemiğiyle 1 mm içinde

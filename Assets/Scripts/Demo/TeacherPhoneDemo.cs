@@ -27,6 +27,9 @@ namespace UmmanMekdep.Teacher.Demo
         public GameObject femaleLod1;
         public RuntimeAnimatorController controller;
 
+        [Tooltip("Kadın öğretmen: aynı jestler, kadın iskeletiyle dışa aktarılmış klipler (override controller). Boşsa controller.")]
+        public RuntimeAnimatorController femaleController;
+
         [Header("Sahne")]
         [Tooltip("Öğretmen kamerası (TeacherFraming). Boşsa Camera.main.")]
         public Camera teacherCamera;
@@ -143,7 +146,8 @@ namespace UmmanMekdep.Teacher.Demo
             {
                 Destroy(CurrentTeacher);
             }
-            CurrentTeacher = TeacherRigBuilder.Build(prefab, controller, null, "Teacher");
+            RuntimeAnimatorController rac = g == Gender.Female && femaleController != null ? femaleController : controller;
+            CurrentTeacher = TeacherRigBuilder.Build(prefab, rac, null, "Teacher");
             CurrentTeacher.transform.SetPositionAndRotation(pos, rot);
             CurrentGender = g;
             CurrentLod = lod;

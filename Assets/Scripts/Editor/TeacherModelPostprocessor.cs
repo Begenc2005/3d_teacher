@@ -24,7 +24,8 @@ namespace UmmanMekdep.Teacher.Editor
     /// Dokular: *_Normal -> normal haritası, *_MetallicSmoothness -> doğrusal (sRGB kapalı),
     /// LOD1 dokuları en fazla 1024, LOD0 en fazla 2048. ASTC ayarı programcıya bırakıldı.
     ///
-    /// Jest klipleri (Assets/Animations/Teacher/&lt;klip&gt;.fbx): Humanoid (aynı Mixamo eşlemesi), malzeme yok,
+    /// Jest klipleri (Assets/Animations/Teacher/&lt;klip&gt;.fbx, erkek iskeleti; Faz 5c: kadın iskeletli aynı klipler
+    /// Assets/Animations/TeacherFemale/&lt;klip&gt;.fbx): Humanoid (aynı Mixamo eşlemesi), malzeme yok,
     /// tek klip; adı dosya adı, kılavuzdaki döngü klipleri döngülü, kök (pelvis) kilitli ve orijinal konumda.
     ///
     /// İlk içe aktarma: .meta'da açık Humanoid eşlemesi yoksa Unity'nin otomatik eşlemesi mixamorig:Root yüzünden
@@ -36,6 +37,8 @@ namespace UmmanMekdep.Teacher.Editor
     {
         public const string CharactersRoot = "Assets/Characters/";
         public const string AnimationsRoot = "Assets/Animations/Teacher/";
+        public const string FemaleAnimationsRoot = "Assets/Animations/TeacherFemale/";
+        private static readonly string[] AnimationRoots = { AnimationsRoot, FemaleAnimationsRoot };
         private const string Prefix = "mixamorig:";
 
         // URP'nin kendi FBX materyal ön işlemcisinden SONRA çalış.
@@ -51,7 +54,7 @@ namespace UmmanMekdep.Teacher.Editor
             IsCharacterAsset(path) && path.EndsWith(".fbx", System.StringComparison.OrdinalIgnoreCase);
 
         public static bool IsAnimationModel(string path) =>
-            path != null && path.Replace('\\', '/').StartsWith(AnimationsRoot) &&
+            path != null && AnimationRoots.Any(r => path.Replace('\\', '/').StartsWith(r)) &&
             path.EndsWith(".fbx", System.StringComparison.OrdinalIgnoreCase);
 
         /// <summary>humanDescription, Mixamo adlarıyla açık eşlemeyi (en azından bacakları) taşıyor mu?</summary>
@@ -338,7 +341,7 @@ namespace UmmanMekdep.Teacher.Editor
         [MenuItem("Umman Mekdep/Öğretmen Materyallerini Onar")]
         public static void VerifyAll()
         {
-            var roots = new[] { CharactersRoot.TrimEnd('/'), AnimationsRoot.TrimEnd('/') }
+            var roots = new[] { CharactersRoot.TrimEnd('/'), AnimationsRoot.TrimEnd('/'), FemaleAnimationsRoot.TrimEnd('/') }
                 .Where(AssetDatabase.IsValidFolder).ToArray();
             if (roots.Length == 0)
             {
