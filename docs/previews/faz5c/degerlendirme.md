@@ -230,7 +230,7 @@ Blender çizimleri doğruydu. Faz 5b'de ve erkekte Unity'de de sorun yoktu. Yan 
 - **Gözler.** `TeacherEyeTests`'teki değerler aynen (kapak önde 2,7–3,2 mm, örtme %14,9–19,6; oran 0,974 / 0,969).
 - **Kadraj.** Baş tepesi telefon penceresinin 0,924'ünde, tablet penceresinin 0,911'inde (erkek 0,927 / 0,914).
 - **Avatar iskeleti.** 4 modelde 0,00 mm.
-- **Android:** APK_SONUC
+- **Android:** yeşil, APK 58.645.237 bayt (58,6 MB ≤ 60 MB; önceki 58.050.017, kadın klip seti +0,6 MB).
 
 ## Sınırlar ve denetimler
 
