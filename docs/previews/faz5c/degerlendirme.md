@@ -202,10 +202,35 @@ Blender çizimleri doğruydu. Faz 5b'de ve erkekte Unity'de de sorun yoktu. Yan 
 | `kadin_tam_boy_blender.jpg` | Kadın önden / 3/4 (45°) / yandan (90°), idle pozu (Blender) |
 | `gestures_TeacherFemale_blender.jpg` | 11 jestin her birinden 3 kare (%25, %50, %75), Blender |
 | `goz_5b_5c_unity.jpg` | Unity (CI), kadın yüz önden / 3/4 ve dinlenme önden: Faz 5b, Faz 5c eski `.meta` iskeleti (gözler fırlamış, baş kesik), Faz 5c düzeltilmiş |
-| `kadin_dinlenme_tam_boy.jpg` | Unity (CI), kadın önden / 3/4 / yandan tam boy, idle pozu |
+| `kadin_dinlenme_tam_boy.jpg` | Unity (CI), kadın önden / 3/4 / yandan, idle pozu. CI dinlenme kamerası beli gösterir; baştan ayağa görünüm `oranlar_tam_vucut.jpg`'de (Blender) |
 | `kadin_omuz_unity.jpg` | Unity (CI), omuz hattı ve üst gövde, önden ve 35° |
-| `gestures_TeacherFemale.jpg` | Unity (CI, `TeacherFaz4Previews`), 11 jest |
+| `gestures_TeacherFemale.jpg` | Unity (CI, `TeacherFaz4Previews`), 11 jest, kadın klip seti (`char_guard.py` sonrası) |
 | `olculer.json` | Bütün ölçüler (anatomik ve dinlenme pozu, idle) |
+
+## CI sonuçları (run 48971637565, commit 55a158c)
+
+- **EditMode: 200 / 200 geçti.**
+- **İçe geçme (Unity, sınır 5 mm).**
+  - Erkek: 12 klipte 0,0 mm.
+  - Kadın: point_board 0,2 mm (önce 12,1 mm), think 2,5 mm, öbür 10 klip 0,0 mm.
+- **Kadın klip korumasının etkisi** (`char_guard.py`).
+
+  | Klip | Değişiklik | El en çok kayma |
+  |---|---|---|
+  | point_board | sağ üst kol dışarı (zarf 20,0 → 0,3 mm) | 4,9 cm |
+  | explain | sağ üst kol dışarı (7,3 → 0,9 mm) | 1,5 cm |
+  | talk_1 | sol üst kol dışarı (3,9 → 1,0 mm) | 0,9 cm |
+  | talk_3 | sol avuç içe (75° → 52°, el yerinde) | 0 |
+  | encourage, greet, praise, talk_2, think | sol avuç 6–14° içe (el yerinde) | 0 |
+  | idle, listen, nod | — | 0 |
+
+  point_board, explain ve talk_1'de avuç da 4–6° içe döndü. Kaymalar hareketin tepe noktasında, öne ve dışa
+  doğru; kadraj testleri geçti.
+- **Avuç.** Tepsi süresi iki öğretmende her klipte 0,00 sn.
+- **Gözler.** `TeacherEyeTests`'teki değerler aynen (kapak önde 2,7–3,2 mm, örtme %14,9–19,6; oran 0,974 / 0,969).
+- **Kadraj.** Baş tepesi telefon penceresinin 0,924'ünde, tablet penceresinin 0,911'inde (erkek 0,927 / 0,914).
+- **Avatar iskeleti.** 4 modelde 0,00 mm.
+- **Android:** APK_SONUC
 
 ## Sınırlar ve denetimler
 
@@ -215,4 +240,4 @@ Blender çizimleri doğruydu. Faz 5b'de ve erkekte Unity'de de sorun yoktu. Yan 
   - Kemik sayısı değişmedi; köşe başına en çok 4 ağırlık.
   - 15 vizem + 13 ifade, adları aynı.
 - **İçe geçme.** Blender `check_clips.py`, LOD0, her 2. kare, 12 klip: kol→gövde **0 köşe** (eşik 3 mm),
-  örtü→kol 0.
+  örtü→kol 0. Kadın klip seti (`char_guard.py` sonrası) için de aynı: 12 klipte 0 köşe.

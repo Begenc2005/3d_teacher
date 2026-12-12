@@ -153,6 +153,7 @@ MonoBehaviour:
   femaleLod0: {fileID: -927199367670048503, guid: 858d1adbfedd43ae4016833131d51e62, type: 3}
   femaleLod1: {fileID: -927199367670048503, guid: 3c775d75905ad2608ff3bde0c45109ce, type: 3}
   controller: {fileID: 9100000, guid: 7f1dd059b53057ba588648a049f21b47, type: 2}
+  femaleController: {fileID: 22100000, guid: c31cbfae98282c9939e539ab41fabd11, type: 2}
   teacherCamera: {fileID: 254484884}
   initialTeacher: {fileID: 2131812318}
   windowWidth: 0.54
@@ -391,6 +392,7 @@ MonoBehaviour:
   top: 1.84
   bottom: 0.98
   halfWidth: 0.27
+  scaleToTeacher: 1
 --- !u!114 &254484887
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -839,6 +841,15 @@ MonoBehaviour:
   boardYaw: 20
   boardPitch: 8
   shiftTime: 0.06
+  aimHead: 1
+  gestures: {fileID: 0}
+  headDeadZone: 5
+  headWeight: 0.8
+  headMaxCorrection: 30
+  neckShare: 0.35
+  headLevelRoll: 0.75
+  headLevelMax: 10
+  headBlendTime: 0.25
 --- !u!114 &2131812323
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1020,6 +1031,8 @@ MonoBehaviour:
   smoothTime: 0.18
   talkingSmileScale: 0.45
   talkingSmileCap: 0.3
+  speechHeadMotion: 1
+  lockJaw: 1
   defaultHold: 2
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
