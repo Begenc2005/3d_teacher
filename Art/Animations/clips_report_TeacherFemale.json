@@ -4,7 +4,7 @@
   "seconds": 2.0,
   "loop": false,
   "smile": false,
-  "bytes": 677068,
+  "bytes": 676940,
   "take": "encourage"
  },
  "explain": {
@@ -12,7 +12,7 @@
   "seconds": 2.5,
   "loop": false,
   "smile": false,
-  "bytes": 749644,
+  "bytes": 749676,
   "take": "explain"
  },
  "greet": {
@@ -20,7 +20,7 @@
   "seconds": 2.0,
   "loop": false,
   "smile": true,
-  "bytes": 695148,
+  "bytes": 695084,
   "take": "greet"
  },
  "idle_breathe": {
@@ -52,7 +52,7 @@
   "seconds": 2.8,
   "loop": false,
   "smile": false,
-  "bytes": 775868,
+  "bytes": 775964,
   "take": "point_board"
  },
  "praise": {
@@ -68,7 +68,7 @@
   "seconds": 3.5,
   "loop": true,
   "smile": false,
-  "bytes": 858028,
+  "bytes": 858012,
   "take": "talk_1"
  },
  "talk_2": {
@@ -76,7 +76,7 @@
   "seconds": 3.5,
   "loop": true,
   "smile": false,
-  "bytes": 841180,
+  "bytes": 841436,
   "take": "talk_2"
  },
  "talk_3": {
@@ -84,7 +84,7 @@
   "seconds": 3.5,
   "loop": true,
   "smile": false,
-  "bytes": 863164,
+  "bytes": 863308,
   "take": "talk_3"
  },
  "think": {
@@ -92,7 +92,7 @@
   "seconds": 2.0,
   "loop": false,
   "smile": false,
-  "bytes": 678460,
+  "bytes": 678508,
   "take": "think"
  }
 }
