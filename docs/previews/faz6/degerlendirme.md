@@ -125,4 +125,4 @@ Göz kapakları ve kirpikler doğru.
 - Çalışma 49308091143 (commit 8318115):
   - EditMode 198/198,
   - kadın 12 klipte içe geçme 0,0 mm,
-  - Android: ANDROID_SONUC.
+  - Android: yeşil, APK 57,8 MB (57.807.173 bayt ≤ 60.000.000).
