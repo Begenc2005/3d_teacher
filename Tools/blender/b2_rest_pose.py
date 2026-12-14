@@ -50,6 +50,23 @@ apose = {b.name: [list(b.head), list(b.tail), b.roll] for b in RIG.data.edit_bon
 bpy.ops.object.mode_set(mode='OBJECT')
 RIG.data["apose_rest"] = json.dumps(apose)
 
+# ------------------------------------------------------------------ 0b. Faz 6: omuz başı kol yardımcısıyla iner
+# Kol A-pozundan ~33° indirilirken omuz başı köşeleri Shoulder/Spine2 ile Arm arasında doğrusal karışır (LBS): omuz
+# kubbe gibi kabarıyor, üst kol omuz ucundan dışa taşıyordu. Burada c3'teki kol yardımcısı (arm_helpers: Arm
+# dönüşünün yarısını alan ArmTwist, omuz başı ağırlıkları ona) geçici olarak kurulur; omuz başı iki kemik arasında
+# kiriş yerine yarım açılı yayla iner. Değerlendirmeden sonra kemikler ve ağırlıklar eski haline döner (C3 aynı
+# yardımcıları dinlenme pozunda yeniden kurar). Gövde şekline dokunulmaz.
+HELPER = S.REST_ARM_HELPER.get(WHO)
+saved_w = {}
+if HELPER:
+    import arm_helpers as H  # noqa: E402
+    H.add_bones(RIG)
+    for obj in [o for o in bpy.data.objects if o.type == 'MESH' and o.vertex_groups and
+                any(m.type == 'ARMATURE' for m in o.modifiers)]:
+        saved_w[obj.name] = {v.index: [(g.group, g.weight) for g in v.groups] for v in obj.data.vertices}
+        n = H.reweight(RIG, obj, lower=False, pad=HELPER["pad"])
+        print("B2 KOL YARDIMCI %s: %d köşe" % (obj.name, n))
+
 # ------------------------------------------------------------------ 1. kol zinciri pozu (dünya yönleriyle)
 # Blender: karakter -Y'ye bakar, +X karakterin solu, Z yukarı.
 bpy.ops.object.mode_set(mode='POSE')
@@ -138,7 +155,7 @@ for side, sx in (("Left", 1.0), ("Right", -1.0)):
 bpy.ops.object.mode_set(mode='OBJECT')
 
 # ------------------------------------------------------------------ 2. ağları pozda değerlendir (+ düzeltici yumuşatma)
-ARM_BONES = {P + s + b for s in ("Left", "Right") for b in ("Shoulder", "Arm")}
+ARM_BONES = {P + s + b for s in ("Left", "Right") for b in ("Shoulder", "Arm", "ArmTwist")}
 ELBOW_BONES = {P + s + b for s in ("Left", "Right") for b in ("ForeArm", "Hand")}
 
 
@@ -211,6 +228,24 @@ set_active(RIG)
 bpy.ops.object.mode_set(mode='POSE')
 bpy.ops.pose.armature_apply(selected=False)
 bpy.ops.object.mode_set(mode='OBJECT')
+if HELPER:
+    # geçici yardımcıları kaldır: ağırlıklar (kemik başına) ve A-poz kaydı eski haline
+    for name, per_v in saved_w.items():
+        obj = bpy.data.objects[name]
+        for n in H.helper_names():
+            if n in obj.vertex_groups:
+                obj.vertex_groups.remove(obj.vertex_groups[n])
+        for g in obj.vertex_groups:
+            g.remove(list(per_v.keys()))
+        for vi, gw in per_v.items():
+            for gidx, w in gw:
+                obj.vertex_groups[gidx].add([vi], w, 'REPLACE')
+    set_active(RIG)
+    bpy.ops.object.mode_set(mode='EDIT')
+    for n in H.helper_names():
+        RIG.data.edit_bones.remove(RIG.data.edit_bones[n])
+    bpy.ops.object.mode_set(mode='OBJECT')
+    RIG.data["apose_rest"] = json.dumps(apose)
 for obj in meshes:
     co = new_co[obj.name]
     keys = obj.data.shape_keys
@@ -222,7 +257,7 @@ for obj in meshes:
     obj.data.vertices.foreach_set("co", co.ravel())
     obj.data.update()
 
-if WHO == "female" and "Outfit" in bpy.data.objects:
+if WHO == "female" and "Outfit" in bpy.data.objects and S.FEMALE_LOOK != "ref":   # Faz 6: kapalı
     # Faz 5b: omuz hattı dinlenme pozunda (trapez hattı + akromiyon köşesi + düşen kol; bkz. shoulder.py)
     import shoulder  # noqa: E402
     shoulder.square_shoulders(bpy.data.objects["Outfit"], RIG)

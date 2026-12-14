@@ -3,7 +3,7 @@
  "bones": 65,
  "lods": {
   "LOD0": {
-   "tris": 24929,
+   "tris": 24925,
    "materials": [
     "TeacherFemale_LOD0_Cards",
     "TeacherFemale_LOD0_Cloth",
@@ -12,7 +12,7 @@
    ],
    "meshes": {
     "Body": {
-     "tris": 2652,
+     "tris": 2653,
      "materials": [
       "TeacherFemale_LOD0_Skin"
      ],
@@ -91,7 +91,7 @@
      "max_influences": 4
     },
     "Outfit": {
-     "tris": 2505,
+     "tris": 2500,
      "materials": [
       "TeacherFemale_LOD0_Cloth"
      ],

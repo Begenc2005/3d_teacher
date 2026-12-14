@@ -538,11 +538,12 @@ def dress_part(tri, region_px, bones):
     # kadife: düşük frekanslı ışıltı + ince hav
     sheen = fbm(H, W, 64, 3, 5) - 0.5
     pile = fbm(H, W, 2, 2, 9) - 0.5
+    ref_look = S.FEMALE_LOOK == "ref"     # Faz 6: 5f1202c elbisesi (kullanıcının seçtiği görünüm)
     # Faz 4b: mat kadife (parlak lekeler olmasın): ışıltı farkı azaltıldı, pürüzsüzlük düşük
-    col = BORDO[None, None, :] * (1.0 + 0.12 * sheen[..., None] + 0.08 * pile[..., None])
+    col = BORDO[None, None, :] * (1.0 + (0.22 if ref_look else 0.12) * sheen[..., None] + 0.08 * pile[..., None])
     # Faz 5a: hav kabartısı 0,25 -> 0,06 (telefonda dövülmüş/kas tümseği gibi benekli görünüyordu)
-    hgt = 0.06 * pile
-    smooth = np.full((H, W), 0.12, np.float32)
+    hgt = (0.25 if ref_look else 0.06) * pile
+    smooth = np.full((H, W), 0.30 if ref_look else 0.12, np.float32)
     metal = np.zeros((H, W), np.float32)
 
     def b(name):
@@ -563,7 +564,7 @@ def dress_part(tri, region_px, bones):
         col = np.where(sel[..., None], c, col)
         raised = sel & m
         hgt = np.where(raised, 1.0 + 0.3 * (np.sin(xx * 2.2) * np.sin(yy * 2.2)), hgt)
-        smooth[raised] = 0.35
+        smooth[raised] = 0.55 if ref_look else 0.35
         emb[sel] = True
 
     # 1) yaka: üst kenardan 3,2 cm'lik şerit (boyun çevresinde açı boyunca)
@@ -593,11 +594,11 @@ def dress_part(tri, region_px, bones):
     # Faz 5a: kollarda dirsek akordeonu/koltuk altı kırışıkları ve sırttaki yatay gerginlik kaldırıldı
     # (telefonda kas tanımı gibi tümsek görünüyordu); yalnız göğüs altından aşağı yumuşak dikey döküm kalır.
     fold = _dress_folds(P, mask2, bones, elbow=0.0, pit=0.0, back=0.0) * (~emb)
-    hgt = hgt + fold
+    hgt = hgt + (0.0 if ref_look else fold)
     # Faz 5b: takma kol (set-in sleeve) dikişi omuz ucunda: kol eksenine dik, omuz ekleminden geçen düzlemle
     # kumaşın kesiştiği halka. İnce oluk + iki yanında hafif kabarık dikiş payı, çok hafif koyu çizgi.
     seam = np.zeros((H, W), np.float32)
-    for side in ("Left", "Right"):
+    for side in (() if ref_look else ("Left", "Right")):
         sh, _ = b(side + "Arm")
         el, _ = b(side + "ForeArm")
         ax = (el - sh) / np.linalg.norm(el - sh)
@@ -617,8 +618,9 @@ def dress_part(tri, region_px, bones):
     col = col * (1.0 - SEAM["shade"] * seam[..., None])
     # ezik kadife: havın yönü bölgeden bölgeye değişir -> parlaklıkta düşük frekanslı lekeler
     crush = fbm(H, W, 24, 3, 31) - 0.5
-    col = col * (1.0 + 0.05 * crush[..., None] * (~emb)[..., None])
-    smooth = np.where(emb, smooth, np.clip(0.30 + 0.04 * crush, 0.18, 0.42))
+    if not ref_look:
+        col = col * (1.0 + 0.05 * crush[..., None] * (~emb)[..., None])
+        smooth = np.where(emb, smooth, np.clip(0.30 + 0.04 * crush, 0.18, 0.42))
     color = np.concatenate([np.clip(col, 0, 1), np.ones((H, W, 1), np.float32)], -1)
     normal = normal_from_height(hgt, 1.2)
     ms = np.zeros((H, W, 4), np.float32)

@@ -220,6 +220,18 @@ namespace UmmanMekdep.Teacher.Tests
                 // Faz 5b: omuz hattı (boyundan omuz ucuna eğim, akromiyon köşesi, kol dikişi)
                 ("shoulder", new Vector3(neck.position.x, neck.position.y - 0.07f, hips.position.z), 0.30f, 640, 400),
             };
+            // Faz 6: yüz ve göz yakın planı (kapaklar, kirpikler; referans docs/previews/final ile kıyas)
+            Transform le = animator.GetBoneTransform(HumanBodyBones.LeftEye);
+            Transform re = animator.GetBoneTransform(HumanBodyBones.RightEye);
+            if (le != null && re != null)
+            {
+                Vector3 eyes = (le.position + re.position) * 0.5f;
+                shots = shots.Concat(new[]
+                {
+                    ("face", eyes + new Vector3(0f, -0.035f, 0f), 0.27f, 480, 540),
+                    ("eyes", eyes, 0.075f, 640, 300),
+                }).ToArray();
+            }
             try
             {
                 foreach ((string part, Vector3 target, float height, int w, int h) in shots)

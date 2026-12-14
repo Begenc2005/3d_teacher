@@ -64,7 +64,9 @@ namespace UmmanMekdep.Teacher.Editor
 
             // Göz: kırık beyaz sklera, üst kapak gölgesi, kamera yönlü kornea parıltısı (sol üstte)
             m.SetColor("_ScleraTint", new Color(0.92f, 0.9f, 0.88f));
-            m.SetFloat("_EyeLidShadow", 0.25f); // Faz 4b: üst kapak gölgesi hafifletildi (ağır, sert bakış)
+            // Faz 4b: üst kapak gölgesi hafifletildi (ağır, sert bakış). Faz 6: kadın 5f1202c görünümüne döndü,
+            // kapak gölgesi Faz 3 değerinde (erkek değişmedi)
+            m.SetFloat("_EyeLidShadow", name.Contains("TeacherFemale") ? 0.45f : 0.25f);
             m.SetFloat("_EyeSmoothness", 0.92f);
             m.SetVector("_CatchDir", new Vector4(0.3f, 0.4f, 1f, 0f)); // ana ışık yönünde (görünüm uzayı)
             m.SetFloat("_CatchPower", 350f);
