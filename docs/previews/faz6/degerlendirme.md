@@ -114,9 +114,15 @@ Göz kapakları ve kirpikler doğru.
 - **Kumaş.** Doku (hav ve normal) görünüyor. İlk CI'da (49305760789) kumaşın pürüzsüzlüğü ~0,30'du; URP GGX'te
   kolda ve göğüste saten gibi parlıyordu. Blender'da aynı değer pürüzlülük 0,7 ve sheen ile yumuşak görünüyor.
   Unity'de yalnız kadın kumaşında doku alfası 0,5 ile çarpılıyor (`TeacherLook.ClothSmoothnessFemale`); doku
-  değişmiyor.
+  değişmiyor. Son çalışmada (49308091143) saten parlaması yok, kumaş dokusu görünüyor
+  (`kadin_omuz_unity.jpg`, `kadin_dinlenme_tam_boy.jpg`).
+- **Ten.** Unity'de cilt biraz daha soluk. Deri shader'ı (`Teacher Skin`) ve değerleri main'deki gibi; yalnız kadın
+  göz kapağı gölgesi Faz 3 değerine döndü.
 
 ## 5. CI
 
 - Çalışma 49305760789 (commit 9222093): EditMode 198/198. Android, sonraki push ile iptal edildi.
-- Son çalışma: aşağıda.
+- Çalışma 49308091143 (commit 8318115):
+  - EditMode 198/198,
+  - kadın 12 klipte içe geçme 0,0 mm,
+  - Android: ANDROID_SONUC.
