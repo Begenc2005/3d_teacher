@@ -75,12 +75,22 @@ namespace UmmanMekdep.Teacher.Editor
             m.SetFloat("_MouthDarken", 0.65f);
         }
 
+        /// <summary>Kadın kumaşında pürüzsüzlük dokusu alfasının çarpanı (URP/Lit _Smoothness).</summary>
+        public const float ClothSmoothnessFemale = 0.5f;
+
         public static void ApplyLitMaterial(Material m, string name)
         {
             m.SetFloat("_EnvironmentReflections", 1f);
             m.SetFloat("_SpecularHighlights", 1f);
             m.DisableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
             m.DisableKeyword("_SPECULARHIGHLIGHTS_OFF");
+            // Faz 6: kadın kumaşı 5f1202c dokusuyla (pürüzsüzlük ~0,30). Blender'da pürüzlülük 0,7 + sheen yumuşak
+            // kumaş görünür, URP GGX'te aynı değer kolda/göğüste saten gibi parlıyordu: Unity'de doku alfası yarıya
+            // çarpılır (elbise ~0,15; doku ve Blender görünümü değişmez). Erkek değişmedi.
+            if (name.Contains("TeacherFemale") && name.EndsWith("_Cloth"))
+            {
+                m.SetFloat("_Smoothness", ClothSmoothnessFemale);
+            }
             if (name.EndsWith("_Cards"))
             {
                 ApplySoftCards(m);
