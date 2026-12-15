@@ -8,10 +8,12 @@ using UnityEngine.UI;
 namespace UmmanMekdep.Teacher.Demo
 {
     /// <summary>
-    /// Telefon demosu (APK'da açılan TeacherDemo sahnesi): kılavuz bölüm 7'deki dikey kadraj — öğretmen sağ üstteki
-    /// ~1:1,85 pencerede, solunda boş tahta alanı — ve altta basit düğmeler:
-    ///  - Erkek / Kadın öğretmen, LOD0 / LOD1 (öğretmen yeniden kurulur: TeacherRigBuilder),
-    ///  - "Örnek cümle": StreamingAssets/TeacherPackets'teki Türkmence + Rusça test paketlerini ses + vizem + jest +
+    /// Telefon demosu (APK'da açılan TeacherDemo sahnesi). Faz 7: öğretmen görünümü ekranın tam genişliğini kullanır
+    /// (güvenli alanın üstünden düğme panelinin üstüne kadar); tahta artık arayüz paneli değil, sahnede öğretmenin
+    /// yanında duran gerçek 3D tahtadır (TeacherBoard, ekranda solda). FPS bilgisi görünümün sol üst köşesinde ayrı
+    /// küçük bir tuvalde. Bütün metinler <see cref="UiStrings"/> tablosundan (varsayılan İngilizce). Altta düğmeler:
+    ///  - Male / Female teacher, LOD0 / LOD1 (light) (öğretmen yeniden kurulur: TeacherRigBuilder),
+    ///  - "Sample sentence (TK + RU)": StreamingAssets/TeacherPackets'teki Türkmence + Rusça test paketlerini ses + vizem + jest +
     ///    bakış ile art arda oynatır (TeacherPacketPlayer.LoadAndPlayFile),
     ///  - 12 jestin her biri için düğme (GestureController.Preview),
     ///  - kare hızı hedefi 30/60; köşede FPS sayacı (kılavuz bölüm 8: ucuz telefonda LOD1 + arayüz, sabit 30 FPS).
@@ -34,10 +36,14 @@ namespace UmmanMekdep.Teacher.Demo
         [Tooltip("Sahnedeki başlangıç öğretmeni (erkek, LOD0). Boşsa 'Teacher' adlı kök.")]
         public GameObject initialTeacher;
 
-        [Header("Kadraj (kılavuz bölüm 7)")]
-        [Range(0.3f, 0.8f)] public float windowWidth = 0.54f;
-        public float windowAspect = 1.85f; // yükseklik / genişlik
-        [Range(0.3f, 0.8f)] public float maxWindowHeight = 0.58f;
+        [Header("Kare hızı (Faz 7)")]
+        [Tooltip("Düşük uç cihazda (az bellek/çekirdek) 30 FPS ile başla.")]
+        public bool autoLowEnd = true;
+
+        [Tooltip("Hedef 60 iken ortalama bu değerin altında kalırsa (adaptiveWindow sn boyunca) 30 FPS'e geç.")]
+        public float adaptiveMinFps = 50f;
+
+        public float adaptiveWindow = 6f;
 
         [Header("Örnek cümleler (StreamingAssets'e göre)")]
         public string[] samplePackets = { "TeacherPackets/salam_tk.json", "TeacherPackets/privet_ru.json" };
@@ -57,7 +63,6 @@ namespace UmmanMekdep.Teacher.Demo
         private Camera _background;
         private Rect _lastSafe;
         private Vector2Int _lastScreen;
-        private RectTransform _board;
         private RectTransform _controls;
         private RectTransform _fpsBox;
         private Text _status;
@@ -70,6 +75,11 @@ namespace UmmanMekdep.Teacher.Demo
         private int _frames;
         private float _elapsed;
         private float _worst;
+        private float _adaptiveElapsed;
+        private int _adaptiveFrames;
+        private bool _userPickedFps;
+        private float _warmupUntil;
+        private Text _boardLabel;
 
         private static readonly Color ButtonColor = new Color(0.22f, 0.27f, 0.36f, 0.95f);
         private static readonly Color SelectedColor = new Color(0.16f, 0.5f, 0.85f, 1f);
@@ -96,20 +106,52 @@ namespace UmmanMekdep.Teacher.Demo
         private void Start()
         {
             QualitySettings.vSyncCount = 0;
+            if (autoLowEnd && IsLowEndDevice(SystemInfo.systemMemorySize, SystemInfo.processorCount))
+            {
+                TargetFrameRate = 30;
+            }
             Application.targetFrameRate = TargetFrameRate;
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
             Screen.orientation = ScreenOrientation.Portrait;
 
             CreateBackgroundCamera();
             BuildUi();
+            EnsureBoardLabel();
             Layout(true);
             RefreshSelection();
+            StartCoroutine(Prewarm());
         }
 
         private void Update()
         {
             Layout(false);
             MeasureFps();
+        }
+
+        /// <summary>Faz 7: düşük uç cihaz (≤3 GB bellek ya da ≤4 çekirdek) → 30 FPS ile başla.</summary>
+        public static bool IsLowEndDevice(int memoryMb, int cores) => (memoryMb > 0 && memoryMb <= 3072) || (cores > 0 && cores <= 4);
+
+        /// <summary>
+        /// Faz 7: ilk saniyelerdeki takılmaları (en uzun kare) önler: gölgelendiriciler ısıtılır, örnek cümlelerin
+        /// paketi ve sesi önbelleğe yüklenir (ilk dokunuşta ses çözme yok), ardından çöp toplanır. Bu süredeki
+        /// kareler FPS ölçümüne katılmaz.
+        /// </summary>
+        private IEnumerator Prewarm()
+        {
+            _warmupUntil = float.MaxValue;
+            yield return null;
+            Shader.WarmupAllShaders();
+            yield return null;
+            foreach (string packet in samplePackets)
+            {
+                yield return TeacherPacketPlayer.Preload(packet);
+            }
+            System.GC.Collect();
+            yield return null;
+            _warmupUntil = Time.unscaledTime + 0.5f;
+            _worst = 0f;
+            _frames = 0;
+            _elapsed = 0f;
         }
 
         // ------------------------------------------------------------------ öğretmen
@@ -133,7 +175,7 @@ namespace UmmanMekdep.Teacher.Demo
             GameObject prefab = ModelFor(g, lod);
             if (prefab == null)
             {
-                SetStatus("Model atanmamış: " + g + " LOD" + lod);
+                SetStatus(UiStrings.Format(UiStrings.Key.ModelMissing, g, lod));
                 return;
             }
             StopSamples();
@@ -163,7 +205,7 @@ namespace UmmanMekdep.Teacher.Demo
             StopSamples();
             var gestures = Find<GestureController>();
             bool ok = gestures != null && gestures.Preview(clip);
-            SetStatus(ok ? "Jest: " + clip : "Jest oynatılamadı: " + clip);
+            SetStatus(UiStrings.Format(ok ? UiStrings.Key.Gesture : UiStrings.Key.GestureFailed, clip));
         }
 
         public void PlaySamples()
@@ -193,11 +235,11 @@ namespace UmmanMekdep.Teacher.Demo
                 var player = Find<TeacherPacketPlayer>();
                 if (player == null)
                 {
-                    SetStatus("Öğretmen yok.");
+                    SetStatus(UiStrings.Get(UiStrings.Key.NoTeacher));
                     yield break;
                 }
                 string text = i < sampleTexts.Length ? sampleTexts[i] : samplePackets[i];
-                SetStatus("Yükleniyor: " + text);
+                SetStatus(UiStrings.Format(UiStrings.Key.Loading, text));
                 bool? started = null;
                 player.LoadAndPlayFile(samplePackets[i], ok => started = ok);
                 while (started == null)
@@ -206,10 +248,10 @@ namespace UmmanMekdep.Teacher.Demo
                 }
                 if (started == false)
                 {
-                    SetStatus("Paket/ses yüklenemedi: " + samplePackets[i]);
+                    SetStatus(UiStrings.Format(UiStrings.Key.LoadFailed, samplePackets[i]));
                     yield break;
                 }
-                SetStatus("Oynatılıyor: " + text);
+                SetStatus(UiStrings.Format(UiStrings.Key.Playing, text));
                 yield return null;
                 while (player != null && player.IsPlaying)
                 {
@@ -217,7 +259,7 @@ namespace UmmanMekdep.Teacher.Demo
                 }
                 yield return new WaitForSeconds(0.6f);
             }
-            SetStatus("Örnek cümleler bitti.");
+            SetStatus(UiStrings.Get(UiStrings.Key.SamplesDone));
             _samples = null;
         }
 
@@ -244,24 +286,51 @@ namespace UmmanMekdep.Teacher.Demo
             }
         }
 
-        /// <summary>Güvenli alan içinde öğretmen penceresi (sağ üst), tahta (sol üst) ve düğmeler (alt).</summary>
-        public static void ComputeLayout(Rect safe, float widthFraction, float aspect, float maxHeightFraction,
-            out Rect window, out Rect board, out Rect controls)
+        // Düğme paneli ölçüleri (tuval birimi; referans 1080x1920, CanvasScaler ölçeğiyle piksele çevrilir)
+        public const float RowHeight = 96f;
+        public const float StatusHeight = 64f;
+        public const float Spacing = 10f;
+        public const float Padding = 14f;
+        public const int GestureColumns = 4;
+        public const float FpsBoxWidth = 470f;
+        public const float FpsBoxHeight = 82f;
+
+        /// <summary>Düğme satırı sayısı: öğretmen + LOD, hedef FPS + örnek cümle, jestler (4'lü).</summary>
+        public static int ButtonRows => 2 + (TeacherNames.AllClips.Length + GestureColumns - 1) / GestureColumns;
+
+        /// <summary>Düğme panelinin yüksekliği (tuval birimi).</summary>
+        public static float ControlsHeight => ButtonRows * RowHeight + StatusHeight + ButtonRows * Spacing + 2f * Padding;
+
+        /// <summary>
+        /// Faz 7 düzeni (piksel, sol alt köken): düğmeler güvenli alanın altında tam genişlik; öğretmen görünümü
+        /// (kamera) düğmelerin üstünden güvenli alanın üstüne kadar tam genişlik; FPS kutusu görünümün sol üst köşesinde.
+        /// <paramref name="scale"/>: tuval ölçeği (<see cref="ScaleFactor"/>).
+        /// </summary>
+        public static void ComputeLayout(Rect safe, float scale, out Rect view, out Rect controls, out Rect fps)
         {
-            float margin = Mathf.Round(safe.width * 0.02f);
-            float w = safe.width * widthFraction;
-            float h = w * aspect;
-            if (h > safe.height * maxHeightFraction)
-            {
-                h = safe.height * maxHeightFraction;
-                w = h / aspect;
-            }
-            window = new Rect(safe.xMax - w, safe.yMax - h, w, h);
-            board = new Rect(safe.x + margin, window.y + margin, window.x - safe.x - 2f * margin, h - 2f * margin);
-            controls = new Rect(safe.x + margin, safe.y + margin, safe.width - 2f * margin, window.y - safe.y - 2f * margin);
+            float margin = Mathf.Round(10f * scale);
+            float h = Mathf.Min(Mathf.Round(ControlsHeight * scale), safe.height * 0.5f);
+            controls = new Rect(safe.x, safe.y, safe.width, h);
+            view = new Rect(safe.x, controls.yMax, safe.width, safe.yMax - controls.yMax);
+            float fw = Mathf.Min(Mathf.Round(FpsBoxWidth * scale), view.width * 0.5f);
+            float fh = Mathf.Round(FpsBoxHeight * scale);
+            fps = new Rect(view.x + margin, view.yMax - margin - fh, fw, fh);
         }
 
-        /// <summary>Son düzende öğretmen penceresi (piksel, sol alt köken).</summary>
+        /// <summary>Verilen ekran/güvenli alan için düzen (CanvasScaler ölçeği referans 1080x1920, eşleme 0,5).</summary>
+        public static void ComputeLayout(Vector2Int screen, Rect safe, out Rect view, out Rect controls, out Rect fps) =>
+            ComputeLayout(safe, ScaleFactor(screen, ReferenceResolution, MatchWidthOrHeight), out view, out controls, out fps);
+
+        public static readonly Vector2 ReferenceResolution = new Vector2(1080f, 1920f);
+        public const float MatchWidthOrHeight = 0.5f;
+
+        /// <summary>Son düzende FPS kutusu (piksel, sol alt köken).</summary>
+        public Rect FpsRect { get; private set; }
+
+        /// <summary>Son düzende düğme paneli (piksel, sol alt köken).</summary>
+        public Rect ControlsRect { get; private set; }
+
+        /// <summary>Son düzende öğretmen görünümü (kamera dikdörtgeni; piksel, sol alt köken).</summary>
         public Rect WindowRect { get; private set; }
 
         private void Layout(bool force)
@@ -279,20 +348,17 @@ namespace UmmanMekdep.Teacher.Demo
 
         private void LayoutFor(Rect safe, Vector2Int screen, bool applyCamera)
         {
-            ComputeLayout(safe, windowWidth, windowAspect, maxWindowHeight, out Rect window, out Rect board, out Rect controls);
+            ComputeLayout(screen, safe, out Rect window, out Rect controls, out Rect fps);
             WindowRect = window;
+            ControlsRect = controls;
+            FpsRect = fps;
             if (applyCamera && teacherCamera != null)
             {
                 teacherCamera.rect = new Rect(window.x / screen.x, window.y / screen.y, window.width / screen.x, window.height / screen.y);
                 teacherCamera.ResetAspect();
             }
-            Place(_board, board, screen);
             Place(_controls, controls, screen);
-            if (_fpsBox != null)
-            {
-                float m = Mathf.Round(safe.width * 0.02f);
-                Place(_fpsBox, new Rect(board.x + m, board.yMax - m - board.height * 0.16f, board.width - 2f * m, board.height * 0.16f), screen);
-            }
+            Place(_fpsBox, fps, screen);
         }
 
         private static void Place(RectTransform rt, Rect px, Vector2Int screen)
@@ -332,10 +398,11 @@ namespace UmmanMekdep.Teacher.Demo
                 t.gameObject.layer = 5; // UI
             }
             LayoutFor(safe, screen, false);
+            EnsureBoardLabel();
             RefreshSelection();
             if (_fps != null)
             {
-                _fps.text = "FPS (telefonda ölçülür)";
+                _fps.text = UiStrings.Get(UiStrings.Key.FpsInEditor) + "\n" + TargetText();
             }
             return _canvas.gameObject;
         }
@@ -369,49 +436,35 @@ namespace UmmanMekdep.Teacher.Demo
             canvas.sortingOrder = 10;
             var scaler = canvasGo.GetComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1080f, 1920f);
-            scaler.matchWidthOrHeight = 0.5f;
+            scaler.referenceResolution = ReferenceResolution;
+            scaler.matchWidthOrHeight = MatchWidthOrHeight;
 
-            // Tahta: koyu yeşil, ahşap çerçeve, boş
-            _board = Panel(canvasGo.transform, "Board", new Color(0.45f, 0.32f, 0.2f, 1f));
-            RectTransform inner = Panel(_board, "Surface", new Color(0.13f, 0.3f, 0.22f, 1f));
-            Stretch(inner, 10f);
-            Text boardLabel = Label(inner, "Tahta", 30, new Color(1f, 1f, 1f, 0.35f), TextAnchor.LowerRight);
-            Stretch(boardLabel.rectTransform, 16f);
-
-            // FPS kutusu tahtanın sol üstünde
-            _fpsBox = Panel(canvasGo.transform, "FPS", new Color(0f, 0f, 0f, 0.55f));
-            _fps = Label(_fpsBox, "FPS", 26, Color.white, TextAnchor.MiddleLeft);
-            Stretch(_fps.rectTransform, 8f);
-            _fps.horizontalOverflow = HorizontalWrapMode.Wrap;
-
-            // Düğmeler
+            // Düğme paneli: arka plan kamerasının açık gri zemini üstünde, öğretmen görünümünün altında
             _controls = Panel(canvasGo.transform, "Controls", new Color(1f, 1f, 1f, 0f));
             var v = _controls.gameObject.AddComponent<VerticalLayoutGroup>();
-            v.spacing = 10f;
+            v.spacing = Spacing;
+            v.padding = new RectOffset((int)Padding, (int)Padding, (int)Padding, (int)Padding);
             v.childControlWidth = true;
             v.childControlHeight = true;
             v.childForceExpandWidth = true;
-            v.childForceExpandHeight = true;
+            v.childForceExpandHeight = false; // satır yükseklikleri LayoutElement'ten (ControlsHeight ile aynı)
 
             Transform row = Row(_controls);
-            AddButton(row, "male", "Erkek öğretmen", () => Select(Gender.Male, CurrentLod));
-            AddButton(row, "female", "Kadın öğretmen", () => Select(Gender.Female, CurrentLod));
+            AddButton(row, "male", UiStrings.Get(UiStrings.Key.MaleTeacher), () => Select(Gender.Male, CurrentLod), 28);
+            AddButton(row, "female", UiStrings.Get(UiStrings.Key.FemaleTeacher), () => Select(Gender.Female, CurrentLod), 28);
+            AddButton(row, "lod0", UiStrings.Get(UiStrings.Key.Lod0), () => Select(CurrentGender, 0), 28);
+            AddButton(row, "lod1", UiStrings.Get(UiStrings.Key.Lod1), () => Select(CurrentGender, 1), 28);
 
             row = Row(_controls);
-            AddButton(row, "lod0", "LOD0", () => Select(CurrentGender, 0));
-            AddButton(row, "lod1", "LOD1 (ucuz)", () => Select(CurrentGender, 1));
-            AddButton(row, "fps", "Hedef 60 FPS", ToggleTargetFps);
-
-            row = Row(_controls);
-            Button sample = AddButton(row, "sample", "Örnek cümle (TK + RU)", PlaySamples);
+            AddButton(row, "fps", UiStrings.Format(UiStrings.Key.TargetFps, TargetFrameRate), ToggleTargetFps);
+            Button sample = AddButton(row, "sample", UiStrings.Get(UiStrings.Key.SampleSentence), PlaySamples);
             sample.GetComponent<Image>().color = AccentColor;
 
             string[] clips = TeacherNames.AllClips;
-            for (int i = 0; i < clips.Length; i += 3)
+            for (int i = 0; i < clips.Length; i += GestureColumns)
             {
                 row = Row(_controls);
-                for (int k = i; k < Mathf.Min(i + 3, clips.Length); k++)
+                for (int k = i; k < Mathf.Min(i + GestureColumns, clips.Length); k++)
                 {
                     string clip = clips[k];
                     AddButton(row, "g:" + clip, clip, () => PlayGesture(clip), 26);
@@ -419,13 +472,66 @@ namespace UmmanMekdep.Teacher.Demo
             }
 
             RectTransform statusBox = Panel(_controls, "Status", new Color(0f, 0f, 0f, 0.06f));
+            var le = statusBox.gameObject.AddComponent<LayoutElement>();
+            le.flexibleHeight = 0f;
+            le.preferredHeight = StatusHeight;
             _status = Label(statusBox, "", 26, new Color(0.1f, 0.1f, 0.12f), TextAnchor.MiddleCenter);
             Stretch(_status.rectTransform, 6f);
             _status.horizontalOverflow = HorizontalWrapMode.Wrap;
+
+            // FPS kutusu: ayrı (iç içe) tuval; her 0,5 sn'lik metin değişimi düğmelerin tuvalini yeniden kurmasın
+            _fpsBox = Panel(canvasGo.transform, "FPS", new Color(0f, 0f, 0f, 0.5f));
+            var sub = _fpsBox.gameObject.AddComponent<Canvas>();
+            sub.overrideSorting = false;
+            _fps = Label(_fpsBox, "FPS", 24, Color.white, TextAnchor.MiddleLeft);
+            _fps.resizeTextForBestFit = false;
+            _fps.horizontalOverflow = HorizontalWrapMode.Overflow;
+            _fps.verticalOverflow = VerticalWrapMode.Overflow;
+            Stretch(_fps.rectTransform, 10f);
+        }
+
+        /// <summary>
+        /// 3D tahtanın üstüne dünya uzayında küçük "Board" yazısı (tebeşir rengi, yarı saydam): tahtanın kamerada
+        /// görünen bölümünün üst kenarında. Tahta yoksa bir şey yapmaz.
+        /// </summary>
+        private void EnsureBoardLabel()
+        {
+            TeacherBoard board = TeacherBoard.Active;
+            if (board == null)
+            {
+                return;
+            }
+            if (_boardLabel == null)
+            {
+                Transform existing = board.transform.Find("Board Label");
+                if (existing != null)
+                {
+                    DestroyImmediate(existing.gameObject);
+                }
+                var go = new GameObject("Board Label", typeof(RectTransform), typeof(Canvas));
+                go.transform.SetParent(board.transform, false);
+                var c = go.GetComponent<Canvas>();
+                c.renderMode = RenderMode.WorldSpace;
+                var rt = (RectTransform)go.transform;
+                rt.sizeDelta = new Vector2(360f, 70f);
+                rt.localScale = Vector3.one * 0.001f; // 1 birim = 1 mm
+                // kamera öğretmene (-Z) bakar: yazının önü -Z'ye dönük olsun
+                rt.localRotation = Quaternion.Euler(0f, 180f, 0f);
+                rt.localPosition = new Vector3(TeacherBoard.SurfaceX0 + 0.27f, TeacherBoard.SurfaceY1 - 0.07f, TeacherBoard.SurfaceZ + 0.003f);
+                if (_font == null)
+                {
+                    _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                }
+                _boardLabel = Label(go.transform, "", 48, new Color(1f, 1f, 1f, 0.55f), TextAnchor.MiddleLeft);
+                _boardLabel.resizeTextForBestFit = false;
+                Stretch(_boardLabel.rectTransform, 0f);
+            }
+            _boardLabel.text = UiStrings.Get(UiStrings.Key.Board);
         }
 
         private void ToggleTargetFps()
         {
+            _userPickedFps = true; // elle seçildi: uyarlamalı 30'a düşürme kapanır
             TargetFrameRate = TargetFrameRate == 60 ? 30 : 60;
             Application.targetFrameRate = TargetFrameRate;
             RefreshSelection();
@@ -439,10 +545,10 @@ namespace UmmanMekdep.Teacher.Demo
             Highlight("lod1", CurrentLod == 1);
             if (_buttons.TryGetValue("fps", out Button b))
             {
-                b.GetComponentInChildren<Text>().text = "Hedef " + TargetFrameRate + " FPS";
+                b.GetComponentInChildren<Text>().text = UiStrings.Format(UiStrings.Key.TargetFps, TargetFrameRate);
             }
-            SetStatus((CurrentGender == Gender.Male ? "Erkek" : "Kadın") + " öğretmen · LOD" + CurrentLod + " · " +
-                      TeacherRigBuilder.TriangleCount(CurrentTeacher).ToString("N0") + " üçgen");
+            string who = UiStrings.Get(CurrentGender == Gender.Male ? UiStrings.Key.MaleTeacher : UiStrings.Key.FemaleTeacher);
+            SetStatus(UiStrings.Format(UiStrings.Key.TeacherStatus, who, CurrentLod, TeacherRigBuilder.TriangleCount(CurrentTeacher)));
         }
 
         private void Highlight(string id, bool on)
@@ -453,7 +559,15 @@ namespace UmmanMekdep.Teacher.Demo
             }
         }
 
-        private void SetStatus(string text)
+        /// <summary>Önizleme (CI ekran görüntüsü): seçili öğretmen/LOD düğmelerini ve durum satırını ayarlar.</summary>
+        public void SetPreviewSelection(Gender g, int lod)
+        {
+            CurrentGender = g;
+            CurrentLod = lod;
+            RefreshSelection();
+        }
+
+        public void SetStatus(string text)
         {
             if (_status != null)
             {
@@ -467,7 +581,7 @@ namespace UmmanMekdep.Teacher.Demo
             go.transform.SetParent(parent, false);
             var img = go.GetComponent<Image>();
             img.color = color;
-            img.raycastTarget = color.a > 0f && name != "Board" && name != "Surface" && name != "FPS";
+            img.raycastTarget = false;
             return (RectTransform)go.transform;
         }
 
@@ -500,6 +614,9 @@ namespace UmmanMekdep.Teacher.Demo
         {
             var go = new GameObject("Row", typeof(RectTransform), typeof(HorizontalLayoutGroup));
             go.transform.SetParent(parent, false);
+            var le = go.AddComponent<LayoutElement>();
+            le.preferredHeight = RowHeight;
+            le.flexibleHeight = 1f;
             var h = go.GetComponent<HorizontalLayoutGroup>();
             h.spacing = 10f;
             h.childControlWidth = true;
@@ -527,12 +644,38 @@ namespace UmmanMekdep.Teacher.Demo
 
         // ------------------------------------------------------------------ FPS
 
+        private string TargetText()
+        {
+            VisemeDriver v = Find<VisemeDriver>();
+            float latency = v != null ? v.EffectiveLatency : VisemeDriver.EstimateOutputLatency();
+            return UiStrings.Format(UiStrings.Key.TargetLine, TargetFrameRate, CurrentLod, latency * 1000f);
+        }
+
         private void MeasureFps()
         {
             float dt = Time.unscaledDeltaTime;
+            if (Time.unscaledTime < _warmupUntil)
+            {
+                return; // ısınma (Prewarm) sırasındaki kareler sayılmaz
+            }
             _frames++;
             _elapsed += dt;
             _worst = Mathf.Max(_worst, dt);
+            _adaptiveFrames++;
+            _adaptiveElapsed += dt;
+            if (_adaptiveElapsed >= adaptiveWindow)
+            {
+                float avg = _adaptiveFrames / _adaptiveElapsed;
+                if (ShouldDropTo30(TargetFrameRate, avg, adaptiveMinFps, _userPickedFps))
+                {
+                    TargetFrameRate = 30;
+                    Application.targetFrameRate = 30;
+                    RefreshSelection();
+                    SetStatus(UiStrings.Get(UiStrings.Key.AutoThirty));
+                }
+                _adaptiveFrames = 0;
+                _adaptiveElapsed = 0f;
+            }
             if (_elapsed < 0.5f)
             {
                 return;
@@ -542,11 +685,15 @@ namespace UmmanMekdep.Teacher.Demo
             {
                 bool ok = fps >= Mathf.Min(29f, TargetFrameRate - 1f);
                 _fps.color = ok ? new Color(0.6f, 1f, 0.6f) : new Color(1f, 0.55f, 0.5f);
-                _fps.text = $"FPS {fps:0.0}  ·  en uzun kare {_worst * 1000f:0} ms\nhedef {TargetFrameRate}  ·  LOD{CurrentLod}";
+                _fps.text = UiStrings.Format(UiStrings.Key.FpsLine, fps, _worst * 1000f) + "\n" + TargetText();
             }
             _frames = 0;
             _elapsed = 0f;
             _worst = 0f;
         }
+
+        /// <summary>Uyarlamalı kare hızı: hedef 60 iken ortalama eşiğin altındaysa (ve kullanıcı elle seçmediyse) 30'a in.</summary>
+        public static bool ShouldDropTo30(int target, float averageFps, float threshold, bool userPicked) =>
+            !userPicked && target == 60 && averageFps < threshold;
     }
 }

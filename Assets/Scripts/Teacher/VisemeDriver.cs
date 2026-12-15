@@ -31,8 +31,13 @@ namespace UmmanMekdep.Teacher
         [Tooltip("Komşu vizemler arası yumuşak geçiş süresi (sn).")]
         [Range(0.01f, 0.3f)] [SerializeField] private float blendTime = VisemeTimeline.DefaultBlendTime;
 
-        [Tooltip("Ses çıkış gecikmesi telafisi (sn). Pozitif değer ağzı sese göre geciktirir (bazı Android cihazlarda gerekli).")]
+        [Tooltip("Ses çıkış gecikmesi telafisi (sn). Pozitif değer ağzı sese göre geciktirir (bazı Android cihazlarda gerekli). " +
+                 "autoLatency açıksa buna DSP tamponunun gecikmesi eklenir.")]
         [Range(-0.3f, 0.3f)] [SerializeField] private float audioLatency;
+
+        [Tooltip("Faz 7: AudioSource.time karıştırıcının konumudur; duyulan ses DSP tamponları kadar geridedir. " +
+                 "Açıkken ağız bu kadar geciktirilir (EstimateOutputLatency).")]
+        [SerializeField] private bool autoLatency = true;
 
         [Tooltip("Ses durunca ağzın nötre dönme süresi (sn).")]
         [Range(0.01f, 0.5f)] [SerializeField] private float releaseTime = 0.12f;
@@ -50,6 +55,45 @@ namespace UmmanMekdep.Teacher
         }
 
         public VisemeTimeline Timeline => _timeline;
+
+        private float _dspLatency = -1f;
+
+        /// <summary>Ağza uygulanan toplam gecikme (sn): elle verilen + (autoLatency) DSP tamponu.</summary>
+        public float EffectiveLatency
+        {
+            get
+            {
+                if (!autoLatency)
+                {
+                    return audioLatency;
+                }
+                if (_dspLatency < 0f)
+                {
+                    _dspLatency = EstimateOutputLatency();
+                }
+                return audioLatency + _dspLatency;
+            }
+        }
+
+        /// <summary>
+        /// Karıştırıcıdan hoparlöre gecikme tahmini (sn): DSP tampon uzunluğu × tampon sayısı / örnekleme hızı
+        /// (ör. 512 × 4 / 48000 ≈ 43 ms), 0..0,15 aralığında. Ses sistemi yoksa 0.
+        /// </summary>
+        public static float EstimateOutputLatency()
+        {
+            AudioSettings.GetDSPBufferSize(out int length, out int count);
+            int rate = AudioSettings.outputSampleRate;
+            return LatencyFromBuffers(length, count, rate);
+        }
+
+        public static float LatencyFromBuffers(int length, int count, int sampleRate)
+        {
+            if (length <= 0 || count <= 0 || sampleRate <= 0)
+            {
+                return 0f;
+            }
+            return Mathf.Clamp((float)length * count / sampleRate, 0f, 0.15f);
+        }
 
         /// <summary>Son karede uygulanan ağırlıklar (0..1), salt okunur kopya için.</summary>
         public float GetCurrentWeight(int visemeIndex) => _current[visemeIndex];
@@ -103,7 +147,7 @@ namespace UmmanMekdep.Teacher
 
             if (playing)
             {
-                _timeline.Sample(audioSource.time - audioLatency, _target);
+                _timeline.Sample(audioSource.time - EffectiveLatency, _target);
                 for (int i = 0; i < _current.Length; i++)
                 {
                     _current[i] = _target[i];

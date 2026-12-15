@@ -222,6 +222,7 @@ namespace UmmanMekdep.Teacher.Editor
                 }
                 framing.Apply();
             }
+            changed |= TeacherClassroomSetup.Configure(scene, teacher); // Faz 7: gerçek tahta
             changed |= TeacherLook.ConfigureScene(scene);
             changed |= TeacherPhoneDemoSetup.Configure(scene, teacher, cam, ac);
             return changed;

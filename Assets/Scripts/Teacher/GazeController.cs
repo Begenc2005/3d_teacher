@@ -17,6 +17,11 @@ namespace UmmanMekdep.Teacher
     /// dağıtılarak geri alınır (küçük baş hareketleri, konuşma vurguları olduğu gibi kalır). point_board sırasında
     /// bakış kendiliğinden tahtaya gider ve baş klipteki gibi tahtaya döner; nod ve think'te baş kendi hareketini yapar
     /// (gözler yine öğrencide).
+    ///
+    /// Faz 7: sahnede gerçek tahta (<see cref="TeacherBoard"/>) varsa "board" yönü tahtada gösterilen noktadır
+    /// (yaw/pitch yalnızca tahta yokken). point_board'da bakış yalnız klibin tahtaya döndüğü bölümde
+    /// (<see cref="TeacherBoard.LookStart"/>..<see cref="TeacherBoard.LookEnd"/>) tahtadadır; sonra baş ve gözler
+    /// öğrenciye döner (el hâlâ tahtayı gösterirken).
     /// </summary>
     [DisallowMultipleComponent]
     [DefaultExecutionOrder(50)] // Animator'dan sonra, FaceMoodController'ın konuşma baş hareketinden önce
@@ -181,20 +186,39 @@ namespace UmmanMekdep.Teacher
 
         private void LateUpdate()
         {
-            StepNow(Time.deltaTime, gestures != null ? gestures.CurrentOneShot : null);
+            StepNow(Time.deltaTime, gestures != null ? gestures.CurrentOneShot : null,
+                gestures != null ? gestures.CurrentNormalizedTime : -1f);
         }
+
+        /// <summary>
+        /// Jest sırasında bakış tahtada mı? point_board'da yalnız tahtaya bakış bölümünde
+        /// (<paramref name="normalizedTime"/> &lt; 0: bilinmiyor → tüm jest boyunca).
+        /// </summary>
+        public static bool GestureLooksAtBoard(string gesture, float normalizedTime)
+        {
+            if (gesture != TeacherNames.PointBoard)
+            {
+                return false;
+            }
+            return normalizedTime < 0f || (normalizedTime >= TeacherBoard.LookStart && normalizedTime <= TeacherBoard.LookEnd);
+        }
+
+        /// <summary>Jest başı kendisi mi yönetir (baş öğrenciye çevrilmez)?</summary>
+        private static bool GestureOwnsHead(string gesture, float normalizedTime) =>
+            gesture == TeacherNames.Nod || gesture == TeacherNames.Think ||
+            (gesture == TeacherNames.PointBoard && (normalizedTime < 0f || normalizedTime <= TeacherBoard.LookEnd));
 
         /// <summary>
         /// Bir kare: önce baş, sonra gözler. <paramref name="gesture"/>: o an oynayan tek seferlik jest (yoksa null).
         /// Düzenleme modundaki önizlemeler de bunu çağırır (LateUpdate orada çalışmaz).
         /// </summary>
-        public void StepNow(float deltaTime, string gesture)
+        public void StepNow(float deltaTime, string gesture, float normalizedTime = -1f)
         {
             EnsureInit();
-            bool board = _target == TeacherNames.GazeBoard || gesture == TeacherNames.PointBoard;
+            bool board = _target == TeacherNames.GazeBoard || GestureLooksAtBoard(gesture, normalizedTime);
             EffectiveTarget = board ? TeacherNames.GazeBoard : TeacherNames.GazeStudent;
 
-            float want = aimHead && !board && gesture != TeacherNames.Nod && gesture != TeacherNames.Think ? 1f : 0f;
+            float want = aimHead && !board && !GestureOwnsHead(gesture, normalizedTime) ? 1f : 0f;
             float kb = 1f - Mathf.Exp(-Mathf.Max(0f, deltaTime) / Mathf.Max(0.001f, headBlendTime));
             _headBlend = Mathf.Lerp(_headBlend, want, kb);
             AimHead(_headBlend);
@@ -209,12 +233,12 @@ namespace UmmanMekdep.Teacher
         }
 
         /// <summary>Bakış ve baş düzeltmesini hemen hedefe oturtur (önizleme karesi).</summary>
-        public void SettleNow(string gesture)
+        public void SettleNow(string gesture, float normalizedTime = -1f)
         {
             EnsureInit();
-            bool board = _target == TeacherNames.GazeBoard || gesture == TeacherNames.PointBoard;
-            _headBlend = aimHead && !board && gesture != TeacherNames.Nod && gesture != TeacherNames.Think ? 1f : 0f;
-            StepNow(10f, gesture);
+            bool board = _target == TeacherNames.GazeBoard || GestureLooksAtBoard(gesture, normalizedTime);
+            _headBlend = aimHead && !board && !GestureOwnsHead(gesture, normalizedTime) ? 1f : 0f;
+            StepNow(10f, gesture, normalizedTime);
         }
 
         private void AimHead(float blend)
@@ -390,9 +414,20 @@ namespace UmmanMekdep.Teacher
                 studentDir = _characterRoot.forward;
             }
 
-            return EffectiveTarget == TeacherNames.GazeBoard
-                ? ComputeBoardDirection(studentDir, up, boardYaw, boardPitch)
-                : studentDir;
+            if (EffectiveTarget != TeacherNames.GazeBoard)
+            {
+                return studentDir;
+            }
+            TeacherBoard board = TeacherBoard.Active;
+            if (board != null)
+            {
+                Vector3 d = board.PointWorld - eyePosition;
+                if (d.sqrMagnitude > 1e-6f)
+                {
+                    return d.normalized;
+                }
+            }
+            return ComputeBoardDirection(studentDir, up, boardYaw, boardPitch);
         }
 
         /// <summary>

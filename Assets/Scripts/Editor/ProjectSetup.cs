@@ -91,6 +91,32 @@ namespace UmmanMekdep.Teacher.Editor
             // (çalışma zamanı kodunda yansıma yok)
             PlayerSettings.stripUnusedMeshComponents = true;
             PlayerSettings.SetManagedStrippingLevel(NamedBuildTarget.Android, ManagedStrippingLevel.Medium);
+            // Faz 7: kare zamanlaması (Android Frame Pacing / Swappy) — 60 FPS'te ara ara 33 ms'lik kareyi azaltır
+            PlayerSettings.Android.optimizedFramePacing = true;
+            ApplyIcon();
+        }
+
+        public const string IconPath = "Assets/Art/Icon/UmmanMekdepIcon.png";
+
+        /// <summary>
+        /// Faz 7: uygulama ikonu (Tools/icon/make_icon.py: yeşil tahta, "UM"). Varsayılan ikon olarak atanır;
+        /// Android tüm yoğunlukları bundan üretir. Ad: <see cref="ProductName"/> ("Umman Mekdep").
+        /// </summary>
+        public static bool ApplyIcon()
+        {
+            var icon = AssetDatabase.LoadAssetAtPath<Texture2D>(IconPath);
+            if (icon == null)
+            {
+                Debug.LogWarning("[ProjectSetup] İkon bulunamadı: " + IconPath);
+                return false;
+            }
+            Texture2D[] current = PlayerSettings.GetIcons(NamedBuildTarget.Unknown, IconKind.Application);
+            if (current != null && current.Length > 0 && current[0] == icon)
+            {
+                return false;
+            }
+            PlayerSettings.SetIcons(NamedBuildTarget.Unknown, new[] { icon }, IconKind.Application);
+            return true;
         }
 
         /// <summary>Demo sahnesi yoksa oluşturur: kamera (göz hizası, ~50 mm), ana + dolgu ışık, öğretmen kökü.</summary>

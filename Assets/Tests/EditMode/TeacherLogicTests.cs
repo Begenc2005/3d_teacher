@@ -131,6 +131,23 @@ namespace UmmanMekdep.Teacher.Tests
             Assert.That(Vector3.Angle(studentDir, board), Is.InRange(20f, 25f));
         }
 
+        /// <summary>Faz 7: point_board'da bakış yalnız klibin tahtaya döndüğü bölümde tahtada, sonra öğrencide.</summary>
+        [Test]
+        public void PointBoardLooksAtBoardOnlyInWindow()
+        {
+            Assert.IsTrue(GazeController.GestureLooksAtBoard(TeacherNames.PointBoard, 0.3f));
+            Assert.IsTrue(GazeController.GestureLooksAtBoard(TeacherNames.PointBoard, -1f), "süre bilinmiyor: tüm jest");
+            Assert.IsFalse(GazeController.GestureLooksAtBoard(TeacherNames.PointBoard, 0.02f), "başta öğrenci");
+            Assert.IsFalse(GazeController.GestureLooksAtBoard(TeacherNames.PointBoard, 0.7f), "sonra öğrenciye döner");
+            Assert.IsFalse(GazeController.GestureLooksAtBoard(TeacherNames.Explain, 0.3f));
+            Assert.Less(TeacherBoard.LookStart, TeacherBoard.LookEnd);
+            // gösterilen nokta öğretmenin sağında (ekranda solda), göz hizasının altında, yüzey düzleminde
+            Assert.Greater(TeacherBoard.LocalPoint.x, TeacherBoard.SurfaceX0);
+            Assert.Less(TeacherBoard.LocalPoint.x, TeacherBoard.SurfaceX1);
+            Assert.That(TeacherBoard.LocalPoint.y, Is.InRange(TeacherBoard.SurfaceY0, TeacherBoard.SurfaceY1));
+            Assert.AreEqual(TeacherBoard.SurfaceZ, TeacherBoard.LocalPoint.z, 1e-5f);
+        }
+
         [Test]
         public void GazeIsClampedToMaxAngle()
         {

@@ -59,6 +59,33 @@ namespace UmmanMekdep.Teacher
         public string CurrentState => _current;
         public string CurrentOneShot => _oneShot;
 
+        /// <summary>
+        /// Tek seferlik jestin klip içindeki ilerlemesi (0..1; geçişteyken hedef durumunki). Jest yoksa ya da
+        /// Animator hazır değilse -1. GazeController point_board'da tahtaya bakış penceresini bundan okur.
+        /// </summary>
+        public float CurrentNormalizedTime
+        {
+            get
+            {
+                if (!_ready || animator == null || _oneShot == null)
+                {
+                    return -1f;
+                }
+                int layer = _oneShot == TeacherNames.IdleBreathe ? 0 : _layer;
+                int hash = Animator.StringToHash(_oneShot);
+                if (animator.IsInTransition(layer))
+                {
+                    AnimatorStateInfo next = animator.GetNextAnimatorStateInfo(layer);
+                    if (next.shortNameHash == hash)
+                    {
+                        return Mathf.Clamp01(next.normalizedTime);
+                    }
+                }
+                AnimatorStateInfo info = animator.GetCurrentAnimatorStateInfo(layer);
+                return info.shortNameHash == hash ? Mathf.Clamp01(info.normalizedTime) : -1f;
+            }
+        }
+
         private void Start()
         {
             // kol yardımcı (twist) kemikleri Animator'dan sonra sürülmeli (sahnede elle kurulmuş öğretmenler dahil)

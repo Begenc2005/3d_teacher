@@ -19,7 +19,7 @@ namespace UmmanMekdep.Teacher.Demo
             SampleSentence,
             Board,
             FpsLine,         // {0} = FPS, {1} = en uzun kare (ms)
-            TargetLine,      // {0} = hedef FPS, {1} = LOD
+            TargetLine,      // {0} = hedef FPS, {1} = LOD, {2} = ses gecikmesi telafisi (ms)
             FpsInEditor,
             Gesture,         // {0} = klip adı
             GestureFailed,   // {0} = klip adı
@@ -53,7 +53,7 @@ namespace UmmanMekdep.Teacher.Demo
                     [Key.SampleSentence] = "Sample sentence (TK + RU)",
                     [Key.Board] = "Board",
                     [Key.FpsLine] = "FPS {0:0.0}  ·  longest frame {1:0} ms",
-                    [Key.TargetLine] = "target {0}  ·  LOD{1}",
+                    [Key.TargetLine] = "target {0}  ·  LOD{1}  ·  audio latency {2:0} ms",
                     [Key.FpsInEditor] = "FPS (measured on the phone)",
                     [Key.Gesture] = "Gesture: {0}",
                     [Key.GestureFailed] = "Gesture could not be played: {0}",
