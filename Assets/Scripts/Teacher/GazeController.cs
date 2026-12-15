@@ -94,6 +94,8 @@ namespace UmmanMekdep.Teacher
         private Vector3 _headLocalForward;
         private Vector3 _headLocalUp;
         private float _headBlend = 1f;
+        private BlinkController _blink;
+        private float _lastShiftBlink = -10f;
 
         public string CurrentTarget => _target;
 
@@ -216,7 +218,21 @@ namespace UmmanMekdep.Teacher
         {
             EnsureInit();
             bool board = _target == TeacherNames.GazeBoard || GestureLooksAtBoard(gesture, normalizedTime);
-            EffectiveTarget = board ? TeacherNames.GazeBoard : TeacherNames.GazeStudent;
+            string effective = board ? TeacherNames.GazeBoard : TeacherNames.GazeStudent;
+            if (effective != EffectiveTarget && Application.isPlaying)
+            {
+                // Faz 7: büyük bakış değişiminde (öğrenci ↔ tahta) insanlar çoğu zaman göz kırpar
+                if (_blink == null)
+                {
+                    _blink = GetComponentInChildren<BlinkController>();
+                }
+                if (_blink != null && Time.time - _lastShiftBlink > 1.2f)
+                {
+                    _blink.BlinkNow();
+                    _lastShiftBlink = Time.time;
+                }
+            }
+            EffectiveTarget = effective;
 
             float want = aimHead && !board && !GestureOwnsHead(gesture, normalizedTime) ? 1f : 0f;
             float kb = 1f - Mathf.Exp(-Mathf.Max(0f, deltaTime) / Mathf.Max(0.001f, headBlendTime));

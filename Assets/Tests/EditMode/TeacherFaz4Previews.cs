@@ -152,6 +152,8 @@ namespace UmmanMekdep.Teacher.Tests
                     }
                 }
                 T.Log($"[Faz4] {who} video: {frames} kare, durumlar: {string.Join(" | ", sim.Events)}");
+                T.Log($"[Denetim] {who} video: en büyük el ivmesi {1000f * sim.MaxHandJerk:0.0} mm/kare² ({sim.MaxHandJerkAt}), " +
+                      $"sol ayak yatay kayması en çok {1000f * sim.MaxFootDrift:0.0} mm");
                 T.Log($"[Gülümseme] {who} video: en büyük L/R asimetrisi {100f * sim.MaxSmileAsymmetry:F1}% " +
                       $"(kare {sim.MaxSmileAsymmetryFrame}), çene sapması en çok {sim.MaxJawDeviation:F2}°");
                 Assert.LessOrEqual(sim.MaxSmileAsymmetry, 0.1f, who + ": konuşmada gülümseme asimetrisi %10'u aşıyor");
@@ -349,6 +351,13 @@ namespace UmmanMekdep.Teacher.Tests
             public float MaxSmileAsymmetry;
             public int MaxSmileAsymmetryFrame;
             public float MaxJawDeviation;
+
+            // Faz 7 denetimi: geçişlerde sıçrama (el ivmesi) ve ayak kayması
+            public float MaxHandJerk;      // m/kare² (ikinci fark), en büyüğü
+            public string MaxHandJerkAt = "";
+            public float MaxFootDrift;     // m, ilk kareye göre
+            private readonly List<Vector3>[] _handTrail = { new List<Vector3>(), new List<Vector3>() };
+            private Vector3? _foot0;
             private readonly GameObject _go;
 
             public Simulation(GameObject go)
@@ -552,6 +561,38 @@ namespace UmmanMekdep.Teacher.Tests
                 if (_blink != null)
                 {
                     _blink.Tick(t);
+                }
+
+                // --- Denetim ölçüleri
+                Transform[] hands = { _animator.GetBoneTransform(HumanBodyBones.LeftHand), _animator.GetBoneTransform(HumanBodyBones.RightHand) };
+                for (int h = 0; h < 2; h++)
+                {
+                    if (hands[h] == null)
+                    {
+                        continue;
+                    }
+                    List<Vector3> trail = _handTrail[h];
+                    trail.Add(hands[h].position);
+                    int c = trail.Count;
+                    if (c >= 3)
+                    {
+                        float jerk = (trail[c - 1] - 2f * trail[c - 2] + trail[c - 3]).magnitude;
+                        if (jerk > MaxHandJerk)
+                        {
+                            MaxHandJerk = jerk;
+                            MaxHandJerkAt = $"{t:0.00}s {(h == 0 ? "sol" : "sağ")} el, durum {_current ?? "idle"}" +
+                                            (_previous != null && t - _fadeStart < CrossFade ? $" (geçiş {_previous}→{_current})" : "");
+                        }
+                    }
+                }
+                Transform foot = _animator.GetBoneTransform(HumanBodyBones.LeftFoot);
+                if (foot != null)
+                {
+                    if (_foot0 == null)
+                    {
+                        _foot0 = foot.position;
+                    }
+                    MaxFootDrift = Mathf.Max(MaxFootDrift, Vector3.ProjectOnPlane(foot.position - _foot0.Value, Vector3.up).magnitude);
                 }
             }
 

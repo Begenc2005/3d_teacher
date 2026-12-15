@@ -517,7 +517,7 @@ namespace UmmanMekdep.Teacher.Demo
                 rt.localScale = Vector3.one * 0.001f; // 1 birim = 1 mm
                 // kamera öğretmene (-Z) bakar: yazının önü -Z'ye dönük olsun
                 rt.localRotation = Quaternion.Euler(0f, 180f, 0f);
-                rt.localPosition = new Vector3(TeacherBoard.SurfaceX0 + 0.27f, TeacherBoard.SurfaceY1 - 0.07f, TeacherBoard.SurfaceZ + 0.003f);
+                rt.localPosition = new Vector3(TeacherBoard.SurfaceX0 + 0.27f, TeacherBoard.SurfaceY1 - 0.13f, TeacherBoard.SurfaceZ + 0.003f);
                 if (_font == null)
                 {
                     _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
