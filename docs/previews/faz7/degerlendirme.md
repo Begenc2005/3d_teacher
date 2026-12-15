@@ -5,7 +5,20 @@ tahtadaki noktayı göstermesi, omuz kırışı, genel denetim. **Kadının yüz
 değişmedi** (ağ konumları Faz 6a ile birebir aynı: yalnız omuz çevresindeki deri ağırlıkları değişti, köşe
 konum farkı 0,000000 m).
 
-<!-- CI_SONUCLARI -->
+## Özet ve CI
+
+- EditMode: **204/204 geçti** (çalıştırma 49594123061). Android APK: **58.038.902 bayt** (sınır 60.000.000; Faz 6a: 57.806.673).
+- Önizlemeler (bu klasör, CI'daki Unity çıktısından):
+  - `telefon_<kadın|erkek>_<poz>.jpg`: 1080×2400 telefon ekranı simülasyonu (arayüz + 3D görünüm), dinlenme,
+    point_board (tahtaya bakarken ve öğrenciye dönünce), explain, think, greet. `ozet_female.jpg`,
+    `ozet_male.jpg`: hepsi yan yana; `ozet_*_lod1.jpg`: LOD1.
+  - `omuz_once_sonra_blender_*.jpg`: omuz kırışı önce/sonra (Blender, aynı kareler); `unity_omuz_sonra.jpg`:
+    Unity'de kol kalkık omuz yakın planları (point_board, explain, think; sağ | sol).
+  - `video_female.mp4`, `video_male.mp4`: 30 sn telefon ekranı videosu (540×1200, 20 fps): greet, talk,
+    point_board, listen, nod, think, explain, praise, encourage.
+- Kadraj testi: dört ekran oranında, iki öğretmenin 12 klibinin bütün karelerinde el, dirsek, omuz ve baş
+  görünümün içinde, FPS kutusunun ve düğmelerin dışında. Gövde kesiği masanın 0,5–9,2 cm altında (en dar:
+  kadın, 3:4 tablet).
 
 ## 1. Arayüz İngilizce — `UiStrings`
 
@@ -85,7 +98,10 @@ konum farkı 0,000000 m).
   - Uçlarda idle'dan kliğe 10 karelik (think 7) smootherstep karışım; yalnız kol, el ve parmaklar.
   - Sonuç: uç sıçraması en çok 16°, en hızlı kol dönüşü 86 → 22,5 °/kare; el ivmesi en çok 122 → 36 mm/kare²
     (point_board, tahtaya uzanırken; doğal).
-  - İçe geçme iki öğretmende ≤ 4,1 mm (kılavuz ≤ 5 mm; think için uç karışımı bu yüzden 7 kare).
+  - İçe geçme iki öğretmende ≤ 4,1 mm (kılavuz ≤ 5 mm; think için uç karışımı bu yüzden 7 kare); Unity'deki
+    12 klip içe geçme testi de geçiyor.
+  - Unity'deki 30 sn videoda en büyük el ivmesi 72 → 65 mm/kare² (20 fps); kalan en büyük değer praise'in
+    sonundaki geçişin başında (el hâlâ hareket ederken idle'a dönüş), göze batmıyor.
 - Kayma: kökte yatay kayma yok (klipler yerinde). Kadında sol ayak kemiği videoda 38 mm kayıyor, ama modeller
   üst gövde ve bu bölge masanın arkasında: görünmez.
 
