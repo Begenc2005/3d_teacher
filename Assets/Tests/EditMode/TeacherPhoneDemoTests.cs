@@ -92,7 +92,9 @@ namespace UmmanMekdep.Teacher.Tests
             Assert.IsNull(board.GetComponentInChildren<Collider>(), "tahtada çarpıştırıcı olmamalı");
             Renderer surface = board.transform.Find("Surface").GetComponent<Renderer>();
             Assert.IsNotNull(surface.sharedMaterial);
-            Assert.AreEqual(TeacherBoard.SurfaceColor, surface.sharedMaterial.GetColor("_BaseColor"));
+            Color c = surface.sharedMaterial.GetColor("_BaseColor");
+            Assert.Less(Mathf.Abs(c.r - TeacherBoard.SurfaceColor.r) + Mathf.Abs(c.g - TeacherBoard.SurfaceColor.g) +
+                        Mathf.Abs(c.b - TeacherBoard.SurfaceColor.b), 0.01f, "tahta yüzeyi yeşil (Faz 6 paneliyle aynı renk)");
         }
 
         [Test]

@@ -30,6 +30,13 @@ namespace UmmanMekdep.Teacher
         /// <summary>point_board klibinde bakışın tahtada olduğu bölüm (normalleştirilmiş süre; clips_spec POINT_BOARD_LOOK).</summary>
         public const float LookStart = 0.08f, LookEnd = 0.52f;
 
+        /// <summary>
+        /// Öğretmen masası (öğretmenin önünde). Modeller yalnız üst gövdedir (elbise/ceket ~0,81–0,83 m'de biter): masa
+        /// kesiği her ekran oranında kameradan saklar. Arka kenar 0,5 m önde: kliplerin hiçbir karesinde el masaya
+        /// girmez (Blender ölçümü: z &gt; 0,5'te en alçak el noktası 0,96 m).
+        /// </summary>
+        public const float DeskX0 = -0.72f, DeskX1 = 0.36f, DeskZ0 = 0.5f, DeskZ1 = 1.1f, DeskTop = 0.93f;
+
         public static readonly Color SurfaceColor = new Color(0.13f, 0.3f, 0.22f, 1f);
         public static readonly Color FrameColor = new Color(0.45f, 0.32f, 0.2f, 1f);
 
@@ -87,7 +94,8 @@ namespace UmmanMekdep.Teacher
         /// Çarpıştırıcı eklenmez. Malzemeler dışarıdan verilir (düzenleyici URP Lit varlıklarını kullanır).
         /// Döndürülen kök <paramref name="parent"/> altında, öğretmen kökü ile aynı yerdedir.
         /// </summary>
-        public static TeacherBoard Build(Transform parent, Material surface, Material frame, Material floor, Material wall)
+        public static TeacherBoard Build(Transform parent, Material surface, Material frame, Material floor, Material wall,
+            Material desk = null)
         {
             var root = new GameObject("Classroom");
             if (parent != null)
@@ -124,6 +132,20 @@ namespace UmmanMekdep.Teacher
             {
                 Box(boardGo.transform, "Leg", new Vector3(x, 0.5f * legH, SurfaceZ - thick - 0.02f), new Vector3(0.045f, legH, 0.04f), frame);
                 Box(boardGo.transform, "Foot", new Vector3(x, 0.015f, SurfaceZ - thick - 0.02f), new Vector3(0.06f, 0.03f, 0.45f), frame);
+            }
+
+            // öğretmen masası: üst tabla, ön (etek) panosu, iki yan
+            Material dm = desk != null ? desk : frame;
+            var deskGo = new GameObject("Desk");
+            deskGo.transform.SetParent(root.transform, false);
+            float dw = DeskX1 - DeskX0, dd = DeskZ1 - DeskZ0, dcx = 0.5f * (DeskX0 + DeskX1), dcz = 0.5f * (DeskZ0 + DeskZ1);
+            const float top = 0.035f, panel = 0.025f;
+            Box(deskGo.transform, "Desk Top", new Vector3(dcx, DeskTop - 0.5f * top, dcz), new Vector3(dw, top, dd), dm);
+            float ph = DeskTop - top - 0.06f;
+            Box(deskGo.transform, "Desk Front", new Vector3(dcx, 0.06f + 0.5f * ph, DeskZ1 - 0.06f), new Vector3(dw - 0.04f, ph, panel), dm);
+            foreach (float x in new[] { DeskX0 + 0.5f * panel + 0.01f, DeskX1 - 0.5f * panel - 0.01f })
+            {
+                Box(deskGo.transform, "Desk Side", new Vector3(x, 0.5f * (DeskTop - top), dcz), new Vector3(panel, DeskTop - top, dd - 0.04f), dm);
             }
 
             if (floor != null)

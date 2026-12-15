@@ -6,7 +6,7 @@ using UnityEngine.SceneManagement;
 namespace UmmanMekdep.Teacher.Editor
 {
     /// <summary>
-    /// Faz 7: demo sahnesine sınıfı (gerçek 3D tahta, zemin, arka duvar) kurar. Tahta öğretmenin sağında, hafif
+    /// Faz 7: demo sahnesine sınıfı (gerçek 3D tahta, öğretmen masası, zemin, arka duvar) kurar. Tahta öğretmenin sağında, hafif
     /// arkasındadır (TeacherBoard ölçüleri; point_board klibi bu noktaya göre pişirilmiştir). Malzemeler
     /// Assets/Settings/Classroom altında URP Lit varlıklarıdır (mat: tahta tebeşir yüzeyi gibi parlamaz).
     /// Sahnede "Classroom" kökü varsa ve tahtası doğruysa dokunmaz.
@@ -17,7 +17,7 @@ namespace UmmanMekdep.Teacher.Editor
         public const string MaterialFolder = "Assets/Settings/Classroom";
 
         /// <summary>Sınıf geometrisinin sürümü: değişince sahnedeki eski kök yeniden kurulur.</summary>
-        private const string Version = "Classroom v1";
+        private const string Version = "Classroom v2"; // v2: öğretmen masası
 
         private static readonly (string name, Color color, float smooth)[] Materials =
         {
@@ -25,6 +25,7 @@ namespace UmmanMekdep.Teacher.Editor
             ("BoardFrame", TeacherBoard.FrameColor, 0.25f),
             ("Floor", new Color(0.52f, 0.43f, 0.34f, 1f), 0.15f),
             ("Wall", new Color(0.86f, 0.85f, 0.8f, 1f), 0.05f),
+            ("Desk", new Color(0.56f, 0.41f, 0.27f, 1f), 0.2f),
         };
 
         /// <summary>Açık sahnede sınıfı kurar; değiştiyse true.</summary>
@@ -44,7 +45,7 @@ namespace UmmanMekdep.Teacher.Editor
             }
 
             Material[] mats = Materials.Select(m => EnsureMaterial(m.name, m.color, m.smooth)).ToArray();
-            TeacherBoard board = TeacherBoard.Build(null, mats[0], mats[1], mats[2], mats[3]);
+            TeacherBoard board = TeacherBoard.Build(null, mats[0], mats[1], mats[2], mats[3], mats[4]);
             GameObject root = board.TeacherRoot.gameObject;
             SceneManager.MoveGameObjectToScene(root, scene);
             if (teacher != null)

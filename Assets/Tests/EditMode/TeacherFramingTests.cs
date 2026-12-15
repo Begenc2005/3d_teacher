@@ -102,6 +102,33 @@ namespace UmmanMekdep.Teacher.Tests
         {
             public string Name;
             public System.Func<Vector3> Position;
+            public bool IsHand => Name.Contains("hand") || Name.Contains("tip");
+        }
+
+        /// <summary>Dinlenmede her ağın en alçak köşeleri (2 cm şerit: elbise/ceket etek kenarı, gövde kesiği), her 3'ünden biri.</summary>
+        private static List<Vector3> LowestGarmentPoints(Animator animator)
+        {
+            T.SamplePose(animator, TeacherAnimationSetup.LoadClip(TeacherNames.IdleBreathe), 0f);
+            var band = new List<Vector3>();
+            foreach (SkinnedMeshRenderer smr in animator.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                var mesh = new Mesh();
+                smr.BakeMesh(mesh, true);
+                Matrix4x4 m = Matrix4x4.TRS(smr.transform.position, smr.transform.rotation, Vector3.one);
+                List<Vector3> pts = mesh.vertices.Select(v => m.MultiplyPoint3x4(v)).ToList();
+                Object.DestroyImmediate(mesh);
+                if (pts.Count == 0)
+                {
+                    continue;
+                }
+                float low = pts.Min(p => p.y);
+                if (low > 1.2f)
+                {
+                    continue; // baş, saç, göz: kesik değil
+                }
+                band.AddRange(pts.Where(p => p.y < low + 0.02f).Where((p, i) => i % 3 == 0));
+            }
+            return band;
         }
 
         [TestCase("TeacherMale")]
@@ -119,6 +146,7 @@ namespace UmmanMekdep.Teacher.Tests
                     character + ": TeacherFramingBounds'ta yok");
 
                 List<Tracked> points = TrackedPoints(animator);
+                List<Vector3> cut = LowestGarmentPoints(animator); // dinlenmede: üst gövde modelinin alt kesiği
 
                 // Ekran başına kamera (öğretmen kökünde; kök orijinde ve dönüşsüz)
                 var cams = new List<(string name, Rect view, Rect fps, Vector3 pos, Quaternion rot, float aspect)>();
@@ -130,6 +158,17 @@ namespace UmmanMekdep.Teacher.Tests
                     TeacherFraming.SolveBounds(min, max, aspect, TeacherFraming.DefaultVerticalFov, TeacherFraming.DefaultPitch,
                         out Vector3 pos, out Quaternion rot);
                     cams.Add((name, view, fps, pos, rot, aspect));
+                    // Faz 7: kesik (elbise/ceket alt kenarı) öğretmen masasının arkasında kalmalı
+                    float worstCut = float.MinValue;
+                    foreach (Vector3 q in cut)
+                    {
+                        float k = (TeacherBoard.DeskZ0 - q.z) / (pos.z - q.z);
+                        Vector3 at = q + k * (pos - q);
+                        bool hidden = at.y < TeacherBoard.DeskTop && at.x > TeacherBoard.DeskX0 && at.x < TeacherBoard.DeskX1;
+                        worstCut = Mathf.Max(worstCut, at.y - TeacherBoard.DeskTop);
+                        Assert.IsTrue(hidden, $"{character} {name}: gövde kesiği masanın üstünden görünüyor ({q.ToString("F3")})");
+                    }
+                    T.Log($"[Kadraj] {character} {name}: kesik masanın {-100f * worstCut:0.0} cm altında kalıyor ({cut.Count} nokta)");
                     T.Log($"[Kadraj] {character} {name}: kamera {pos.ToString("F3")} uzaklık {pos.z:0.00} m, görünüm en/boy {aspect:0.000}");
                 }
 
@@ -149,6 +188,11 @@ namespace UmmanMekdep.Teacher.Tests
                         foreach (Tracked tp in points)
                         {
                             Vector3 p = tp.Position();
+                            if (tp.IsHand && p.x > TeacherBoard.DeskX0 && p.x < TeacherBoard.DeskX1 &&
+                                p.z > TeacherBoard.DeskZ0 && p.z < TeacherBoard.DeskZ1 && p.y < TeacherBoard.DeskTop + 0.005f && fails.Count < 30)
+                            {
+                                fails.Add($"{clipName}@{t:0.00}s {tp.Name}: el masanın içinde ({p.ToString("F3")})");
+                            }
                             umin = Vector3.Min(umin, p);
                             umax = Vector3.Max(umax, p);
                             foreach (var c in cams)

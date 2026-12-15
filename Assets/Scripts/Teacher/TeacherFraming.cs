@@ -6,7 +6,7 @@ namespace UmmanMekdep.Teacher
     /// Faz 7 (varsayılan, <see cref="autoFit"/>): kadraj 12 klibin tüm karelerindeki baş, omuz, dirsek ve el
     /// (parmak uçları) noktalarının birleşik sınırlarından (<see cref="TeacherFramingBounds"/>, Blender'da
     /// framing_bounds.py ile ölçülür) ve tahtada gösterilen noktadan (<see cref="TeacherBoard.LocalPoint"/>) her
-    /// eksende %8 payla otomatik hesaplanır (<see cref="SolveBounds"/>): kamera hafif yukarıdan (pitch) bakar,
+    /// eksende %8 payla otomatik hesaplanır (<see cref="SolveBounds"/>): kamera yatay bakar (pitch 0, öğrenci göz hizası),
     /// kutunun 8 köşesi görüş piramidine girecek en yakın uzaklığa çekilir, yatayda ortalanır, dikeyde başın üstü
     /// pencerenin üstüne dayanır (artan yükseklik aşağıda kalır). Öğretmen ekranda sağda, tahta solda görünür.
     ///
@@ -65,7 +65,9 @@ namespace UmmanMekdep.Teacher
         [SerializeField] private bool includeBoardPoint = true;
 
         public const float DefaultMargin = 0.08f;
-        public const float DefaultPitch = 4f;
+        // Faz 7: kamera yatay, oturan öğrencinin göz hizasına yakın (telefonda ~0,9–1,0 m, tablette ~1,25 m): üst gövde
+        // modellerinin kesiği öğretmen masasının arkasında kalır, öğretmen öğrenciye hafif yukarıdan bakar.
+        public const float DefaultPitch = 0f;
 
         /// <summary>Tahta noktasının çevresinde kadraja katılan yarı genişlik/yükseklik (m).</summary>
         public static readonly Vector3 BoardPointPad = new Vector3(0.06f, 0.06f, 0f);
