@@ -84,8 +84,12 @@ Bütçe, malzeme ve dokular da değişmedi:
 
 **İçe geçme:**
 - Blender (`check_clips.py`, 12 klip, her 2 kare): kol→gövde 0 köşe, örtü→kol 0.
-- Unity (`TeacherPenetrationTests`): CI'da, aşağıda.
+- Unity (`TeacherPenetrationTests`): 12 klipte en derin 0,0 mm.
 
 ## 4. CI
 
-- Çalışma CI_RUN: EditMode EDITMODE, Android ANDROID.
+- Çalışma 49531964016 (commit f7f580e):
+  - EditMode 198/198,
+  - Unity içe geçme: kadın 12 klipte en derin 0,0 mm,
+  - gözler ve avatar iskeleti testleri yeşil,
+  - Android: ANDROID.
