@@ -20,7 +20,16 @@ konum farkı 0,000000 m).
 
 - **Tahta artık arayüz paneli değil:** sahnede öğretmenin sağında, 6 cm arkasında duran gerçek tahta
   (`TeacherBoard`, `TeacherClassroomSetup`): 1,33 × 0,90 m yeşil yüzey (aynı renk), kahverengi çerçeve,
-  tebeşirlik, iki ayak; zemin ve açık renk arka duvar. Kamera önden baktığı için tahta ekranda **solda**.
+  tebeşirlik, iki ayak; zemin ve açık renk arka duvar; **öğretmen masası**.
+- **Bulgu ve düzeltme (öğretmen masası):** modeller yalnız üst gövde (kadında elbise 0,83 m'de, erkekte ceket
+  0,81 m'de biter). Tam genişlik görünüm zemine kadar indiği için ilk CI görüntülerinde öğretmen belden aşağısı
+  olmadan havada duruyordu.
+  - Öğretmenin 0,5 m önüne masa kondu (üst 0,93 m).
+  - Kamera yatay ve oturan öğrencinin göz hizasında (telefonda ~0,9–1,0 m).
+  - Kesik dört ekran oranının hepsinde masanın arkasında kalıyor; EditMode testi bunu da denetliyor.
+  - Masanın arka kenarı, Blender'da 12 klibin bütün karelerinde ölçülerek seçildi: el masaya girmiyor (z > 0,5'te
+    en alçak el noktası 0,96 m).
+  - Bazı geçişlerde (talk_1, praise) eller bir an masanın arkasına iniyor; bu doğal bir görünüm. Kamera önden baktığı için tahta ekranda **solda**.
   Tahtanın üstünde dünya uzayında küçük "Board" yazısı. FPS bilgisi görünümün sol üst köşesinde ayrı küçük
   tuvalde.
 - **Öğretmen görünümü tam genişlik:** düğmeler altta (4'lü jest satırları, ~620 tuval birimi), görünüm düğmelerin
