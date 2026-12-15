@@ -671,7 +671,12 @@ print("YAN KOL", {k: {f: tuple(round(x, 3) for x in v[f]) for f in ("pos", "fwd"
 
 def arm_target(t, side):
     """Klip tarifindeki kol hedefi: dict ya da "side" (gövde yanında sarkan kol)."""
-    return dict(SIDE_ARM[side]) if isinstance(t, str) and t == "side" else dict(t)
+    if isinstance(t, str) and t == "side":
+        return dict(SIDE_ARM[side])
+    if t.get("space") == "abs":
+        # Faz 7: mutlak dünya konumu (tahtadaki nokta): "world" uzayı göğüs dinlenme başına göredir
+        return dict(t, space="world", pos=tuple(Vector(t["pos"]) - CHEST_REST))
+    return dict(t)
 
 
 def to_chest(spec):
@@ -1066,15 +1071,18 @@ for name in order_names:
     if name != "idle_breathe" and (not ONLY or name in ONLY):
         # kadraj ile gövdeye girmeme çelişirse önce kadraj (kılavuz: eller pencerede); kalan küçük
         # temaslar check_clips raporunda izlenir
+        fit = C.CLIPS[name].get("fit", True)    # Faz 7: point_board tahtaya uzanır, kadraj ona uyar
         for _ in range(2):
             push_out(name, results[name][0])
-            fit_frame(name, results[name][0])
+            if fit:
+                fit_frame(name, results[name][0])
         # son söz gövdenin: kadraj itmesi kolu yeniden gövdeye sokmuş olabilir (itme öne eğik: kadraj korunur)
         if PROBE is not None:                      # son itmeler daha çok öne: kadraj kenarına itmesin
             for c_ in PROBE.chars:
                 c_.fwd_bias = 2.0
         push_out(name, results[name][0], iters=6)
-        fit_frame(name, results[name][0])
+        if fit:
+            fit_frame(name, results[name][0])
         push_out(name, results[name][0], iters=6)
         if PROBE is not None:
             for c_ in PROBE.chars:

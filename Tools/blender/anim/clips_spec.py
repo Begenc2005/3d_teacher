@@ -78,6 +78,20 @@ def _soothe(z):
                       fingers=SOFT, space="chest")}
 
 
+# Faz 7: sınıf tahtası (sahnede gerçek nesne; Unity TeacherBoard.cs aynı sayıları kullanır, Unity'de (-x, z, -y)).
+# Öğretmenin sağında (izleyicinin solunda), yüzü öğrenciye dönük dikey düzlem; y = düzlemin derinliği (+ geride).
+# x0..x1, z0..z1: yeşil yüzey (çerçeve dışarıda, frame m). POINT_BOARD = gösterilen nokta (yüzeyde).
+BOARD = dict(x0=-1.75, x1=-0.42, z0=0.92, z1=1.82, y=0.06, frame=0.045, depth=0.03)
+BOARD_POINT = (-0.74, 0.06, 1.46)
+# Gösteren el: avuç merkezi noktanın 26 cm berisinde (dünya uzayı, "abs" = mutlak konum), parmaklar noktaya,
+# avuç yukarı-öne (öğrenciye) açık, dirsek aşağı-geride
+_bp_hand = (-0.50, -0.05, 1.33)
+_bp_dir = tuple(b - h for b, h in zip(BOARD_POINT, _bp_hand))
+POINT_BOARD_R = dict(pos=_bp_hand, fwd=_bp_dir, palm=(0.1, -0.55, 0.83), pole=(-0.15, 0.35, -1.0), fingers=0.3,
+                     space="abs")
+# Gözler tahtaya bu normalleştirilmiş zaman aralığında bakar (klip karesi / son kare); baş klipte döner
+POINT_BOARD_LOOK = (0.08, 0.52)
+
 # Faz 4: öğretmen duruşu (tüm kliplere): omuzlar aşağı/geride, göğüs açık, baş dik (derece)
 POSTURE = {"shoulder_down": 3.0, "shoulder_back": 4.0, "chest_open": -2.0, "head_level": 1.0}
 # idle_breathe katmanlı mikro hareket genlikleri (derece; periyotlar döngüye tam bölünür)
@@ -91,9 +105,7 @@ CLASP = {"R": dict(pos=(-0.01, -0.315, -0.14), fwd=(0.8, -0.35, -0.32), palm=(0.
          "L": dict(pos=(0.045, -0.305, -0.18), fwd=(-0.8, -0.35, -0.38), palm=(0.25, 0.6, 0.76),
                    pole=(0.85, 0.4, -0.4), fingers=1.55, space="chest")}
 
-# point_board: sunum eli (göğüs uzayı, Spine2 başına göre) ve tek başına duran sol el
-POINT_R = dict(pos=(-0.17, -0.38, 0.02), fwd=(-0.42, -0.88, 0.2), palm=(0.15, -0.35, 0.92), pole=(-0.5, 0.35, -0.8),
-               fingers=0.25, space="chest")
+# tek başına duran sol el (düşünme)
 REST_L = dict(pos=(0.15, -0.25, -0.17), fwd=(-0.3, -0.55, -0.78), palm=(-0.85, 0.35, 0.1), pole=(0.5, 0.4, -0.75),
               fingers=1.1, space="chest")
 
@@ -137,14 +149,19 @@ CLIPS = {
     # Baş sallama (mocap): tek, yumuşak «evet»
     "nod": dict(kind="mocap", src="m_gestic_listen_accept_01", seg=[(18, 58, 30)], head_damp=1.0, edge=6,
                 hands=CLASP),
-    # Tahtayı gösterme (mocap): gövde ve baş tahtaya döner; sağ üst kol gövde yanında hafif açık ve önde, dirsek
-    # aşağıda, ön kol öne-dışa, avuç yukarı ve izleyiciye açık, parmaklar tahtaya (omuz kalkmaz, ceket omzu düz
-    # kalır; kol çapraz uzanmaz). Sol kol gövde yanında sarkar (Faz 4d).
+    # Faz 7: tahtayı gösterme (mocap zamanlaması): tahta artık sahnede gerçek bir nesne (BOARD; Unity TeacherBoard).
+    # Sağ el (avuç merkezi, dünya uzayında sabit) tahtadaki BOARD_POINT'e uzanır: parmaklar noktaya, avuç yukarı-öne
+    # açık ("şuraya bakın"); gövde tahtaya hafif döner, baş ve gözler tahtaya bakar (gözler: GazeController,
+    # POINT_BOARD_LOOK), el tahtada dururken baş öğrenciye döner, sonra el iner. Sol kol yana sarkar. Kadraj
+    # düzeltmesi (fit_frame) yok: kamera kadrajı klip sınırlarından hesaplanır (TeacherFraming).
     "point_board": dict(kind="mocap", src="m_gestic_presentation_right_01",
-                        warp=[(0, 20), (30, 70), (55, 100), (72, 128), (84, 150)], head_damp=0.55, low_to_clasp=True, edge=16,
-                        torso_damp=0.35,
-                        arm_ik={"R": (POINT_R, [(0, 0.0), (14, 0.4), (26, 1.0), (70, 1.0), (84, 0.0)]),
-                                "L": (SIDE, [(0, 0.0), (16, 1.0), (70, 1.0), (84, 0.0)])}),
+                        warp=[(0, 20), (30, 70), (64, 100), (84, 128), (99, 150)], head_damp=0.3, low_to_clasp=True,
+                        edge=16, torso_damp=0.35, fit=False,
+                        spine=[(0, (0, 0, 0)), (22, (1, -14, 0)), (70, (1, -14, 0)), (92, (0, 0, 0)), (99, (0, 0, 0))],
+                        head=[(0, (0, 0, 0)), (10, (0, -24, 0)), (22, (-2, -52, 0)), (48, (-2, -52, 0)), (62, (0, -6, 0)),
+                              (99, (0, 0, 0))],
+                        arm_ik={"R": (POINT_BOARD_R, [(0, 0.0), (9, 0.45), (24, 1.0), (76, 1.0), (99, 0.0)]),
+                                "L": (SIDE, [(0, 0.0), (16, 1.0), (80, 1.0), (99, 0.0)])}),
     # Açıklama (mocap, kadın oyuncu): iki avuç açık, göğüs önünde açıklayıcı jest
     # Faz 4b: mocap'te bilekler göğüs önünde çapraz geçiyordu (ön kol gövdeye 25-27 mm giriyordu); iki avuç
     # yukarı-içe açık, eller omuz genişliğinde ayrı "şöyle düşünün" anlatımı. Mocap %20 kalır (canlılık).

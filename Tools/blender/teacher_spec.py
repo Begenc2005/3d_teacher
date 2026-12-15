@@ -139,6 +139,10 @@ CUT_BELOW_HIPS = 0.13
 # Faz 6: B2'de kol A-pozundan indirilirken omuz başı kol yardımcısıyla (arm_helpers, yarım açı) değerlendirilir;
 # kubbe/şişkin omuz gövde şekli değiştirilmeden giderilir. pad: eklemin üstündeki köşelerin köprücüğe dönen payı.
 REST_ARM_HELPER = {"female": {"pad": 0.75}}
+# Faz 7: omuz başı ağırlıklarının uzayda yumuşatılması (shoulder_weights.py; son .blend'e uygulanır, FBX yeniden
+# yazılır). Kol ekleminden r_in içinde tam, r_out'ta sıfır; sigma: Gauss yarıçapı (m). Dinlenme şekli değişmez.
+SHOULDER_SMOOTH = {"female": {"r_in": 0.08, "r_out": 0.17, "sigma": 0.045},
+                   "male": {"r_in": 0.08, "r_out": 0.17, "sigma": 0.045}}
 # Faz 6a: kadın elbisesinde yüzey pürüzsüzleştirme (surface_smooth.py, C3). Göğüs tepesindeki sivri uç ve gövdedeki
 # tümsekler; hacim/siluet değişmez. torso_lo/hi: Hips+Spine* ağırlık toplamından bölge ağırlığı; edge_rings: kenardan
 # (yaka, etek ucu, kol ağzı) bu kadar halka sabit; lambda/mu: Taubin; normal_*: yumuşak özel normaller.
