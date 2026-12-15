@@ -1,0 +1,58 @@
+{
+ "objects": {
+  "Body": 0.0,
+  "Body_LOD1": 0.0,
+  "Earrings": 0.0,
+  "Earrings_LOD1": 0.0,
+  "Eyes": 0.0,
+  "Eyes_LOD1": 0.0,
+  "Hair": 0.0,
+  "Hair_LOD1": 0.0,
+  "Head": 0.0,
+  "Head_LOD1": 0.0,
+  "Headscarf": 0.0,
+  "Headscarf_LOD1": 0.0,
+  "Outfit": 9.221,
+  "Outfit_LOD1": 9.054
+ },
+ "Outfit": {
+  "gogus_tepesi": [
+   [
+    0.088,
+    -0.17,
+    1.327
+   ],
+   [
+    -0.09,
+    -0.17,
+    1.326
+   ]
+  ],
+  "tepe_bolgesi_disi_en_cok_mm": 2.85,
+  "tepe_bolgesi_ici_en_cok_mm": 9.22,
+  "ortalama_mm": 0.269
+ },
+ "Outfit_LOD1": {
+  "gogus_tepesi": [
+   [
+    0.088,
+    -0.17,
+    1.327
+   ],
+   [
+    -0.09,
+    -0.17,
+    1.326
+   ]
+  ],
+  "tepe_bolgesi_disi_en_cok_mm": 2.85,
+  "tepe_bolgesi_ici_en_cok_mm": 9.05,
+  "ortalama_mm": 0.285
+ },
+ "siluet": {
+  "onden_mm": 0.0,
+  "yandan_on_gogus_bandi_mm": 2.85,
+  "yandan_on_bant_disi_mm": 1.6,
+  "yandan_arka_mm": 2.98
+ }
+}
