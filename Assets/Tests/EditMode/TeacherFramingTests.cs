@@ -105,6 +105,10 @@ namespace UmmanMekdep.Teacher.Tests
             public bool IsHand => Name.Contains("hand") || Name.Contains("tip");
         }
 
+        /// <summary>Kesik ancak bu yüksekliğin altında olabilir: elbise 0.83 m, ceket 0.81 m, gövde 0.69-0.75 m;
+        /// dinlenmede en alçak parmak ucu 0.96 m (el ayrı ağ olsa bile kesik sayılmaz).</summary>
+        private const float CutMaxHeight = 0.9f;
+
         /// <summary>Dinlenmede her ağın en alçak köşeleri (2 cm şerit: elbise/ceket etek kenarı, gövde kesiği), her 3'ünden biri.</summary>
         private static List<Vector3> LowestGarmentPoints(Animator animator)
         {
@@ -122,9 +126,9 @@ namespace UmmanMekdep.Teacher.Tests
                     continue;
                 }
                 float low = pts.Min(p => p.y);
-                if (low > 1.2f)
+                if (low > CutMaxHeight)
                 {
-                    continue; // baş, saç, göz: kesik değil
+                    continue; // baş, saç, göz, el (ayrı ağ ise): kesik değil
                 }
                 band.AddRange(pts.Where(p => p.y < low + 0.02f).Where((p, i) => i % 3 == 0));
             }

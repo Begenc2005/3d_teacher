@@ -20,6 +20,7 @@ sys.path.insert(0, HERE)
 import clips_spec as C  # noqa: E402
 import retarget as RT  # noqa: E402
 import framing as FR  # noqa: E402
+import edge_repair as ER  # noqa: E402
 import apose  # noqa: E402
 
 P = "mixamorig:"
@@ -1095,6 +1096,10 @@ for name in order_names:
     if ONLY and name not in ONLY:
         continue
     clip, smile = results[name]
+    if name != "idle_breathe":
+        # Faz 7: IK dal değişimi burulmaları ve uçlardaki ön kol sıçraması (edge_repair.py)
+        clip, _ = ER.despike(clip, ORDER)
+        clip = ER.repair(clip, IDLE, ORDER, ER.EDGE_BY_CLIP.get(name, ER.EDGE))
     gaze_lift(name, clip)
     np.savez_compressed(os.path.join(OUT_DIR, name + ".npz"), bones=np.array(ORDER), quats=clip.astype(np.float32),
                         smile=smile.astype(np.float32), fps=np.array(C.FPS), loop=np.array(name in C.LOOPING))
