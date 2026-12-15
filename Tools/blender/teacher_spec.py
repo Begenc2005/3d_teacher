@@ -64,18 +64,15 @@ REST_FACE = {"mouthSmileLeft": 0.2, "mouthSmileRight": 0.2, "eyeSquintLeft": 0.0
 # Faz 4b (kadın, "sıcak, güler yüzlü öğretmen"): kaşların iç ucu belirgin yukarı, dinlenmede kapalı ağızlı
 # gülümseme (mouthSmile tarifi yanağı da kaldırır: cheekSquint + hafif eyeSquint); Unity'deki dinlenme
 # gülümsemesi (0,2) bunun üstüne eklenir.
-NEUTRAL_BAKE = {
-    "female": {"browInnerUp": 0.8, "browOuterUpLeft": 0.3, "browOuterUpRight": 0.3,
-               "eyeSquintLeft": -0.04, "eyeSquintRight": -0.04,
-               "mouthSmileLeft": 0.40, "mouthSmileRight": 0.40},
-}
+# Faz 6: kadın kullanıcının seçtiği görünüme (docs/previews/final, 5f1202c "Kadın 3") döndü; pişirme yok.
+NEUTRAL_BAKE = {}
 # Faz 4d (kadın): 0,55 pişmiş gülümseme + Unity dinlenme gülümsemesi (0,2) yarım profilde uzak ağız köşesini fazla
 # kaldırıyor, sırıtma gibi görünüyordu: 0,40. Şekiller ayna simetrik (L = R).
 # Faz 4d (C2): dudak bölgesinin pürüzsüzlük artışı (ıslak dudak); kadında azaltıldı, yoksa 0,18
-LIP_GLOSS = {"female": 0.08}
+LIP_GLOSS = {}   # Faz 6: kadında da varsayılan (5f1202c)
 # Faz 4d (C2; kadın): yan dişler gölgede (textures.teeth_shade). inner/outer: ağız ortasından yanal uzaklık (m),
 # dark: en yanda koyulaşma oranı. Ön kesiciler (konuşmada görünen) aynı kalır.
-TEETH_SHADE = {"female": {"inner": 0.009, "outer": 0.020, "dark": 0.7}}
+TEETH_SHADE = {}   # Faz 6: kadında kapalı (5f1202c)
 # Faz 4c (C2; erkek): saç kabuğunun açık kenarlarında (tepe/arka pul kartlar, ense) alfa bu kadar piksel (2048'lik
 # saç dokusunda) boyunca yumuşakça sıfıra iner: yakın planda siluet köşeli görünmesin (textures.feather_open_borders)
 HAIR_EDGE_FEATHER_PX = {"male": 22}
@@ -93,7 +90,13 @@ HAIRLINE_SOFT = {"male": {"width": 0.020, "wave": 0.0012, "tip": 0.0, "tip_deg":
 # Faz 4b (C3; kadın): kaş kartlarının iç ucu doğrudan kaldırılır (m). browInnerUp şekli kaş kartlarını çok az
 # oynatıyor; Unity yakın planında iç uçlar burna doğru inip "V" (sert bakış) çiziyordu. Kaldırma iç uçta tam,
 # kaşın dış üçte birinde sıfır; bütün şekil anahtarlarına aynı kayma eklenir.
-BROW_INNER_LIFT = {"female": 0.0028}
+BROW_INNER_LIFT = {}   # Faz 6: kadında kapalı (5f1202c)
+# Faz 6: kadının görünümü. "ref": 5f1202c (docs/previews/final, kullanıcının seçtiği "C orta Kadın 3") vücudu,
+# yüzü ve elbisesi; Faz 4/5a/5b/5c'nin kadın vücut/elbise değişiklikleri (dökümlü bol kesim drape.loosen, Faz 5b
+# omuz şekli shoulder.py, elbise dokusunda kıvrım/dikiş/ezik kadife) uygulanmaz. Etek uzatması (drape.extend_skirt)
+# kalır: model Faz 4'ten beri kalçanın altından kesilir (dinlenmede eller önde). İskelet, dinlenme pozu, kol
+# yardımcı kemikleri ve klipler aynı.
+FEMALE_LOOK = "ref"
 # Faz 4 (C3; erkek): ceket kolunun altında kalan gömlek yüzleri silinir (pozda ceketin dışına taşıp kolda
 # beyaz üçgen görünüyordu); kol ucuna `margin` (m) kadar yakın olanlar ve manşet kalır.
 COVERED_SHIRT = {"male": {"margin": 0.012}}
@@ -133,6 +136,9 @@ REST_POSE = {
 # Faz 4: model kalçanın bu kadar altından kesilir (telefon penceresinin alt kenarı z≈0,84'te: gövde ve dinlenmede
 # önde birleşen eller pencerenin içinde, kesit pencerenin altında kalır).
 CUT_BELOW_HIPS = 0.13
+# Faz 6: B2'de kol A-pozundan indirilirken omuz başı kol yardımcısıyla (arm_helpers, yarım açı) değerlendirilir;
+# kubbe/şişkin omuz gövde şekli değiştirilmeden giderilir. pad: eklemin üstündeki köşelerin köprücüğe dönen payı.
+REST_ARM_HELPER = {"female": {"pad": 0.75}}
 # Kadın elbisesi (drape.py): etek ve döküm (m, derece)
 DRESS = {
     "ring_step": 0.035,      # etek halkaları arası
@@ -313,18 +319,9 @@ CHARACTERS = {
     "female": {
         "unity_name": "TeacherFemale",
         "macro": {"gender": 0.0, "age": 0.6, "muscle": 0.45, "weight": 0.5,
-                  "height": 0.65, "proportions": 0.6, "cupsize": 0.3, "firmness": 0.5,
+                  "height": 0.65, "proportions": 0.6, "cupsize": 0.45, "firmness": 0.5,
                   "race": {"asian": 0.4, "caucasian": 0.58, "african": 0.02}},
         "skin": "toigo_light_skin_female_bronze.mhmat",
-        # Faz 5a: kas tanımı olmayan ince, yumuşak kadın kolu ve dar omuz (MPFB'nin kendi hedefleri, CC0).
-        # Kas makrosu da düşük (yüz dosyası); göğüs alçakgönüllü ve yumuşak, göğüs kası düz.
-        "detail_targets": [(s + n, w) for s in ("l-", "r-") for n, w in (
-            # Faz 5b: deltoid (omuz kası) 0,8 -> 1,0
-            ("upperarm-muscle-decr", 0.8), ("upperarm-shoulder-muscle-decr", 1.0),
-            ("upperarm-fat-decr", 0.3), ("upperarm-scale-horiz-decr", 0.35), ("upperarm-scale-depth-decr", 0.35),
-            ("lowerarm-muscle-decr", 0.5))] + [
-            ("measure-shoulder-dist-decr", 0.45), ("torso-muscle-pectoral-decr", 0.6),
-            ("torso-muscle-dorsi-decr", 0.5), ("torso-vshape-decr", 0.3)],
         "assets": dict(_COMMON_ASSETS, **{
             "eyebrows": ("eyebrows", "eyebrow010.mhclo"),
             "eyelashes": ("eyelashes", "eyelashes02.mhclo"),

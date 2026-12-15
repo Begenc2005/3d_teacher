@@ -112,8 +112,10 @@ def drive(rig):
             d.expression = expr
 
 
-def reweight(rig, obj):
-    """Omuz ve ön kol ağırlıklarını yardımcı kemiklere devreder (dinlenme pozunda konum değişmez)."""
+def reweight(rig, obj, lower=True, pad=None):
+    """Omuz ve ön kol ağırlıklarını yardımcı kemiklere devreder (dinlenme pozunda konum değişmez).
+    lower=False: yalnız omuz başı (Faz 6, B2'de kol indirilirken); pad: PAD yerine (None = PAD)."""
+    pad = PAD if pad is None else pad
     groups = {g.name: g for g in obj.vertex_groups}
     mw = obj.matrix_world
     rmw = rig.matrix_world
@@ -141,7 +143,7 @@ def reweight(rig, obj):
             s = s_sh + s_sp
             if a > 0.005 and s > 0.005 and (p - A).length < 0.2:
                 T = a + s
-                t = a / T * (1.0 - PAD * _smooth(0.0, 0.05, p.z - A.z))
+                t = a / T * (1.0 - pad * _smooth(0.0, 0.05, p.z - A.z))
                 if t <= 0.5:
                     rest, h, a2 = T * (1 - 2 * t), T * 2 * t, 0.0
                 else:
@@ -153,7 +155,7 @@ def reweight(rig, obj):
                         groups[n].remove([v.index])
                 g_up.add([v.index], h, 'ADD')
                 moved += 1
-            f = w.get(idx.get(fa, -1), 0.0)
+            f = w.get(idx.get(fa, -1), 0.0) if lower else 0.0
             if f > 0.005:
                 u = (p - E).dot(ew) / ew.length_squared
                 g = _smooth(FA_RAMP[0], FA_RAMP[1], u)

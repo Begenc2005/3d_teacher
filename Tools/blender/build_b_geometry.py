@@ -107,7 +107,8 @@ if WHO == "female":
     # Faz 4: kazak kalçanın üstünde bitiyordu ve vücuda yapışıktı -> etek + dökümlü (bol) kesim
     import drape  # noqa: E402
     drape.extend_skirt(outfit, H, RIG, CUT_Z)
-    drape.loosen(outfit, RIG, H)
+    if S.FEMALE_LOOK != "ref":           # Faz 6: kazak 5f1202c'deki gibi vücuda oturur (bol kesim yok)
+        drape.loosen(outfit, RIG, H)
 
 for obj in [H, outfit]:
     for lb in LEG_BONES:

@@ -64,7 +64,9 @@ namespace UmmanMekdep.Teacher.Editor
 
             // Göz: kırık beyaz sklera, üst kapak gölgesi, kamera yönlü kornea parıltısı (sol üstte)
             m.SetColor("_ScleraTint", new Color(0.92f, 0.9f, 0.88f));
-            m.SetFloat("_EyeLidShadow", 0.25f); // Faz 4b: üst kapak gölgesi hafifletildi (ağır, sert bakış)
+            // Faz 4b: üst kapak gölgesi hafifletildi (ağır, sert bakış). Faz 6: kadın 5f1202c görünümüne döndü,
+            // kapak gölgesi Faz 3 değerinde (erkek değişmedi)
+            m.SetFloat("_EyeLidShadow", name.Contains("TeacherFemale") ? 0.45f : 0.25f);
             m.SetFloat("_EyeSmoothness", 0.92f);
             m.SetVector("_CatchDir", new Vector4(0.3f, 0.4f, 1f, 0f)); // ana ışık yönünde (görünüm uzayı)
             m.SetFloat("_CatchPower", 350f);
@@ -73,12 +75,22 @@ namespace UmmanMekdep.Teacher.Editor
             m.SetFloat("_MouthDarken", 0.65f);
         }
 
+        /// <summary>Kadın kumaşında pürüzsüzlük dokusu alfasının çarpanı (URP/Lit _Smoothness).</summary>
+        public const float ClothSmoothnessFemale = 0.5f;
+
         public static void ApplyLitMaterial(Material m, string name)
         {
             m.SetFloat("_EnvironmentReflections", 1f);
             m.SetFloat("_SpecularHighlights", 1f);
             m.DisableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
             m.DisableKeyword("_SPECULARHIGHLIGHTS_OFF");
+            // Faz 6: kadın kumaşı 5f1202c dokusuyla (pürüzsüzlük ~0,30). Blender'da pürüzlülük 0,7 + sheen yumuşak
+            // kumaş görünür, URP GGX'te aynı değer kolda/göğüste saten gibi parlıyordu: Unity'de doku alfası yarıya
+            // çarpılır (elbise ~0,15; doku ve Blender görünümü değişmez). Erkek değişmedi.
+            if (name.Contains("TeacherFemale") && name.EndsWith("_Cloth"))
+            {
+                m.SetFloat("_Smoothness", ClothSmoothnessFemale);
+            }
             if (name.EndsWith("_Cards"))
             {
                 ApplySoftCards(m);

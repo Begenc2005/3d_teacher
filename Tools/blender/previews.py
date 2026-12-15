@@ -30,6 +30,8 @@ import mathutils
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import render_utils as R  # noqa: E402
 import teacher_spec as S  # noqa: E402
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "anim"))
+import apose  # noqa: E402
 
 argv = sys.argv[sys.argv.index("--") + 1:]
 WHO = argv[0]
@@ -91,11 +93,35 @@ show_lod("LOD0")
 reset_pose()
 REST = dict(S.REST_FACE)
 
+
+
+def pose_apose():
+    """Faz 6: model doğal dinlenme pozunda bağlı; referans görsellerle aynı pozda kıyas için iskeleti eski
+    A-poza (b2'nin sakladığı apose_rest) döndürür: her kemikte q = C (A-poza göre birim döndürme)."""
+    for b, c in apose.correction(RIG).items():
+        pb = RIG.pose.bones[b]
+        pb.rotation_mode = 'QUATERNION'
+        pb.rotation_quaternion = c
+    bpy.context.view_layer.update()
+
+
 # ---------------------------------------------------------------- tam görünümler (50 mm, göz hizası)
 views = {"front": 0, "threequarter": 35, "side": 90}
-if MODE == "scarf":
+if MODE in ("scarf", "refviews"):
     views["back"] = 180
 target = (0, chest.y, (eye.z + chest.z) / 2 - 0.08)
+if MODE == "refviews":
+    # PREVIEWS=refviews: referans (docs/previews/final, a3649bc) ile aynı kamera/ışık/fon; satır 1 A-poz (referansla
+    # aynı poz), satır 2 doğal dinlenme pozu. view_apose_*.png / view_restpose_*.png -> TMP; birleştirme
+    # compose_faz6.py ile.
+    set_shapes(REST)
+    for pose, fn in (("apose", pose_apose), ("restpose", reset_pose)):
+        fn()
+        for name, yaw in views.items():
+            R.aim_camera(cam, target, yaw, 1.75, height=eye.z, lens=50)
+            shot("view_%s_%s" % (pose, name))
+    print("refviews hazır:", TMP)
+    raise SystemExit(0)
 for mood, w in (("neutral", {}), ("rest", REST)):
     if MODE in ("choice", "scarf") and mood == "neutral":
         continue
