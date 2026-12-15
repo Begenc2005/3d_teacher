@@ -155,13 +155,13 @@ CLIPS = {
     # POINT_BOARD_LOOK), el tahtada dururken baş öğrenciye döner, sonra el iner. Sol kol yana sarkar. Kadraj
     # düzeltmesi (fit_frame) yok: kamera kadrajı klip sınırlarından hesaplanır (TeacherFraming).
     "point_board": dict(kind="mocap", src="m_gestic_presentation_right_01",
-                        warp=[(0, 20), (30, 70), (64, 100), (84, 128), (99, 150)], head_damp=0.3, low_to_clasp=True,
+                        warp=[(0, 20), (27, 70), (58, 100), (76, 128), (90, 150)], head_damp=0.3, low_to_clasp=True,
                         edge=16, torso_damp=0.35, fit=False,
-                        spine=[(0, (0, 0, 0)), (22, (1, -14, 0)), (70, (1, -14, 0)), (92, (0, 0, 0)), (99, (0, 0, 0))],
-                        head=[(0, (0, 0, 0)), (10, (0, -24, 0)), (22, (-2, -52, 0)), (48, (-2, -52, 0)), (62, (0, -6, 0)),
-                              (99, (0, 0, 0))],
-                        arm_ik={"R": (POINT_BOARD_R, [(0, 0.0), (9, 0.45), (24, 1.0), (76, 1.0), (99, 0.0)]),
-                                "L": (SIDE, [(0, 0.0), (16, 1.0), (80, 1.0), (99, 0.0)])}),
+                        spine=[(0, (0, 0, 0)), (20, (1, -14, 0)), (63, (1, -14, 0)), (83, (0, 0, 0)), (90, (0, 0, 0))],
+                        head=[(0, (0, 0, 0)), (9, (0, -24, 0)), (20, (-2, -52, 0)), (43, (-2, -52, 0)), (56, (0, -6, 0)),
+                              (90, (0, 0, 0))],
+                        arm_ik={"R": (POINT_BOARD_R, [(0, 0.0), (8, 0.45), (22, 1.0), (68, 1.0), (90, 0.0)]),
+                                "L": (SIDE, [(0, 0.0), (14, 1.0), (72, 1.0), (90, 0.0)])}),
     # Açıklama (mocap, kadın oyuncu): iki avuç açık, göğüs önünde açıklayıcı jest
     # Faz 4b: mocap'te bilekler göğüs önünde çapraz geçiyordu (ön kol gövdeye 25-27 mm giriyordu); iki avuç
     # yukarı-içe açık, eller omuz genişliğinde ayrı "şöyle düşünün" anlatımı. Mocap %20 kalır (canlılık).
