@@ -335,6 +335,16 @@ for name, c in lod1.items():
     drop_lod0_only(c)
     decimate_lod1(bpy.data.objects[name], c, LOD1_TARGET.get(name, 1000))
     G.clean_weights(c, {b.name for b in RIG.data.bones}, S.MAX_WEIGHTS)
+# Faz 6a: kadın elbisesinde yüzey pürüzsüzleştirme (göğüs tepesi, gövde tümsekleri; surface_smooth.py). LOD1
+# değişmemiş LOD0'dan seyreltildikten sonra iki LOD ayrı ayrı: seyreltme Faz 6'daki gibi kalır, yalnız gövde bölgesi
+# değişir. Ardından yumuşak özel normaller (FBX'e yazılır, Unity normalleri içe aktarır).
+SURF = S.SURFACE_SMOOTH.get(WHO)
+if SURF:
+    import surface_smooth as SS  # noqa: E402
+    for name in SURF["objects"]:
+        for o, spec in ((bpy.data.objects[name], SURF), (lod1[name], dict(SURF, iterations=SURF["iterations_lod1"]))):
+            SS.relax(o, spec, RIG)
+            SS.smooth_normals(o, spec)
 
 # ------------------------------------------------------------------ atlas UV + materyaller
 report = {"name": NAME, "bones": len(RIG.data.bones), "lods": {}}

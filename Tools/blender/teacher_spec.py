@@ -139,6 +139,14 @@ CUT_BELOW_HIPS = 0.13
 # Faz 6: B2'de kol A-pozundan indirilirken omuz başı kol yardımcısıyla (arm_helpers, yarım açı) değerlendirilir;
 # kubbe/şişkin omuz gövde şekli değiştirilmeden giderilir. pad: eklemin üstündeki köşelerin köprücüğe dönen payı.
 REST_ARM_HELPER = {"female": {"pad": 0.75}}
+# Faz 6a: kadın elbisesinde yüzey pürüzsüzleştirme (surface_smooth.py, C3). Göğüs tepesindeki sivri uç ve gövdedeki
+# tümsekler; hacim/siluet değişmez. torso_lo/hi: Hips+Spine* ağırlık toplamından bölge ağırlığı; edge_rings: kenardan
+# (yaka, etek ucu, kol ağzı) bu kadar halka sabit; lambda/mu: Taubin; normal_*: yumuşak özel normaller.
+SURFACE_SMOOTH = {"female": {"objects": ("Outfit",), "torso_lo": 0.80, "torso_hi": 0.98, "edge_rings": 1,
+                             "hip_fade": (-0.02, 0.04), "iterations": 4, "iterations_lod1": 3, "lambda": 0.5, "mu": -0.53,
+                             "apex_radius": 0.09, "apex_iterations": 10,
+                             "normal_iterations": 3, "normal_blend": 1.0, "crease_deg": 60.0,
+                             "normal_max_deg": 20.0}}
 # Kadın elbisesi (drape.py): etek ve döküm (m, derece)
 DRESS = {
     "ring_step": 0.035,      # etek halkaları arası
