@@ -92,4 +92,4 @@ Bütçe, malzeme ve dokular da değişmedi:
   - EditMode 198/198,
   - Unity içe geçme: kadın 12 klipte en derin 0,0 mm,
   - gözler ve avatar iskeleti testleri yeşil,
-  - Android: ANDROID.
+  - Android: yeşil, APK 57.806.673 bayt (57,8 MB ≤ 60 MB).
