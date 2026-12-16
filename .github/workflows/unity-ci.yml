@@ -196,6 +196,8 @@ jobs:
           buildMethod: UmmanMekdep.Teacher.Editor.AndroidBuild.Build
           buildName: UmmanMekdep
           androidExportType: androidPackage
+          # Faz 7b: açılış duman testi için ayrıca x86_64 APK (dağıtılmaz; emülatörde çevirisiz çalışır)
+          customParameters: -smokeX86_64Path build/AndroidSmoke/UmmanMekdep-x86_64.apk
 
       - name: Derleme sonrası disk
         if: always()
@@ -228,9 +230,20 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+      - name: Duman testi APK'sını yükle (x86_64)
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: UmmanMekdep-Android-x86_64-smoke
+          path: build/AndroidSmoke
+          if-no-files-found: error
+          retention-days: 1
+
   # Faz 7b: APK'nın gerçekten açıldığının denetimi (Faz 7a APK telefonda koyu gri ekranda kalıyordu).
-  # x86_64 Android 11 emülatörü ARM64 APK'yı çeviriyle çalıştırır; grafik SwiftShader (yazılım). Ölçüt:
-  # Tools/ci/android_smoke.sh (STARTUP_READY günlüğü, FATAL/ANR yok, süreç açık, ekran tek renk değil).
+  # Aynı projenin x86_64 derlemesi x86_64 Android emülatöründe çevirisiz açılır; grafik SwiftShader (yazılım).
+  # (ARM64 APK çeviriyle açılınca Unity'nin yükleme iş parçacığı SIGILL ile düşüyor; telefonda sorunsuz açılan Faz 6a
+  # APK'sında da: emülatör çevirisinin kısıtı, uygulamanın değil.) Ölçüt: Tools/ci/android_smoke.sh (STARTUP_READY
+  # günlüğü, süreç ölmedi, ekran tek renk değil).
   android-smoke:
     name: Android açılış duman testi
     needs: android-build
@@ -249,33 +262,12 @@ jobs:
           lfs: false
           sparse-checkout: Tools/ci
 
-      - name: APK'yı indir
+      - name: APK'yı indir (x86_64, duman testi)
         uses: actions/download-artifact@v4
         with:
-          name: UmmanMekdep-Android
-          path: apk
+          name: UmmanMekdep-Android-x86_64-smoke
+          path: apk_x86_64
           run-id: ${{ inputs.smoke_run_id || github.run_id }}
-          github-token: ${{ github.token }}
-
-      # Karşılaştırma: Faz 6a APK'sı (telefonda sorunsuz açılıyordu) ve Faz 7a APK'sı (telefonda açılmıyordu), main
-      # birleştirme çalıştırmalarından. Emülatörün telefon davranışını yansıtıp yansıtmadığını gösterir; sonuçları işi
-      # etkilemez. Eserlerin süresi dolunca adım atlanır.
-      - name: Karşılaştırma APK'sı (Faz 6a)
-        continue-on-error: true
-        uses: actions/download-artifact@v4
-        with:
-          name: UmmanMekdep-Android
-          path: ref_faz6a
-          run-id: 49539798776
-          github-token: ${{ github.token }}
-
-      - name: Karşılaştırma APK'sı (Faz 7a)
-        continue-on-error: true
-        uses: actions/download-artifact@v4
-        with:
-          name: UmmanMekdep-Android
-          path: ref_faz7a
-          run-id: 49716144657
           github-token: ${{ github.token }}
 
       - name: KVM
@@ -295,7 +287,4 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 900
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: |
-            bash Tools/ci/android_smoke.sh ref_faz6a smoke_out/faz6a faz6a 0 || true
-            bash Tools/ci/android_smoke.sh ref_faz7a smoke_out/faz7a faz7a 0 || true
-            bash Tools/ci/android_smoke.sh apk smoke_out/current current 1
+          script: bash Tools/ci/android_smoke.sh apk_x86_64 smoke_out/current current 1
