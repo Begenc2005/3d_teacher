@@ -2,11 +2,16 @@
 # Faz 7b: APK açılış duman testi (Android emülatöründe).
 # Kullanım: android_smoke.sh <apk_dizini|apk> <çıktı_dizini> [etiket] [katı: 1|0]
 #
-# Emülatör x86_64 Android (google_apis): APK yalnız arm64-v8a ise sistem imajı ARM kodunu çevirerek çalıştırır.
-# Grafik: SwiftShader (yazılım). Katı kipte (1, bu dalın APK'sı) başarı ölçütü: Unity ilk sahnede "STARTUP_READY"
-# yazdı (TeacherPhoneDemo.Prewarm sonu: arayüz kuruldu, ısınma bitti), süreç açık, çökme/ANR yok ve ekran görüntüsü
-# düz tek renk değil. Katı olmayan kip (0, karşılaştırma APK'ları: eski sürümlerde işaret yok) yalnız raporlar:
-# süreç ayakta mı, ne zaman öldü, ekran neye benziyor; çıkış kodu hep 0.
+# CI'da x86_64 Android 14 emülatörüne aynı projenin x86_64 duman testi APK'sı kurulur (çevirisiz; grafik SwiftShader,
+# yazılım). Katı kipte (1) başarı ölçütü:
+#   - Unity ilk sahnede "STARTUP_READY" yazdı (TeacherPhoneDemo.Prewarm sonu: sahne yüklendi, Start bitti, arayüz
+#     kuruldu, gölgelendirici ısınması bitti, Loading ekranı kalktı);
+#   - ardından "STARTUP_FRAMES" ile kare döngüsünün sürdüğü (hazır olduktan sonra > 0 kare) görüldü;
+#   - süreç ölmedi (çökme/ANR yok);
+#   - ekran görüntüsü alınabildiyse açılış renginde (koyu gri) düz değil. Emülatörün ekran yakalaması tamamen siyah
+#     dönerse (Android 14 + SwiftShader'da adb screencap böyle) görüntü emülatör konsolundan alınır; o da siyahsa
+#     uyarı verilir, ölçüt düşmez.
+# Katı olmayan kip (0) yalnız raporlar; çıkış kodu hep 0. Takılınca bütün iş parçacıklarının yığını dökülür.
 set -u
 SRC="$1"
 OUT="$2"
@@ -34,33 +39,45 @@ fi
 adb logcat -c
 t0=$(date +%s)
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
-ready=0; died=0; pid=""; seen=""
+
+ready=0; frames=0; died=0; seen=""; t_ready=-1
 for i in $(seq 1 "$WAIT"); do
   sleep 1
   p=$(adb shell pidof "$PKG" | tr -d '\r')
   [ -n "$p" ] && seen="$p"
   if [ -n "$seen" ] && [ -z "$p" ]; then died=1; break; fi
-  if adb logcat -d -s Unity:* 2>/dev/null | grep -q "STARTUP_READY"; then ready=1; break; fi
+  log=$(adb logcat -d -s Unity:* 2>/dev/null)
+  if [ "$ready" = 0 ] && grep -q "STARTUP_READY" <<< "$log"; then ready=1; t_ready=$(( $(date +%s) - t0 )); fi
+  if grep -q "STARTUP_FRAMES" <<< "$log"; then frames=1; break; fi
 done
 t1=$(date +%s)
-# Ekran: yazılım çiziminde (SwiftShader) ilk tam kare gölgelendiricileri derlerken uzun sürebilir; işaretten sonra
-# görüntü tek renk olmayana dek 5 sn'de bir ekran alınır (en çok SHOT_WAIT sn).
-std=0; shot_t=-1
-for k in $(seq 0 5 "${SHOT_WAIT:-120}"); do
-  adb exec-out screencap -p > "$OUT/smoke_screen.png" 2>/dev/null || true
-  std=$(python3 - "$OUT/smoke_screen.png" <<'PY' 2>/dev/null || echo 0
-import sys
-from PIL import Image, ImageStat
-print(max(ImageStat.Stat(Image.open(sys.argv[1]).convert("RGB")).stddev))
-PY
-)
-  if awk -v s="$std" 'BEGIN{exit !(s >= 3)}'; then shot_t=$k; break; fi
-  [ "$ready" = 1 ] || [ "$k" -ge 20 ] && [ "$ready" != 1 ] && break
-  sleep 5
-done
-echo "[$LABEL] ekran tek renk olmaktan çıktı: $([ "$shot_t" -ge 0 ] && echo "işaretten $shot_t sn sonra" || echo hayır)"
 p=$(adb shell pidof "$PKG" | tr -d '\r')
 [ -n "$seen" ] && [ -z "$p" ] && died=1
+
+# ekran görüntüsü: önce adb screencap; tamamen siyahsa emülatör konsolundan (konak tarafı)
+stat_png() {
+  python3 - "$1" <<'PY' 2>/dev/null || echo "-1 -1"
+import sys
+from PIL import Image, ImageStat
+st = ImageStat.Stat(Image.open(sys.argv[1]).convert("RGB"))
+print("%.1f %.1f" % (max(st.mean), max(st.stddev)))
+PY
+}
+shot="$OUT/smoke_screen.png"
+adb exec-out screencap -p > "$shot" 2>/dev/null || true
+read -r mean std <<< "$(stat_png "$shot")"
+src="adb screencap"
+if awk -v m="$mean" 'BEGIN{exit !(m < 1)}'; then
+  mkdir -p "$OUT/emu"
+  adb emu screenrecord screenshot "$(cd "$OUT/emu" && pwd)" > /dev/null 2>&1 || true
+  sleep 2
+  e=$(ls -t "$OUT"/emu/*.png 2>/dev/null | head -1)
+  if [ -n "$e" ]; then
+    cp "$e" "$shot"; src="emülatör konsolu"
+    read -r mean std <<< "$(stat_png "$shot")"
+  fi
+fi
+
 # takıldıysa (süreç açık, işaret yok): bütün iş parçacıklarının yığını — Unity nerede bekliyor?
 if [ "$ready" != 1 ] && [ -n "$p" ]; then
   adb shell debuggerd -b "$p" > "$OUT/stacks.txt" 2>&1 || true
@@ -71,29 +88,26 @@ adb logcat -d > "$OUT/logcat.txt" || true
 echo "---- [$LABEL] logcat (Unity, ActivityManager, hatalar) ----"
 grep -E " Unity |ActivityManager.*$PKG|Displayed .*$PKG|has died|FATAL|ANR in|Fatal signal|F DEBUG|F libc|Abort message" "$OUT/logcat.txt" | grep -v "^--" | tail -120
 echo "---- [$LABEL] sonuç ----"
-echo "[$LABEL] STARTUP_READY: $ready, süreç öldü: $died (açılıştan $((t1 - t0)) sn), süreç: ${p:-yok}"
-grep -o "STARTUP_READY.*" "$OUT/logcat.txt" | head -1
+echo "[$LABEL] STARTUP_READY: $ready (açılıştan $t_ready sn), STARTUP_FRAMES: $frames, süreç öldü: $died, süreç: ${p:-yok} (toplam $((t1 - t0)) sn)"
+grep -oE "STARTUP_(READY|FRAMES).*" "$OUT/logcat.txt" | head -2
 grep -oE "Displayed $PKG[^ ]* \+[0-9a-z]+" "$OUT/logcat.txt" | head -1
 grep -E "Fatal signal" "$OUT/logcat.txt" | head -2
-python3 - "$OUT/smoke_screen.png" <<'PY' || true
-import sys
-from PIL import Image, ImageStat
-im = Image.open(sys.argv[1]).convert("RGB")
-st = ImageStat.Stat(im)
-print("ekran %dx%d ortalama %s sapma %s" % (im.size[0], im.size[1], [round(x) for x in st.mean], [round(x, 1) for x in st.stddev]))
-open(sys.argv[1] + ".std", "w").write(str(max(st.stddev)))
-PY
-python3 Tools/ci/dump_to_log.py "$OUT" "smoke/$LABEL" "$OUT/smoke_screen.png" || true
+echo "[$LABEL] ekran ($src): en büyük kanal ortalaması $mean, sapma $std"
+python3 Tools/ci/dump_to_log.py "$OUT" "smoke/$LABEL" "$shot" || true
 adb shell am force-stop "$PKG" > /dev/null 2>&1 || true
 if [ "$STRICT" != 1 ]; then
   echo "[$LABEL] (karşılaştırma; sonuç işi etkilemez)"
   exit 0
 fi
-std=$(cat "$OUT/smoke_screen.png.std" 2>/dev/null || echo 0)
 ok=1
 [ "$ready" = 1 ] || { echo "::error::Unity STARTUP_READY yazmadı ($WAIT sn)"; ok=0; }
+[ "$frames" = 1 ] || { echo "::error::STARTUP_FRAMES yok (kare döngüsü ilerlemiyor)"; ok=0; }
 [ "$died" = 0 ] || { echo "::error::uygulama süreci öldü (çökme)"; ok=0; }
 [ -n "$p" ] || { echo "::error::uygulama süreci açık değil"; ok=0; }
-awk -v s="$std" 'BEGIN{exit !(s < 3)}' && { echo "::error::ekran tek renk (sapma $std)"; ok=0; }
+if awk -v m="$mean" 'BEGIN{exit !(m < 1)}'; then
+  echo "::warning::ekran görüntüsü alınamadı (tamamen siyah: emülatörün yakalama kısıtı); ölçüt günlükteki işaretler"
+elif awk -v s="$std" 'BEGIN{exit !(s < 3)}'; then
+  echo "::error::ekran tek renk (ortalama $mean, sapma $std): açılış renginde kaldı"; ok=0
+fi
 [ "$ok" = 1 ] && echo "DUMAN TESTİ GEÇTİ"
 [ "$ok" = 1 ]
