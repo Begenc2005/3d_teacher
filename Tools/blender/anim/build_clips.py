@@ -397,7 +397,7 @@ def apply_arm_ik(name, spec, q, i):
             t["fingers"] = None
             fj = [IDX[n] for n in FINGERS if n.startswith(P + side)]
             before = q[fj].copy()
-            solve_arm(q, side, interp_arm(cur, t, w))
+            solve_arm_limited(q, side, interp_arm(cur, t, w))
             if os.environ.get("HAND_DEBUG") == name and i == 30:
                 W_, P_ = fk(q)
                 print("IK hedef", tuple(round(x, 3) for x in Vector(t["pos"]) + CHEST_REST), "w", round(w, 2),
@@ -411,22 +411,6 @@ def apply_arm_ik(name, spec, q, i):
                         tmp[IDX[n]] = curl_q(MOCAP_IDLE[IDX[n]], min(fk_, 1.5) if "Thumb" in n else fk_)
                 for k_, j_ in enumerate(fj):
                     q[j_] = slerp_q(before[k_], tmp[j_], w)
-
-
-def apply_arm_aim(spec, q, i):
-    """Faz 7c: kol yönü için hafif nişan (IK değil): üst kol omuzda, omuz->bilek yönü hedef noktaya doğru en küçük
-    döndürmenin w oranı kadar döner (w <= 0,3). Dirsek açısı, ön kol burulması, bilek ve el pozu mocap'teki gibi kalır."""
-    for key, (point, wkeys) in spec.get("arm_aim", {}).items():
-        w = min(curve(wkeys, i), 0.3)
-        if w <= 1e-3:
-            continue
-        side = SIDES[key]
-        W, Pz = fk(q)
-        S = Pz[P + side + "Arm"]
-        cur = (Pz[P + side + "Hand"] - S).normalized()
-        want = (Vector(point) - S).normalized()
-        R = Quaternion().slerp(cur.rotation_difference(want), w).to_matrix()
-        set_world(q, W, P + side + "Arm", R @ W[P + side + "Arm"])
 
 
 def build_mocap(name, spec):
@@ -494,7 +478,6 @@ def build_mocap(name, spec):
                     for k_, j_ in enumerate(fj):          # parmaklar da aynı oranda gevşek kıvrıma
                         clip[i][j_] = slerp_q(before[k_], clip[i][j_], w)
         apply_arm_ik(name, spec, clip[i], i)
-        apply_arm_aim(spec, clip[i], i)
     clip = edge_blend(clip, spec.get("edge", 12))
     smile = np.array([curve(spec["smile"], i) for i in range(len(clip))]) if "smile" in spec else np.zeros(len(clip))
     return clip, smile
@@ -793,6 +776,27 @@ def solve_arm(q, side, spec):
             q[IDX[n]] = curl_q(MOCAP_IDLE[IDX[n]], min(k, 1.5) if "Thumb" in n else k)
 
 
+def solve_arm_limited(q, side, spec, iters=4):
+    """Faz 7c: IK hedefli kol (jest anahtarları, arm_ik): tarifteki el yönü bileği insan dışı açıya zorlarsa (ör.
+    çeneye dokunan elde 60-80° sapma) el bilek sınırına (C.WRIST_LIMIT) çekilir ve kol, AVUÇ MERKEZİ hedefte kalacak
+    şekilde yeniden çözülür: bilek kırılmaz, el ön kolun devamı olur, temas noktası (çene, göğüs) yerinde kalır."""
+    solve_arm(q, side, spec)
+    sp = "chest" if spec["space"] == "chest" else "world"
+    for _ in range(iters):
+        (f0, d0), (f1, d1) = wrist_limit_frame(q, side, C.WRIST_LIMIT)
+        if abs(f0 - f1) < 0.5 and abs(d0 - d1) < 0.5:
+            break
+        W, Pz = fk(q)
+        M = W[P + side + "Hand"] @ HAND_OFS[side].inverted()
+        fwd, palm = M.col[1], M.col[2]
+        if sp == "chest":
+            di = (W[P + "Spine2"] @ REST_W[P + "Spine2"].inverted()).inverted()
+            fwd, palm = di @ fwd, di @ palm
+        s2 = dict(spec, fwd=tuple(fwd), palm=tuple(palm), fingers=None)
+        solve_arm(q, side, s2)
+    wrist_limit_frame(q, side, C.WRIST_LIMIT)
+
+
 def _soft(x, limit, knee):
     """Yumuşak sınır: |x| <= knee aynen, üstü limit'e asimptotik yaklaşır (sürekli ve türevi sürekli)."""
     ax = abs(x)
@@ -902,7 +906,7 @@ def build_keys(name, spec, breath):
                         s_["palm"] = tuple(chest_to_world(W, Pz, s_["palm"], "chest", True))
                         s_["pole"] = tuple(chest_to_world(W, Pz, s_["pole"], "chest", True))
                         s_["space"] = "world"
-            solve_arm(q, side, interp_arm(a, b, u))
+            solve_arm_limited(q, side, interp_arm(a, b, u))
         a, b, u = key_value(keys, f, "smile", 0.0)
         smile[f] = a + (b - a) * u
         keep_fixed(q)

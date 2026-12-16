@@ -152,18 +152,16 @@ CLIPS = {
     # Baş sallama (mocap): tek, yumuşak «evet»
     "nod": dict(kind="mocap", src="m_gestic_listen_accept_01", seg=[(18, 58, 30)], head_damp=1.0, edge=6,
                 hands=CLASP),
-    # Faz 7c: tahtayı gösterme = doğal mocap sunma hareketi (açık avuç, dirsek bükük, omuz doğal); tahta öğretmenin
-    # 70 cm gerisinde olduğundan kol/el IK'sı yok. Kaynağın kol genliği idle'a doğru kısılır (scale_arm: el omuz
-    # hizasına çıkıp dimdik uzanmasın), gövde ve baş tahtaya döner (gözler: GazeController, POINT_BOARD_LOOK), üst kol
-    # yalnızca hafifçe (ağırlık <= 0,3) tahtadaki noktaya nişan alır (arm_aim). Kadraj düzeltmesi (fit_frame) yok:
-    # kamera kadrajı klip sınırlarından hesaplanır (TeacherFraming).
+    # Faz 7c: tahtayı gösterme = doğal mocap sunma hareketi (açık avuç, dirsek hafif bükük, omuz doğal), kol ve el
+    # mocap'teki gibi: tahta öğretmenin 70 cm gerisinde olduğundan kol/el IK'sı, kol genliği kısma ya da nişan yok
+    # (el tahtadan ~50 cm uzakta kalır). Yalnızca gövde ve baş tahtaya döner (gözler: GazeController,
+    # POINT_BOARD_LOOK). Kadraj düzeltmesi (fit_frame) yok: kamera kadrajı klip sınırlarından hesaplanır (TeacherFraming).
     "point_board": dict(kind="mocap", src="m_gestic_presentation_right_01",
                         warp=[(0, 20), (27, 70), (58, 100), (76, 128), (90, 150)], head_damp=0.3,
-                        edge=16, torso_damp=0.35, fit=False, scale_arm={"Right": 0.45},
+                        edge=16, torso_damp=0.35, fit=False,
                         spine=[(0, (0, 0, 0)), (20, (1, -18, 0)), (63, (1, -18, 0)), (83, (0, 0, 0)), (90, (0, 0, 0))],
                         head=[(0, (0, 0, 0)), (9, (0, -26, 0)), (20, (-2, -56, 0)), (43, (-2, -56, 0)), (56, (0, -6, 0)),
-                              (90, (0, 0, 0))],
-                        arm_aim={"R": (BOARD_POINT, [(0, 0.0), (14, 0.3), (63, 0.3), (84, 0.0), (90, 0.0)])}),
+                              (90, (0, 0, 0))]),
     # Açıklama (mocap, kadın oyuncu): iki avuç açık, göğüs önünde açıklayıcı jest
     # Faz 4b: mocap'te bilekler göğüs önünde çapraz geçiyordu (ön kol gövdeye 25-27 mm giriyordu); iki avuç
     # yukarı-içe açık, eller omuz genişliğinde ayrı "şöyle düşünün" anlatımı. Mocap %20 kalır (canlılık).

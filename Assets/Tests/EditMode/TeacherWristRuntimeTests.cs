@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using UmmanMekdep.Teacher.Demo;
 using UmmanMekdep.Teacher.Editor;
+using UmmanMekdep.Teacher.Tests.Probes;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -82,28 +83,29 @@ namespace UmmanMekdep.Teacher.Tests
                     var probe = new WristProbe(go);
                     Assert.AreEqual(2, probe.SideCount, g + ": bilek kemikleri bulunamadı");
                     T.Log($"[Bilek] {g}: kol ağzı köşe sayısı {probe.CuffVertexCount}");
-                    var rec = go.AddComponent<WristRecorder>();
-                    rec.Probe = probe;
-                    rec.SkinBones = skinBones;
+                    var hook = go.AddComponent<LateFrameHook>();
+                    Assert.IsNotNull(hook, "kare sonu kancası eklenemedi");
                     foreach (string clip in TeacherNames.AllClips)
                     {
                         var stats = new Dictionary<string, Stat> { ["Left"] = new Stat(), ["Right"] = new Stat() };
                         demo.PlayGesture(clip);
                         AnimationClip asset = TeacherAnimationSetup.LoadClip(clip);
+                        Assert.IsNotNull(asset, clip + " klibi yüklenemedi");
                         int minFrames = Mathf.CeilToInt(asset.length * Fps) + 4;
-                        rec.Frame = 0;
-                        rec.OnFrame = (f, samples) =>
+                        int frame = 0;
+                        hook.Tick = () =>
                         {
-                            foreach ((string side, WristProbe.Sample s) in samples)
+                            foreach ((string side, WristProbe.Sample s) in probe.Measure(skinBones))
                             {
-                                Accumulate(stats[side], s, f);
+                                Accumulate(stats[side], s, frame);
                             }
+                            frame++;
                         };
                         int tail = -1;
-                        while (rec.Frame < 20 * Fps)
+                        for (int guard = 0; frame < 20 * Fps && guard < 60 * Fps; guard++)
                         {
                             yield return null;
-                            int f = rec.Frame;
+                            int f = frame;
                             bool done = clip == TeacherNames.IdleBreathe ? f >= minFrames : gestures.CurrentOneShot == null && f > 2;
                             if (done && tail < 0)
                             {
@@ -114,7 +116,8 @@ namespace UmmanMekdep.Teacher.Tests
                                 break;
                             }
                         }
-                        rec.OnFrame = null;
+                        hook.Tick = null;
+                        Assert.Greater(frame, 2, clip + ": kare sonu kancası çalışmadı");
                         foreach (KeyValuePair<string, Stat> kv in stats)
                         {
                             Stat st = kv.Value;

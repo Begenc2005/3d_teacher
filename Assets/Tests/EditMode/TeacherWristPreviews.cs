@@ -22,7 +22,7 @@ namespace UmmanMekdep.Teacher.Tests
     /// (Assets/Tests/Faz7bReference, AnimatorOverrideController) ve Faz 7b'nin Android deri ayarıyla (2 kemik) de
     /// çekilir (yarım çözünürlük). Çıktı artifacts/faz4/stills (CI günlüğe döker).
     /// </summary>
-    public class TeacherFaz7cPreviews
+    public class TeacherWristPreviews
     {
         private const int PhoneW = 1080, PhoneH = 2400, Fps = 30, CloseSize = 480;
         private const string ReferenceFolder = "Assets/Tests/Faz7bReference";
@@ -160,6 +160,7 @@ namespace UmmanMekdep.Teacher.Tests
                 Object.DestroyImmediate(rt);
                 phone.Dispose();
                 Time.captureFramerate = 0;
+                QualitySettings.skinWeights = android; // 7b karşılaştırması 2 kemiğe indirmişti: Android seviyesini geri koy
                 QualitySettings.SetQualityLevel(quality, true);
             }
             yield return new ExitPlayMode();
