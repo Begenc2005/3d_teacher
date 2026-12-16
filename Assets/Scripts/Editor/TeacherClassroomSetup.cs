@@ -18,7 +18,7 @@ namespace UmmanMekdep.Teacher.Editor
         public const string MaterialFolder = "Assets/Settings/Classroom";
 
         /// <summary>Sınıf geometrisinin sürümü: değişince sahnedeki eski kök yeniden kurulur.</summary>
-        private const string Version = "Classroom v3"; // v2: öğretmen masası; v3 (Faz 7a): ince ahşap tabla, sıcak duvar
+        private const string Version = "Classroom v3b"; // v2: öğretmen masası; v3 (Faz 7a): ince ahşap tabla, sıcak duvar
 
         /// <summary>Faz 7a dokuları (Tools/classroom/make_textures.py üretir): ahşap damar ve sıcak, yumuşak duvar gradyanı.</summary>
         public const string WoodTexture = "Assets/Art/Classroom/DeskWood.png";
@@ -29,7 +29,9 @@ namespace UmmanMekdep.Teacher.Editor
             ("BoardSurface", TeacherBoard.SurfaceColor, 0.08f, null),
             ("BoardFrame", TeacherBoard.FrameColor, 0.25f, null),
             ("Floor", new Color(0.52f, 0.43f, 0.34f, 1f), 0.15f, null),
-            ("Wall", Color.white, 0.0f, WallTexture),
+            // duvar önden doğrudan ışık alır: taban rengi ~0,37 doğrusal, aydınlanmış değer 1'in altında kalsın (yoksa
+            // tonemapping öncesi kırpılır ve gradyan/ton düz griye döner — Faz 7'deki düz gri duvar)
+            ("Wall", new Color(0.64f, 0.64f, 0.64f, 1f), 0.0f, WallTexture),
             ("Desk", Color.white, 0.3f, WoodTexture),
             ("DeskPanel", new Color(0.8f, 0.78f, 0.76f, 1f), 0.2f, WoodTexture),
         };
