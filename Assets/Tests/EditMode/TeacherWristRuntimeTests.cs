@@ -117,7 +117,10 @@ namespace UmmanMekdep.Teacher.Tests
                                 frame++;
                             };
                             int tail = -1;
-                            for (int guard = 0; frame < 20 * Fps && guard < 60 * Fps; guard++)
+                            // Düzenleyici güncellemesi (yield) oyuncu karesinden çok daha sık döner: sınır kare sayısı ve
+                            // gerçek zamanla (CI yazılım çizimiyle ~7 kare/sn)
+                            float t0 = Time.realtimeSinceStartup;
+                            while (frame < 20 * Fps && Time.realtimeSinceStartup - t0 < 240f)
                             {
                                 yield return null;
                                 int f = frame;
