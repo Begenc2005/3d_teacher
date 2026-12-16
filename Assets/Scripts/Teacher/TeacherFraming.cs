@@ -1,9 +1,18 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace UmmanMekdep.Teacher
 {
     /// <summary>
-    /// Faz 7 (varsayılan, <see cref="autoFit"/>): kadraj 12 klibin tüm karelerindeki baş, omuz, dirsek ve el
+    /// Faz 7a (varsayılan): KOMPOZİSYON kadrajı (<see cref="Rest"/>, <see cref="ForGesture"/>). Kamera yatay (eğim 0),
+    /// dikey görüş açısı 27°. Dinlenmede baş tepesi görünümün üstünden %10 aşağıda, masanın üst (arka) kenarı alttan
+    /// %19 yukarıda: öğretmenin belüstü görünümün ~%71'i. Yatayda tahtanın iç kenarı ekranın ~%38'inde, öğretmen
+    /// merkezin biraz sağında (%53–60). Bir jestin el/dirsek/omuz/baş noktaları (klip başına dış bükey zarf,
+    /// <see cref="TeacherFramingBounds.ClipHull"/>) bu pencereye sığmazsa (telefonda yalnız point_board) kamera aynı
+    /// yerde kalıp görüş açısını açar ve tahtaya kayar; 0,4 sn yumuşak geçişle (<see cref="EaseTime"/>), jest bitince geri
+    /// gelir. Kamera konumu yalnız yatayda değiştiği için masanın gövde kesiğini örtmesi her durumda aynıdır.
+    ///
+    /// Faz 7 (<see cref="composition"/> kapalı, <see cref="autoFit"/> açık): kadraj 12 klibin tüm karelerindeki baş, omuz, dirsek ve el
     /// (parmak uçları) noktalarının birleşik sınırlarından (<see cref="TeacherFramingBounds"/>, Blender'da
     /// framing_bounds.py ile ölçülür) ve tahtada gösterilen noktadan (<see cref="TeacherBoard.LocalPoint"/>) her
     /// eksende %8 payla otomatik hesaplanır (<see cref="SolveBounds"/>): kamera yatay bakar (pitch 0, öğrenci göz hizası),
@@ -64,6 +73,220 @@ namespace UmmanMekdep.Teacher
         [Tooltip("Tahtada gösterilen nokta da kadrajda kalsın (point_board).")]
         [SerializeField] private bool includeBoardPoint = true;
 
+        [Header("Faz 7a: kompozisyon")]
+        [Tooltip("Dinlenme kompozisyonu + jest başına yumuşak genişleme (kapalıysa Faz 7 otomatik kadrajı).")]
+        [SerializeField] private bool composition = true;
+
+        // ---- Faz 7a kompozisyon ölçüleri (görünümün oranı olarak; u soldan, v alttan)
+        /// <summary>Dinlenmede baş tepesi (v): üstten %10 aşağıda.</summary>
+        public const float RestHeadTopV = 0.90f;
+        /// <summary>Masanın üst arka kenarı (v): alttan %19 yukarıda.</summary>
+        public const float RestDeskV = 0.19f;
+        /// <summary>Tahta çerçevesinin iç (öğretmen tarafı) kenarı (u): ekranın ~%38'i tahta.</summary>
+        public const float BoardEdgeU = 0.38f;
+        /// <summary>Öğretmen kökünün ekrandaki yeri (u) bu aralıkta kalır: merkezin biraz sağı.</summary>
+        public const float TeacherUMin = 0.53f, TeacherUMax = 0.60f;
+        /// <summary>Bir klip dinlenme penceresine bu payla sığıyorsa kamera değişmez.</summary>
+        public const float FitMargin = 0.02f;
+        /// <summary>Genişleyen kadrajda noktaların kenara en az uzaklığı.</summary>
+        public const float WidenMargin = 0.04f;
+        public const float MaxFov = 45f;
+        /// <summary>Kadraj geçişi (sn, smoothstep).</summary>
+        public const float EaseTime = 0.4f;
+        /// <summary>Daralma bu kadar gecikir: önceki jest geçişle (0,3 sn) sönerken eller pencerede kalır.</summary>
+        public const float NarrowDelay = 0.3f;
+
+        /// <summary>Kamera çekimi (öğretmen kökünde): yatay konum, yükseklik, uzaklık (+Z) ve dikey görüş açısı.</summary>
+        public readonly struct Shot
+        {
+            public readonly float X, Height, Distance, Fov;
+
+            public Shot(float x, float height, float distance, float fov)
+            {
+                X = x;
+                Height = height;
+                Distance = distance;
+                Fov = fov;
+            }
+
+            public Vector3 LocalPosition => new Vector3(X, Height, Distance);
+
+            /// <summary>Kamera yerel +Z'den öğretmene (-Z) bakar.</summary>
+            public static Quaternion LocalRotation => Quaternion.Euler(0f, 180f, 0f);
+
+            public static Shot Lerp(Shot a, Shot b, float t) => new Shot(Mathf.Lerp(a.X, b.X, t), Mathf.Lerp(a.Height, b.Height, t),
+                Mathf.Lerp(a.Distance, b.Distance, t), Mathf.Lerp(a.Fov, b.Fov, t));
+
+            public bool Same(Shot o) => Mathf.Abs(X - o.X) < 1e-4f && Mathf.Abs(Height - o.Height) < 1e-4f &&
+                                        Mathf.Abs(Distance - o.Distance) < 1e-4f && Mathf.Abs(Fov - o.Fov) < 1e-3f;
+
+            /// <summary>Öğretmen kökündeki noktanın görünümdeki yeri (u soldan, v alttan; 0..1 içeride).</summary>
+            public Vector2 Viewport(Vector3 p, float aspect)
+            {
+                float ty = Mathf.Tan(0.5f * Fov * Mathf.Deg2Rad);
+                float tx = ty * aspect;
+                float depth = Distance - p.z;
+                return new Vector2(0.5f - (p.x - X) / (2f * tx * depth), 0.5f + (p.y - Height) / (2f * ty * depth));
+            }
+
+            public override string ToString() =>
+                $"x {X:0.000} y {Height:0.000} z {Distance:0.000} fov {Fov:0.00}";
+        }
+
+        /// <summary>Ease: 3t² − 2t³.</summary>
+        public static float Smooth(float t)
+        {
+            t = Mathf.Clamp01(t);
+            return t * t * (3f - 2f * t);
+        }
+
+        /// <summary>
+        /// Dinlenme çekimi: baş tepesi <see cref="RestHeadTopV"/>, masa kenarı <see cref="RestDeskV"/>'de (iki denklem: uzaklık
+        /// ve yükseklik); yatayda tahta kenarı <see cref="BoardEdgeU"/>'da, öğretmen <see cref="TeacherUMin"/>–<see cref="TeacherUMax"/>.
+        /// </summary>
+        public static Shot Rest(Vector3 headTop, float aspect, float fov = DefaultVerticalFov)
+        {
+            aspect = Mathf.Max(0.05f, aspect);
+            float ty = Mathf.Tan(0.5f * fov * Mathf.Deg2Rad);
+            float tx = ty * aspect;
+            float a = 2f * (RestHeadTopV - 0.5f) * ty;
+            float b = 2f * (0.5f - RestDeskV) * ty;
+            float d = (headTop.y - TeacherBoard.DeskTop + a * headTop.z + b * TeacherBoard.DeskZ0) / (a + b);
+            float h = headTop.y - a * (d - headTop.z);
+            float edge = TeacherBoard.SurfaceX0 - TeacherBoard.FrameWidth;
+            float x = edge - (0.5f - BoardEdgeU) * 2f * tx * (d - TeacherBoard.SurfaceZ);
+            float s = Mathf.Clamp(0.5f + x / (2f * tx * d), TeacherUMin, TeacherUMax);
+            x = (s - 0.5f) * 2f * tx * d;
+            return new Shot(x, h, d, fov);
+        }
+
+        /// <summary>Bütün noktalar görünümde, kenarlara en az <paramref name="margin"/> uzaklıkta mı?</summary>
+        public static bool Fits(Vector3[] points, Shot shot, float aspect, float margin)
+        {
+            foreach (Vector3 p in points)
+            {
+                Vector2 v = shot.Viewport(p, aspect);
+                if (v.x < margin || v.x > 1f - margin || v.y < margin || v.y > 1f - margin)
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Noktaları <see cref="WidenMargin"/> payla sığdıran en küçük görüş açısı (0,25° adım) ve en yakın yatay kayma;
+        /// kamera konumu (yükseklik, uzaklık) değişmez.
+        /// </summary>
+        public static Shot Widen(List<Vector3> points, Shot rest, float aspect)
+        {
+            float m = WidenMargin;
+            for (float fov = rest.Fov + 0.25f; fov <= MaxFov + 1e-3f; fov += 0.25f)
+            {
+                float ty = Mathf.Tan(0.5f * fov * Mathf.Deg2Rad);
+                float tx = ty * aspect;
+                float lo = float.MinValue, hi = float.MaxValue;
+                bool vOk = true;
+                foreach (Vector3 p in points)
+                {
+                    float depth = rest.Distance - p.z;
+                    float k = (0.5f - m) * 2f * tx * depth;
+                    lo = Mathf.Max(lo, p.x - k);
+                    hi = Mathf.Min(hi, p.x + k);
+                    if (Mathf.Abs(p.y - rest.Height) > (0.5f - m) * 2f * ty * depth)
+                    {
+                        vOk = false;
+                        break;
+                    }
+                }
+                if (vOk && lo <= hi)
+                {
+                    return new Shot(Mathf.Clamp(rest.X, lo, hi), rest.Height, rest.Distance, fov);
+                }
+            }
+            return new Shot(rest.X, rest.Height, rest.Distance, MaxFov);
+        }
+
+        /// <summary>Öğretmen adının anahtarı ("TeacherFemale" / "TeacherMale"; kök ya da doğrudan çocuk adından).</summary>
+        public static string TeacherKey(Transform teacherRoot)
+        {
+            if (teacherRoot == null)
+            {
+                return null;
+            }
+            foreach (string key in TeacherFramingBounds.RestHeadTop.Keys)
+            {
+                if (teacherRoot.name.StartsWith(key))
+                {
+                    return key;
+                }
+                for (int i = 0; i < teacherRoot.childCount; i++)
+                {
+                    if (teacherRoot.GetChild(i).name.StartsWith(key))
+                    {
+                        return key;
+                    }
+                }
+            }
+            return null;
+        }
+
+        /// <summary>Öğretmenin dinlenme çekimi (anahtar bilinmiyorsa kadın ölçüleri).</summary>
+        public static Shot Rest(string teacherKey, float aspect)
+        {
+            if (teacherKey == null || !TeacherFramingBounds.RestHeadTop.TryGetValue(teacherKey, out Vector3 top))
+            {
+                top = TeacherFramingBounds.RestHeadTop["TeacherFemale"];
+            }
+            return Rest(top, aspect);
+        }
+
+        /// <summary>
+        /// Jestin çekimi: klibin zarfı dinlenme penceresine <see cref="FitMargin"/> ile sığıyorsa dinlenme çekimi; sığmıyorsa
+        /// zarf + dinlenmeye sığan bütün kliplerin zarfı birlikte sığacak kadar genişletilmiş çekim (geçişte önceki jestin
+        /// pozu da pencerede kalır).
+        /// </summary>
+        public static Shot ForGesture(string teacherKey, string clip, float aspect)
+        {
+            Shot rest = Rest(teacherKey, aspect);
+            if (clip == null || teacherKey == null ||
+                !TeacherFramingBounds.ClipHull.TryGetValue(teacherKey, out Dictionary<string, Vector3[]> hulls) ||
+                !hulls.TryGetValue(clip, out Vector3[] hull) || Fits(hull, rest, aspect, FitMargin))
+            {
+                return rest;
+            }
+            var pts = new List<Vector3>(hull);
+            foreach (KeyValuePair<string, Vector3[]> kv in hulls)
+            {
+                if (kv.Key != clip && Fits(kv.Value, rest, aspect, FitMargin))
+                {
+                    pts.AddRange(kv.Value);
+                }
+            }
+            return Widen(pts, rest, aspect);
+        }
+
+        /// <summary>
+        /// Jest dinlenmeden başladıktan <paramref name="t"/> sn sonraki çekim (genişleme hemen, <see cref="EaseTime"/>'da).
+        /// Çalışma anındaki geçişin (Step) testlerde kullanılan biçimi.
+        /// </summary>
+        public static Shot ShotAt(Shot rest, Shot gesture, float t) => Shot.Lerp(rest, gesture, Smooth(t / EaseTime));
+
+        // ---- çalışma anı durumu
+        private Shot _from, _to, _now;
+        private bool _hasShot;
+        private float _easeT, _delay;
+        private float _lastAspect = -1f;
+        private string _lastKey, _lastClip;
+        private Transform _gestureRoot;
+        private GestureController _gestures;
+
+        /// <summary>Önizleme/test: jest adı verilirse GestureController yerine bu kullanılır.</summary>
+        public string GestureOverride { get; set; }
+
+        /// <summary>Şu anki çekim (öğretmen kökünde).</summary>
+        public Shot Current => _now;
+
         public const float DefaultMargin = 0.08f;
         // Faz 7: kamera yatay, oturan öğrencinin göz hizasına yakın (telefonda ~0,9–1,0 m, tablette ~1,25 m): üst gövde
         // modellerinin kesiği öğretmen masasının arkasında kalır, öğretmen öğrenciye hafif yukarıdan bakar.
@@ -73,6 +296,12 @@ namespace UmmanMekdep.Teacher
         public static readonly Vector3 BoardPointPad = new Vector3(0.06f, 0.06f, 0f);
 
         private Camera _camera;
+
+        public bool Composition
+        {
+            get => composition;
+            set => composition = value;
+        }
 
         public bool AutoFit
         {
@@ -220,6 +449,99 @@ namespace UmmanMekdep.Teacher
             ApplyForAspect(_camera.aspect);
         }
 
+        /// <summary>
+        /// Çekimi hedefe göre ilerletir: hedef genişse geçiş hemen, darsa <see cref="NarrowDelay"/> sonra başlar;
+        /// <see cref="EaseTime"/> sn smoothstep. Kamerayı yerleştirir.
+        /// </summary>
+        public void Step(float aspect, string gesture, float dt)
+        {
+            string key = TeacherKey(teacher);
+            Shot target = TargetFor(key, gesture, aspect);
+            if (!_hasShot || key != _lastKey || Mathf.Abs(aspect - _lastAspect) > 1e-4f)
+            {
+                Snap(target);
+            }
+            else if (!target.Same(_to))
+            {
+                _from = _now;
+                _to = target;
+                _easeT = 0f;
+                _delay = target.Fov < _now.Fov - 0.01f ? NarrowDelay : 0f;
+            }
+            else if (_delay > 0f)
+            {
+                _delay -= dt;
+            }
+            else
+            {
+                _easeT += dt;
+            }
+            _lastKey = key;
+            _lastAspect = aspect;
+            _now = _easeT >= EaseTime ? _to : Shot.Lerp(_from, _to, Smooth(_easeT / EaseTime));
+            Place(_now);
+        }
+
+        /// <summary>Geçişsiz: jestin çekimine hemen geçer (düzenleme modu, önizlemeler).</summary>
+        public void ApplyForAspect(float aspect, string gesture)
+        {
+            if (!composition)
+            {
+                ApplyForAspect(aspect);
+                return;
+            }
+            string key = TeacherKey(teacher);
+            Snap(TargetFor(key, gesture, aspect));
+            _lastKey = key;
+            _lastAspect = aspect;
+            Place(_now);
+        }
+
+        private Shot TargetFor(string key, string gesture, float aspect)
+        {
+            if (_hasShot && key == _lastKey && gesture == _lastClip && Mathf.Abs(aspect - _lastAspect) < 1e-4f)
+            {
+                return _to;
+            }
+            _lastClip = gesture;
+            return ForGesture(key, gesture, aspect);
+        }
+
+        private void Snap(Shot s)
+        {
+            _from = _to = _now = s;
+            _easeT = EaseTime;
+            _delay = 0f;
+            _hasShot = true;
+        }
+
+        private void Place(Shot s)
+        {
+            if (_camera == null)
+            {
+                _camera = GetComponent<Camera>();
+            }
+            Transform root = teacher;
+            Vector3 p = root != null ? root.TransformPoint(s.LocalPosition) : s.LocalPosition;
+            Quaternion r = root != null ? root.rotation * Shot.LocalRotation : Shot.LocalRotation;
+            transform.SetPositionAndRotation(p, r);
+            _camera.fieldOfView = s.Fov;
+        }
+
+        private string CurrentGesture()
+        {
+            if (GestureOverride != null)
+            {
+                return GestureOverride;
+            }
+            if (_gestureRoot != teacher)
+            {
+                _gestureRoot = teacher;
+                _gestures = teacher != null ? teacher.GetComponentInChildren<GestureController>() : null;
+            }
+            return _gestures != null ? _gestures.CurrentState : null;
+        }
+
         public void ApplyForAspect(float aspect)
         {
             if (_camera == null)
@@ -227,6 +549,18 @@ namespace UmmanMekdep.Teacher
                 _camera = GetComponent<Camera>();
             }
             Transform root = teacher;
+            if (composition && TeacherKey(root) != null)
+            {
+                if (Application.isPlaying)
+                {
+                    Step(aspect, CurrentGesture(), Time.deltaTime);
+                }
+                else
+                {
+                    ApplyForAspect(aspect, CurrentGesture());
+                }
+                return;
+            }
             if (autoFit && TryGetBounds(root, out TeacherFramingBounds.Bounds3 bounds))
             {
                 FitBox(bounds, includeBoardPoint, fitMargin, out Vector3 min, out Vector3 max);
