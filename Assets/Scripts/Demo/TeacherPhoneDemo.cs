@@ -165,10 +165,18 @@ namespace UmmanMekdep.Teacher.Demo
             int steps = 0;
             if (shaderVariants != null && shaderVariants.variantCount > 0)
             {
-                while (Time.realtimeSinceStartup - start < warmupBudget &&
-                       !shaderVariants.WarmUpProgressively(Mathf.Max(1, warmupVariantsPerFrame)))
+                // bir sonraki adım (son adım kadar sürerse) bütçeyi aşacaksa dur: toplam en çok warmupBudget
+                float step = 0f;
+                while (Time.realtimeSinceStartup - start + step <= warmupBudget)
                 {
+                    float s0 = Time.realtimeSinceStartup;
+                    bool done = shaderVariants.WarmUpProgressively(Mathf.Max(1, warmupVariantsPerFrame));
+                    step = Time.realtimeSinceStartup - s0;
                     steps++;
+                    if (done)
+                    {
+                        break;
+                    }
                     yield return null;
                 }
             }
