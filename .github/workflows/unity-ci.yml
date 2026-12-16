@@ -197,7 +197,7 @@ jobs:
           buildName: UmmanMekdep
           androidExportType: androidPackage
           # Faz 7b: açılış duman testi için ayrıca x86_64 APK (dağıtılmaz; emülatörde çevirisiz çalışır)
-          customParameters: -smokeX86_64Path build/AndroidSmoke/UmmanMekdep-x86_64.apk
+          customParameters: -smokeX86_64Path build/AndroidSmoke
 
       - name: Derleme sonrası disk
         if: always()
@@ -287,4 +287,9 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 900
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: bash Tools/ci/android_smoke.sh apk_x86_64 smoke_out/current current 1
+          # önce karşılaştırma varyantları (rapor), son olarak asıl ayarlarla derlenen APK (ölçüt)
+          script: |
+            bash Tools/ci/android_smoke.sh apk_x86_64/UmmanMekdep-x86_64-gles.apk smoke_out/gles gles 0 || true
+            bash Tools/ci/android_smoke.sh apk_x86_64/UmmanMekdep-x86_64-nopacing.apk smoke_out/nopacing nopacing 0 || true
+            bash Tools/ci/android_smoke.sh apk_x86_64/UmmanMekdep-x86_64-gles-nopacing.apk smoke_out/gles_nopacing gles_nopacing 0 || true
+            bash Tools/ci/android_smoke.sh apk_x86_64/UmmanMekdep-x86_64.apk smoke_out/current current 1

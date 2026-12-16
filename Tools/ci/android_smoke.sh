@@ -23,6 +23,7 @@ if [ -z "$APK" ]; then
   exit 0
 fi
 adb wait-for-device
+adb root > /dev/null 2>&1 && adb wait-for-device || true
 echo "[$LABEL] ABI: $(adb shell getprop ro.product.cpu.abilist | tr -d '\r')  Android: $(adb shell getprop ro.build.version.release | tr -d '\r')"
 adb uninstall "$PKG" > /dev/null 2>&1 || true
 if ! adb install -r -g "$APK"; then
@@ -48,6 +49,12 @@ sleep 4
 p=$(adb shell pidof "$PKG" | tr -d '\r')
 [ -n "$seen" ] && [ -z "$p" ] && died=1
 adb exec-out screencap -p > "$OUT/smoke_screen.png" || true
+# takıldıysa (süreç açık, işaret yok): bütün iş parçacıklarının yığını — Unity nerede bekliyor?
+if [ "$ready" != 1 ] && [ -n "$p" ]; then
+  adb shell debuggerd -b "$p" > "$OUT/stacks.txt" 2>&1 || true
+  echo "---- [$LABEL] takıldı: iş parçacığı yığınları (debuggerd -b) ----"
+  awk '/^"/{keep = ($0 ~ /Unity|ekdep|teacher3d|Gfx|Vk|GL|Swappy|Choreo|main/)} keep' "$OUT/stacks.txt" | head -300
+fi
 adb logcat -d > "$OUT/logcat.txt" || true
 echo "---- [$LABEL] logcat (Unity, ActivityManager, hatalar) ----"
 grep -E " Unity |ActivityManager.*$PKG|Displayed .*$PKG|has died|FATAL|ANR in|Fatal signal|F DEBUG|F libc|Abort message" "$OUT/logcat.txt" | grep -v "^--" | tail -120
