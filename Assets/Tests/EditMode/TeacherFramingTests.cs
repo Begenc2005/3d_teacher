@@ -18,7 +18,7 @@ namespace UmmanMekdep.Teacher.Tests
     /// </summary>
     public class TeacherFramingTests
     {
-        private static readonly (string name, int w, int h)[] Screens =
+        internal static readonly (string name, int w, int h)[] Screens =
         {
             ("9:16", 1080, 1920),
             ("9:19.5", 1080, 2340),
@@ -36,7 +36,7 @@ namespace UmmanMekdep.Teacher.Tests
         }
 
         /// <summary>Durum çubuğu / çentik payı: üstte %3,5 güvenli alan dışında.</summary>
-        private static Rect SafeArea(int w, int h) => new Rect(0f, 0f, w, h - Mathf.Round(h * 0.035f));
+        internal static Rect SafeArea(int w, int h) => new Rect(0f, 0f, w, h - Mathf.Round(h * 0.035f));
 
         [Test]
         public void Layout_FullWidthView_ControlsBelow_FpsInCorner()

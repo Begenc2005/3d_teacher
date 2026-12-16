@@ -34,6 +34,11 @@ namespace UmmanMekdep.Teacher.Editor
                 bool appBundle = string.Equals(GetArg("-androidExportType"), "androidAppBundle", StringComparison.OrdinalIgnoreCase);
 
                 bool ok = Run(path, version, versionCode, appBundle);
+                string smoke = GetArg("-smokeX86_64Path");
+                if (ok && !string.IsNullOrEmpty(smoke))
+                {
+                    ok = BuildSmokeX86_64(smoke);
+                }
                 if (Application.isBatchMode)
                 {
                     EditorApplication.Exit(ok ? 0 : 1);
@@ -102,6 +107,41 @@ namespace UmmanMekdep.Teacher.Editor
                       $"hata: {summary.totalErrors}, uyarı: {summary.totalWarnings}, çıktı: {outputPath}");
             LogLargestAssets(report);
             return summary.result == BuildResult.Succeeded;
+        }
+
+        /// <summary>
+        /// Faz 7b: yalnız CI açılış duman testi için x86_64 APK (dağıtılmaz). x86_64 emülatörü ARM64 APK'yı çeviriyle
+        /// çalıştırırken Unity 6'nın yükleme iş parçacığı SIGILL ile düşüyor (telefonda sorunsuz açılan Faz 6a APK'sında
+        /// da); aynı sahne ve ayarlarla (grafik API'leri, kare zamanlaması dahil) yerel x86_64 derlemesi emülatörde gerçek
+        /// açılışı sınar. Yalnız mimari farklıdır; ardından ARM64'e dönülür.
+        /// </summary>
+        private static bool BuildSmokeX86_64(string outputDir)
+        {
+            AndroidArchitecture arch = PlayerSettings.Android.targetArchitectures;
+            try
+            {
+                PlayerSettings.Android.targetArchitectures = AndroidArchitecture.X86_64;
+                EditorUserBuildSettings.buildAppBundle = false;
+                Directory.CreateDirectory(outputDir);
+                string path = Path.Combine(outputDir, "UmmanMekdep-x86_64.apk");
+                BuildReport report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+                {
+                    scenes = new[] { ProjectSetup.DemoScenePath },
+                    locationPathName = path,
+                    target = BuildTarget.Android,
+                    targetGroup = BuildTargetGroup.Android,
+                    options = BuildOptions.CompressWithLz4HC,
+                });
+                Debug.Log($"[AndroidBuild] Duman testi x86_64 APK: {report.summary.result}, çıktı: {path} (grafik: " +
+                          $"{(PlayerSettings.GetUseDefaultGraphicsAPIs(BuildTarget.Android) ? "otomatik" : "elle")} " +
+                          $"{string.Join(", ", PlayerSettings.GetGraphicsAPIs(BuildTarget.Android))}, kare zamanlaması " +
+                          $"{PlayerSettings.Android.optimizedFramePacing})");
+                return report.summary.result == BuildResult.Succeeded;
+            }
+            finally
+            {
+                PlayerSettings.Android.targetArchitectures = arch;
+            }
         }
 
         /// <summary>Faz 4e: APK'ya giren en büyük varlıklar (sıkıştırılmış paket boyutu) günlüğe.</summary>
