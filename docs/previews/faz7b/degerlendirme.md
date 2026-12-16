@@ -3,6 +3,13 @@
 Kapsam yalnız iki hata: (1) Faz 7a APK'sının telefonda koyu gri ekranda kalması, (2) point_board'da elin tahtanın
 içine girmesi. **Model, kadraj ve arayüz değişmedi** (tek yeni metin: açılış ekranındaki "Loading…").
 
+## Özet ve CI
+
+- EditMode: **213/213 geçti** (yeni: `TeacherStartupTests` 3, `TeacherBoardClearanceTests` 2; avuç işaret testi
+  point_board'da avucun tahtaya dönük olmasına güncellendi).
+- Android APK (ARM64, dağıtılan): 58 337 262 bayt (≤ 60 MB).
+- Android açılış duman testi (emülatör): geçti — ayrıntı ve sınırlar §3.
+
 ## 1. Açılış: koyu gri ekran
 
 **Neden.** Faz 7'de eklenen `TeacherPhoneDemo.Prewarm()` ilk karelerden birinde `Shader.WarmupAllShaders()`
@@ -25,8 +32,8 @@ rengi (koyu gri) kalıyordu. Faz 6a ile karşılaştırıldı: kare hızı ayar�
 **EditMode testleri (`TeacherStartupTests`).**
 - Projede `Shader.WarmupAllShaders(` çağrısı yok (yorumlar ve dizeler hariç).
 - Demo sahnesinde ısınma koleksiyonu bağlı, 0 < varyant ≤ 600, bütçe ≤ 1 sn.
-- Awake/Start ve kareler (Update + Prewarm eşyordamı) elle ilerletilir: Start **15 ms**, ilk 3 kare en uzun
-  **0,3 ms**, bütün ısınma kareleri en uzun **1,1 ms**; 30/30 varyant 15 adımda; ilk karede Loading açık, sonunda
+- Awake/Start ve kareler (Update + Prewarm eşyordamı) elle ilerletilir: Start **11 ms**, ilk 3 kare en uzun
+  **0,4 ms**, bütün ısınma kareleri en uzun **1,3 ms**; 30/30 varyant 15 adımda; ilk karede Loading açık, sonunda
   kapalı. (Düzenleyici bir varyantı ilk kullanımda derler — yüzlerce ms; cihazda varyantlar APK'da derlenmiş gelir.
   Bu yüzden ölçülen çalıştırmada derleme önbelleği önceden doldurulur ve demo ısınmamış bir kopyayla başlar.)
 
@@ -77,7 +84,7 @@ Bu kuruluma deneylerle varıldı:
 | ARM64 APK, x86_64 Android 11 emülatörü (ARM çevirisi) — bu dal, **Faz 6a**, Faz 7a | üçü de ~3 sn'de `SIGILL` (Unity `Loading.AsyncRead` iş parçacığı, boş yığın) | Faz 6a telefonda sorunsuz: emülatörün ARM çevirisi Unity 6'yı çalıştıramıyor; bu yolla doğrulama olmaz |
 | x86_64 APK, Android 11, asıl ayarlar (Vulkan) | süreç açık, ekran düz koyu gri, Unity pencereden sonra hiçbir şey yazmıyor — **telefondaki belirti** | yığın dökümü: `UnityMain` `vkQueueWaitIdle` içinde, emülatörün Vulkan katmanında (`goldfish_vk` → `QemuPipeStream::read`); emülatör açılışta "Vulkan için güncelleyin" uyarısı veriyor |
 | aynı, yalnız GLES3 / kare zamanlaması kapalı / ikisi | GLES3'lü ikisi `STARTUP_READY`; Vulkan'lı ikisi takılı | takılma kare zamanlamasından (Swappy) değil, Android 11 emülatörünün Vulkan'ından |
-| dört varyant, **Android 14** emülatörü | **dördü de** `STARTUP_READY` (19–27 sn, yazılım grafiği) | Android 14 imajında asıl ayarlar açılıyor → duman testi bu imajda |
+| dört varyant, **Android 14** emülatörü | **dördü de** `STARTUP_READY` (19–27 sn, yazılım grafiği) | Android 14 imajında asıl ayarlar açılıyor → duman testi bu imajda (Unity'nin otomatik API seçimi orada GLES3; Vulkan yolu bu imajda sınanmıyor) |
 
 Telefondaki koyu gri ekranın nedeni için en güçlü aday Faz 7'de eklenen `Shader.WarmupAllShaders()`'tır (Faz 6a ile
 Faz 7a arasında ilk kareden önceki/ilk karelerdeki tek iş; diğer açılış ayarları — grafik API'leri, kare
@@ -87,4 +94,25 @@ gösterilemez. Telefonda kalan belirsizliği kapatmak için uygulama artık logc
 `STARTUP_READY … kare N, açılıştan T sn, grafik Vulkan|OpenGLES3` ve 3 sn sonra `STARTUP_FRAMES … K kare / 3 sn`.
 Telefonda açılmazsa `adb logcat -s Unity` çıktısında bu satırların olup olmadığı nerede takıldığını gösterir.
 
-**Bu PR'ın son CI çalıştırmasında:** SON_KOSU
+**Doğrulama sonucu** (asıl ayarlı x86_64 APK, Android 14 emülatörü; CI çalıştırması 49816210547, aynı APK'yı
+derleyen çalıştırma 49809737160):
+
+```
+[current] ABI: x86_64,arm64-v8a  Android: 14
+[current] başlatma denemesi: 1
+STARTUP_READY [TeacherPhoneDemo] ısınma 2151 ms, 1 adım, 2/30 varyant; kare 4, açılıştan 32.5 sn, grafik OpenGLES3
+STARTUP_FRAMES [TeacherPhoneDemo] hazır olduktan sonra 1 kare / 19.1 sn (19096 ms/kare), grafik OpenGLES3, Android Emulator OpenGL ES Translator (Google SwiftShader)
+[current] STARTUP_READY: 1 (açılıştan 36 sn), STARTUP_FRAMES: 1, süreç öldü: 0
+DUMAN TESTİ GEÇTİ
+```
+
+Sınırlar (açıkça):
+- Emülatörde grafik yazılımla (SwiftShader) çiziliyor: tam sahnenin bir karesi ~19 sn; açılış süresi ve FPS telefon
+  için anlam taşımaz. Isınma bütçesi burada tek adımda doldu (2/30 varyant), kural doğru çalıştı (en çok 1 sn + bir
+  adım); telefonda adım milisaniyeler sürer.
+- Android 14 emülatöründe Unity GLES3'ü seçti; telefonun büyük olasılıkla kullandığı **Vulkan yolu emülatörde
+  sınanamadı** (Android 11'de emülatörün kendi Vulkan katmanı takılıyor).
+- Emülatörün ekran yakalaması (adb screencap ve emülatör konsolu) bu imajda tamamen siyah döndü; ekran ölçütü
+  yerine günlük işaretleri kullanıldı (betik bunu uyarı olarak yazar).
+- Telefonda (Samsung) **doğrulanmadı**: CI'da gerçek cihaz yok. Telefonda `adb logcat -s Unity` ile
+  `STARTUP_READY` / `STARTUP_FRAMES` satırları görülmeli.
