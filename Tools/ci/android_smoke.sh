@@ -41,14 +41,26 @@ for i in $(seq 1 "$WAIT"); do
   [ -n "$p" ] && seen="$p"
   if [ -n "$seen" ] && [ -z "$p" ]; then died=1; break; fi
   if adb logcat -d -s Unity:* 2>/dev/null | grep -q "STARTUP_READY"; then ready=1; break; fi
-  # karşılaştırma APK'larında işaret yok: 60 sn ayakta kaldıysa ekranı al
-  if [ "$STRICT" != 1 ] && [ "$i" -ge 60 ]; then break; fi
 done
 t1=$(date +%s)
-sleep 4
+# Ekran: yazılım çiziminde (SwiftShader) ilk tam kare gölgelendiricileri derlerken uzun sürebilir; işaretten sonra
+# görüntü tek renk olmayana dek 5 sn'de bir ekran alınır (en çok SHOT_WAIT sn).
+std=0; shot_t=-1
+for k in $(seq 0 5 "${SHOT_WAIT:-120}"); do
+  adb exec-out screencap -p > "$OUT/smoke_screen.png" 2>/dev/null || true
+  std=$(python3 - "$OUT/smoke_screen.png" <<'PY' 2>/dev/null || echo 0
+import sys
+from PIL import Image, ImageStat
+print(max(ImageStat.Stat(Image.open(sys.argv[1]).convert("RGB")).stddev))
+PY
+)
+  if awk -v s="$std" 'BEGIN{exit !(s >= 3)}'; then shot_t=$k; break; fi
+  [ "$ready" = 1 ] || [ "$k" -ge 20 ] && [ "$ready" != 1 ] && break
+  sleep 5
+done
+echo "[$LABEL] ekran tek renk olmaktan çıktı: $([ "$shot_t" -ge 0 ] && echo "işaretten $shot_t sn sonra" || echo hayır)"
 p=$(adb shell pidof "$PKG" | tr -d '\r')
 [ -n "$seen" ] && [ -z "$p" ] && died=1
-adb exec-out screencap -p > "$OUT/smoke_screen.png" || true
 # takıldıysa (süreç açık, işaret yok): bütün iş parçacıklarının yığını — Unity nerede bekliyor?
 if [ "$ready" != 1 ] && [ -n "$p" ]; then
   adb shell debuggerd -b "$p" > "$OUT/stacks.txt" 2>&1 || true
