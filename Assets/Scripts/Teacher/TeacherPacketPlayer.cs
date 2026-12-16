@@ -83,6 +83,29 @@ namespace UmmanMekdep.Teacher
             return StartCoroutine(LoadFileRoutine(packetPath, done));
         }
 
+        /// <summary>
+        /// Faz 7: paket dosyasını ve sesini önceden yükler (ses TeacherAudioLoader önbelleğine girer); ilk
+        /// oynatmada ses indirme/çözme takılması olmaz. Hata sessizce yutulur (oynatırken yeniden denenir).
+        /// </summary>
+        public static IEnumerator Preload(string packetPath)
+        {
+            string uri = TeacherAudioLoader.ResolveUri(packetPath);
+            string json = null;
+            yield return TeacherAudioLoader.LoadText(uri, t => json = t, _ => { });
+            if (json == null)
+            {
+                yield break;
+            }
+            PacketParseResult parsed = PacketParser.Parse(json);
+            if (parsed.Packet == null || string.IsNullOrEmpty(parsed.Packet.audio))
+            {
+                yield break;
+            }
+            int slash = uri.LastIndexOf('/');
+            string folder = slash >= 0 ? uri.Substring(0, slash + 1) : null;
+            yield return TeacherAudioLoader.Load(TeacherAudioLoader.ResolveUri(parsed.Packet.audio, folder), _ => { }, _ => { });
+        }
+
         private IEnumerator LoadFileRoutine(string packetPath, Action<bool> done)
         {
             string uri = TeacherAudioLoader.ResolveUri(packetPath);

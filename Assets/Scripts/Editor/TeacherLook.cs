@@ -147,10 +147,10 @@ namespace UmmanMekdep.Teacher.Editor
             changed |= Set(so, "m_ColorGradingMode", 1); // HDR renk düzenleme (tonemapping)
             changed |= Set(so, "m_ColorGradingLutSize", 16);
             changed |= Set(so, "m_MainLightShadowsSupported", true);
-            changed |= Set(so, "m_MainLightShadowmapResolution", 1024);
+            changed |= Set(so, "m_MainLightShadowmapResolution", 2048); // Faz 7: kamera ~4,5 m'de, tahta + duvar
             changed |= Set(so, "m_SoftShadowsSupported", true);
             changed |= Set(so, "m_SoftShadowQuality", 1); // düşük: 4 örnek
-            changed |= Set(so, "m_ShadowDistance", 3f); // öğretmen kameraya ~1,8 m
+            changed |= Set(so, "m_ShadowDistance", 6.5f); // Faz 7: öğretmen kameraya ~3,3–5 m, duvar 1,2 m arkada
             changed |= Set(so, "m_ShadowCascadeCount", 1);
             changed |= Set(so, "m_AdditionalLightsRenderingMode", 1); // piksel başına
             changed |= Set(so, "m_AdditionalLightsPerObjectLimit", 4);

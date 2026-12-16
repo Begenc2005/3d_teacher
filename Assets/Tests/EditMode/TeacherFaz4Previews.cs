@@ -28,7 +28,8 @@ namespace UmmanMekdep.Teacher.Tests
     {
         private const float PhoneAspect = 1f / 1.85f;
         private const int StillW = 540, StillH = 999;
-        private const int VideoW = 432, VideoH = 800;
+        private const int VideoW = 540, VideoH = 1200; // Faz 7: telefon ekranı (1080x2400) yarı çözünürlük
+        private const int GestureW = 432, GestureH = 800;
         private const float Fps = 20f;
         private const float VideoLength = 30f;
         private const float CrossFade = 0.3f;
@@ -41,7 +42,7 @@ namespace UmmanMekdep.Teacher.Tests
             TeacherAnimationSetup.EnsureAll();
         }
 
-        private static string Dir(string sub)
+        internal static string Dir(string sub)
         {
             string dir = Path.Combine(Directory.GetCurrentDirectory(), "artifacts", "faz4", sub);
             Directory.CreateDirectory(dir);
@@ -102,9 +103,9 @@ namespace UmmanMekdep.Teacher.Tests
                         T.SamplePose(animator, clip, clip.length * k / 4f);
                         if (gaze != null)
                         {
-                            gaze.SettleNow(TeacherNames.IsLoopingClip(clipName) ? null : clipName);
+                            gaze.SettleNow(TeacherNames.IsLoopingClip(clipName) ? null : clipName, k / 4f);
                         }
-                        detail |= Shoot(cam, framing, go, VideoW, VideoH, Dir("stills"), $"{who}_{clipName}_{k}");
+                        detail |= Shoot(cam, framing, go, GestureW, GestureH, Dir("stills"), $"{who}_{clipName}_{k}");
                     }
                 }
                 if (face != null)
@@ -115,6 +116,7 @@ namespace UmmanMekdep.Teacher.Tests
             });
         }
 
+        /// <summary>Faz 7: video telefon ekranı düzeninde (1080x2400'ün yarısı): arayüz + tam genişlik öğretmen görünümü.</summary>
         [Test]
         [Timeout(3000000)]
         public void Render_Faz4Video()
@@ -125,13 +127,33 @@ namespace UmmanMekdep.Teacher.Tests
                 bool detail = false;
                 int frames = Mathf.RoundToInt(VideoLength * Fps);
                 string dir = Dir(Path.Combine("video", who));
-                for (int f = 0; f < frames; f++)
+                using (var phone = new PhoneComposer(VideoW, VideoH))
                 {
-                    sim.Step(f / Fps, 1f / Fps);
-                    bool d = Shoot(cam, framing, go, VideoW, VideoH, dir, $"f{f:0000}", f % 40 == 0);
-                    detail |= d;
+                    phone.SetTeacher(who);
+                    int shown = 0;
+                    for (int f = 0; f < frames; f++)
+                    {
+                        sim.Step(f / Fps, 1f / Fps);
+                        if (sim.Events.Count != shown)
+                        {
+                            shown = sim.Events.Count;
+                            string e = sim.Events[shown - 1];
+                            string state = e.Substring(e.IndexOf(':') + 1);
+                            phone.SetStatus(UmmanMekdep.Teacher.Demo.UiStrings.Format(UmmanMekdep.Teacher.Demo.UiStrings.Key.Gesture,
+                                state == "idle" ? TeacherNames.IdleBreathe : state));
+                        }
+                        Texture2D tex = phone.Compose(cam, framing, go);
+                        if (f % 40 == 0)
+                        {
+                            detail |= T.HasDetail(tex);
+                        }
+                        File.WriteAllBytes(Path.Combine(dir, $"f{f:0000}.jpg"), tex.EncodeToJPG(90));
+                        Object.DestroyImmediate(tex);
+                    }
                 }
                 T.Log($"[Faz4] {who} video: {frames} kare, durumlar: {string.Join(" | ", sim.Events)}");
+                T.Log($"[Denetim] {who} video: en büyük el ivmesi {1000f * sim.MaxHandJerk:0.0} mm/kare² ({sim.MaxHandJerkAt}), " +
+                      $"sol ayak yatay kayması en çok {1000f * sim.MaxFootDrift:0.0} mm");
                 T.Log($"[Gülümseme] {who} video: en büyük L/R asimetrisi {100f * sim.MaxSmileAsymmetry:F1}% " +
                       $"(kare {sim.MaxSmileAsymmetryFrame}), çene sapması en çok {sim.MaxJawDeviation:F2}°");
                 Assert.LessOrEqual(sim.MaxSmileAsymmetry, 0.1f, who + ": konuşmada gülümseme asimetrisi %10'u aşıyor");
@@ -141,9 +163,9 @@ namespace UmmanMekdep.Teacher.Tests
 
         // ------------------------------------------------------------------ yardımcılar
 
-        private delegate bool PerModel(Camera cam, TeacherFraming framing, GameObject go, string who);
+        internal delegate bool PerModel(Camera cam, TeacherFraming framing, GameObject go, string who);
 
-        private static void RunInDemoScene(PerModel body)
+        internal static void RunInDemoScene(PerModel body, string[] models = null)
         {
             ProjectSetup.EnsureUrp();
             bool async = ShaderUtil.allowAsyncCompilation;
@@ -156,7 +178,7 @@ namespace UmmanMekdep.Teacher.Tests
                 Assert.IsNotNull(cam);
                 var framing = cam.GetComponent<TeacherFraming>();
                 bool anyDetail = false;
-                foreach (string model in new[] { TeacherAnimationSetup.MaleModelPath, TeacherAnimationSetup.FemaleModelPath })
+                foreach (string model in models ?? new[] { TeacherAnimationSetup.MaleModelPath, TeacherAnimationSetup.FemaleModelPath })
                 {
                     T.StopSampling();
                     GameObject go = TeacherAnimationSetup.SwapDemoModel(scene, model);
@@ -267,7 +289,7 @@ namespace UmmanMekdep.Teacher.Tests
             return detail;
         }
 
-        private static bool Shoot(Camera cam, TeacherFraming framing, GameObject go, int w, int h, string dir,
+        internal static bool Shoot(Camera cam, TeacherFraming framing, GameObject go, int w, int h, string dir,
                                   string name, bool checkDetail = true)
         {
             if (framing != null)
@@ -329,6 +351,13 @@ namespace UmmanMekdep.Teacher.Tests
             public float MaxSmileAsymmetry;
             public int MaxSmileAsymmetryFrame;
             public float MaxJawDeviation;
+
+            // Faz 7 denetimi: geçişlerde sıçrama (el ivmesi) ve ayak kayması
+            public float MaxHandJerk;      // m/kare² (ikinci fark), en büyüğü
+            public string MaxHandJerkAt = "";
+            public float MaxFootDrift;     // m, ilk kareye göre
+            private readonly List<Vector3>[] _handTrail = { new List<Vector3>(), new List<Vector3>() };
+            private Vector3? _foot0;
             private readonly GameObject _go;
 
             public Simulation(GameObject go)
@@ -479,7 +508,8 @@ namespace UmmanMekdep.Teacher.Tests
                 // --- Bakış (Faz 4c): baş ve gözler öğrenciye, point_board'da tahtaya (GazeController.LateUpdate gibi)
                 if (_gaze != null)
                 {
-                    _gaze.StepNow(dt, _oneShot);
+                    float nt = _oneShot != null && _current == _oneShot ? (t - _currentStart) / _clips[_current].length : -1f;
+                    _gaze.StepNow(dt, _oneShot, nt);
                 }
 
                 // --- Yüz: vizemler, ruh hâli, göz kırpma
@@ -531,6 +561,38 @@ namespace UmmanMekdep.Teacher.Tests
                 if (_blink != null)
                 {
                     _blink.Tick(t);
+                }
+
+                // --- Denetim ölçüleri
+                Transform[] hands = { _animator.GetBoneTransform(HumanBodyBones.LeftHand), _animator.GetBoneTransform(HumanBodyBones.RightHand) };
+                for (int h = 0; h < 2; h++)
+                {
+                    if (hands[h] == null)
+                    {
+                        continue;
+                    }
+                    List<Vector3> trail = _handTrail[h];
+                    trail.Add(hands[h].position);
+                    int c = trail.Count;
+                    if (c >= 3)
+                    {
+                        float jerk = (trail[c - 1] - 2f * trail[c - 2] + trail[c - 3]).magnitude;
+                        if (jerk > MaxHandJerk)
+                        {
+                            MaxHandJerk = jerk;
+                            MaxHandJerkAt = $"{t:0.00}s {(h == 0 ? "sol" : "sağ")} el, durum {_current ?? "idle"}" +
+                                            (_previous != null && t - _fadeStart < CrossFade ? $" (geçiş {_previous}→{_current})" : "");
+                        }
+                    }
+                }
+                Transform foot = _animator.GetBoneTransform(HumanBodyBones.LeftFoot);
+                if (foot != null)
+                {
+                    if (_foot0 == null)
+                    {
+                        _foot0 = foot.position;
+                    }
+                    MaxFootDrift = Mathf.Max(MaxFootDrift, Vector3.ProjectOnPlane(foot.position - _foot0.Value, Vector3.up).magnitude);
                 }
             }
 

@@ -19,20 +19,82 @@ namespace UmmanMekdep.Teacher.Tests
             TeacherAnimationSetup.EnsureAll();
         }
 
-        [TestCase(1080f, 2400f)] // 20:9 telefon
-        [TestCase(720f, 1280f)]  // 16:9 ucuz telefon
-        [TestCase(1080f, 1920f)]
-        public void Layout_TeacherTopRight_BoardLeft_ControlsBelow(float w, float h)
+        /// <summary>Faz 7: arayüz İngilizce, bütün metinler tek tabloda; eksik dil/anahtar İngilizceye düşer.</summary>
+        [Test]
+        public void UiStrings_EnglishTableComplete_FallbackWorks()
         {
-            var safe = new Rect(0f, 0f, w, h);
-            TeacherPhoneDemo.ComputeLayout(safe, 0.54f, 1.85f, 0.58f, out Rect window, out Rect board, out Rect controls);
-            Assert.AreEqual(safe.xMax, window.xMax, 0.5f, "pencere sağ kenarda");
-            Assert.AreEqual(safe.yMax, window.yMax, 0.5f, "pencere üstte");
-            Assert.AreEqual(1.85f, window.height / window.width, 0.01f, "pencere ~1:1,85");
-            Assert.LessOrEqual(board.xMax, window.xMin, "tahta pencerenin solunda");
-            Assert.Greater(board.width, safe.width * 0.3f, "tahta alanı");
-            Assert.LessOrEqual(controls.yMax, window.yMin, "düğmeler pencerenin altında");
-            Assert.Greater(controls.height, safe.height * 0.3f, "düğmelere yer");
+            var keys = (UiStrings.Key[])System.Enum.GetValues(typeof(UiStrings.Key));
+            CollectionAssert.AreEquivalent(keys, UiStrings.KeysOf(UiStrings.English), "İngilizce tablo eksiksiz");
+            string saved = UiStrings.Language;
+            try
+            {
+                UiStrings.Language = UiStrings.English;
+                foreach (UiStrings.Key k in keys)
+                {
+                    string s = UiStrings.Get(k);
+                    Assert.IsFalse(string.IsNullOrWhiteSpace(s), k.ToString());
+                    Assert.IsFalse(s.IndexOfAny("çğıöşüÇĞİÖŞÜňýžäÄŇÝŽ".ToCharArray()) >= 0, k + ": İngilizce metinde Türkçe/Türkmence harf: " + s);
+                }
+                Assert.AreEqual("Male teacher", UiStrings.Get(UiStrings.Key.MaleTeacher));
+                Assert.AreEqual("Female teacher", UiStrings.Get(UiStrings.Key.FemaleTeacher));
+                Assert.AreEqual("LOD1 (light)", UiStrings.Get(UiStrings.Key.Lod1));
+                Assert.AreEqual("Target 60 FPS", UiStrings.Format(UiStrings.Key.TargetFps, 60));
+                Assert.AreEqual("Sample sentence (TK + RU)", UiStrings.Get(UiStrings.Key.SampleSentence));
+                Assert.AreEqual("Board", UiStrings.Get(UiStrings.Key.Board));
+                Assert.AreEqual("Gesture: greet", UiStrings.Format(UiStrings.Key.Gesture, "greet"));
+                StringAssert.Contains("longest frame 33 ms", UiStrings.Format(UiStrings.Key.FpsLine, 59.9f, 33f));
+                StringAssert.StartsWith("target 30", UiStrings.Format(UiStrings.Key.TargetLine, 30, 1, 43f));
+
+                // Türkmence tablo henüz yok: İngilizceye düşer; eklenince o kullanılır
+                UiStrings.Language = UiStrings.Turkmen;
+                Assert.AreEqual("Board", UiStrings.Get(UiStrings.Key.Board));
+                UiStrings.SetTable(UiStrings.Turkmen, new System.Collections.Generic.Dictionary<UiStrings.Key, string>
+                {
+                    [UiStrings.Key.Board] = "Tagta",
+                });
+                Assert.AreEqual("Tagta", UiStrings.Get(UiStrings.Key.Board));
+                Assert.AreEqual("Male teacher", UiStrings.Get(UiStrings.Key.MaleTeacher), "eksik anahtar İngilizceye düşer");
+            }
+            finally
+            {
+                UiStrings.SetTable(UiStrings.Turkmen, new System.Collections.Generic.Dictionary<UiStrings.Key, string>());
+                UiStrings.Language = saved;
+            }
+        }
+
+        /// <summary>Faz 7: düşük uç cihaz algısı ve uyarlamalı 30 FPS kararı.</summary>
+        [Test]
+        public void FrameRate_LowEndAndAdaptiveDrop()
+        {
+            Assert.IsTrue(TeacherPhoneDemo.IsLowEndDevice(2048, 8), "2 GB bellek");
+            Assert.IsTrue(TeacherPhoneDemo.IsLowEndDevice(6144, 4), "4 çekirdek");
+            Assert.IsFalse(TeacherPhoneDemo.IsLowEndDevice(6144, 8));
+            Assert.IsTrue(TeacherPhoneDemo.ShouldDropTo30(60, 42f, 50f, false));
+            Assert.IsFalse(TeacherPhoneDemo.ShouldDropTo30(60, 42f, 50f, true), "kullanıcı elle seçtiyse dokunma");
+            Assert.IsFalse(TeacherPhoneDemo.ShouldDropTo30(60, 58f, 50f, false));
+            Assert.IsFalse(TeacherPhoneDemo.ShouldDropTo30(30, 25f, 50f, false));
+            Assert.AreEqual(0.0427f, VisemeDriver.LatencyFromBuffers(512, 4, 48000), 1e-3f, "512x4 @48 kHz ≈ 43 ms");
+            Assert.AreEqual(0.15f, VisemeDriver.LatencyFromBuffers(4096, 4, 48000), 1e-4f, "üst sınır");
+            Assert.AreEqual(0f, VisemeDriver.LatencyFromBuffers(0, 4, 48000));
+        }
+
+        [Test]
+        public void DemoScene_HasClassroomBoard()
+        {
+            Scene scene = EditorSceneManager.OpenScene(ProjectSetup.DemoScenePath, OpenSceneMode.Single);
+            TeacherBoard board = scene.GetRootGameObjects().SelectMany(g => g.GetComponentsInChildren<TeacherBoard>(true)).FirstOrDefault();
+            Assert.IsNotNull(board, "demo sahnesinde 3D tahta yok");
+            GameObject teacher = scene.GetRootGameObjects().First(g => g.name == "Teacher");
+            Vector3 local = teacher.transform.InverseTransformPoint(board.PointWorld);
+            Assert.Greater(local.x, 0.3f, "tahta öğretmenin sağında (ekranda solda)");
+            Assert.Less(local.z, 0f, "tahta öğretmenin hafif arkasında");
+            Assert.IsNotNull(board.transform.Find("Surface"));
+            Assert.IsNull(board.GetComponentInChildren<Collider>(), "tahtada çarpıştırıcı olmamalı");
+            Renderer surface = board.transform.Find("Surface").GetComponent<Renderer>();
+            Assert.IsNotNull(surface.sharedMaterial);
+            Color c = surface.sharedMaterial.GetColor("_BaseColor");
+            Assert.Less(Mathf.Abs(c.r - TeacherBoard.SurfaceColor.r) + Mathf.Abs(c.g - TeacherBoard.SurfaceColor.g) +
+                        Mathf.Abs(c.b - TeacherBoard.SurfaceColor.b), 0.01f, "tahta yüzeyi yeşil (Faz 6 paneliyle aynı renk)");
         }
 
         [Test]

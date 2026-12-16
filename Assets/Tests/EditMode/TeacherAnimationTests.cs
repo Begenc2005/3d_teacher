@@ -374,64 +374,12 @@ namespace UmmanMekdep.Teacher.Tests
         {
             var demo = Object.FindFirstObjectByType<TeacherPhoneDemo>();
             Assert.IsNotNull(demo, "demo sahnesinde TeacherPhoneDemo yok");
-            const int w = 540, h = 1170;
-            var screen = new Vector2Int(w, h);
-            var safe = new Rect(0f, 0f, w, h - 40f);
-            var uiGo = new GameObject("Preview UI Camera");
-            uiGo.transform.position = new Vector3(0f, 500f, 0f); // sahneden uzak
-            var uiCam = uiGo.AddComponent<Camera>();
-            uiCam.clearFlags = CameraClearFlags.SolidColor;
-            uiCam.backgroundColor = new Color(0.93f, 0.93f, 0.92f); // telefondaki arka plan kamerası
-            uiCam.cullingMask = 1 << 5;
-            uiCam.nearClipPlane = 0.1f;
-            uiCam.farClipPlane = 10f;
-            var rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32) { antiAliasing = 1 };
-            rt.Create();
-            GameObject canvas = null;
-            RenderTexture prevActive = RenderTexture.active;
-            try
+            using (var phone = new PhoneComposer(540, 1170))
             {
-                uiCam.targetTexture = rt;
-                canvas = demo.BuildPreview(uiCam, screen, safe);
-                Canvas.ForceUpdateCanvases();
-                UnityEngine.UI.LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)canvas.transform);
-                Canvas.ForceUpdateCanvases();
-                var request = new RenderPipeline.StandardRequest { destination = rt };
-                if (RenderPipeline.SupportsRenderRequest(uiCam, request))
-                {
-                    RenderPipeline.SubmitRenderRequest(uiCam, request);
-                }
-                else
-                {
-                    uiCam.Render();
-                }
-                RenderTexture.active = rt;
-                var tex = new Texture2D(w, h, TextureFormat.RGB24, false);
-                tex.ReadPixels(new Rect(0, 0, w, h), 0, 0);
-
-                Rect win = demo.WindowRect;
-                int ww = Mathf.RoundToInt(win.width), wh = Mathf.RoundToInt(win.height);
-                if (framing != null)
-                {
-                    framing.ApplyForAspect((float)ww / wh);
-                }
-                List<GameObject> baked = BakeSkinning(go);
-                Texture2D teacher;
-                try
-                {
-                    teacher = RenderCamera(cam, ww, wh);
-                }
-                finally
-                {
-                    UnbakeSkinning(go, baked);
-                }
-                tex.SetPixels(Mathf.RoundToInt(win.x), Mathf.RoundToInt(win.y), ww, wh, teacher.GetPixels());
-                tex.Apply();
-                Object.DestroyImmediate(teacher);
-
                 var ids = demo.ButtonIds.ToList();
-                Log($"[Render] telefon demosu: pencere={win} düğmeler={ids.Count}: {string.Join(", ", ids)}");
+                Log($"[Render] telefon demosu: görünüm={phone.View} düğmeler={ids.Count}: {string.Join(", ", ids)}");
                 Assert.AreEqual(6 + TeacherNames.AllClips.Length, ids.Count, "düğme sayısı");
+                Texture2D tex = phone.Compose(cam, framing, go);
                 bool detail = HasDetail(tex);
                 File.WriteAllBytes(Path.Combine(OutDir("renders"), "telefon_demo.png"), tex.EncodeToPNG());
                 if (detail)
@@ -440,18 +388,6 @@ namespace UmmanMekdep.Teacher.Tests
                 }
                 Object.DestroyImmediate(tex);
                 return detail;
-            }
-            finally
-            {
-                RenderTexture.active = prevActive;
-                uiCam.targetTexture = null;
-                if (canvas != null)
-                {
-                    Object.DestroyImmediate(canvas);
-                }
-                Object.DestroyImmediate(uiGo);
-                rt.Release();
-                Object.DestroyImmediate(rt);
             }
         }
 
