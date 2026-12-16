@@ -27,7 +27,7 @@ namespace UmmanMekdep.Teacher.Tests
 
         private sealed class Stat
         {
-            public float Flex, Dev, Twist, ForeTwist, Gap, Drift;
+            public float Flex, Dev, Twist, ForeTwist, Gap, Drift, Gap2;
             public string FlexAt = "", DevAt = "", TwistAt = "", GapAt = "";
             public float FlexMin = 999f, FlexMax = -999f, DevMin = 999f, DevMax = -999f;
             public int Frames;
@@ -36,6 +36,10 @@ namespace UmmanMekdep.Teacher.Tests
         [OneTimeSetUp]
         public void Setup()
         {
+            if (Application.isPlaying)
+            {
+                return; // EnterPlayMode'daki etki alanı yeniden yüklemesinden sonra yeniden çağrılır: sahne açılamaz
+            }
             TeacherModelPostprocessor.VerifyAll();
             TeacherAnimationSetup.EnsureAll();
         }
@@ -117,7 +121,7 @@ namespace UmmanMekdep.Teacher.Tests
                             string line = $"{g} {clip} {kv.Key}: {st.Frames} kare, fleks {st.FlexMin:F1}..{st.FlexMax:F1}° ({st.FlexAt}), " +
                                           $"sapma {st.DevMin:F1}..{st.DevMax:F1}° ({st.DevAt}), el burulması {st.Twist:F1}° ({st.TwistAt}), " +
                                           $"el-ön kol burulması {st.ForeTwist:F1}°, kol ağzı açılması {st.Gap * 1000f:F1} mm ({st.GapAt}), " +
-                                          $"halka kayması {st.Drift * 1000f:F1} mm";
+                                          $"halka kayması {st.Drift * 1000f:F1} mm (2 kemikli deriyle açılma {st.Gap2 * 1000f:F1} mm)";
                             lines.Add(line);
                             T.Log("[Bilek] " + line);
                             if (st.Flex > MaxFlex || st.Dev > MaxDeviation || st.Twist > MaxHandTwist || st.Gap > MaxCuffGap)
@@ -167,6 +171,28 @@ namespace UmmanMekdep.Teacher.Tests
                 st.GapAt = "kare " + f;
             }
             st.Drift = Mathf.Max(st.Drift, s.CuffDrift);
+            st.Gap2 = Mathf.Max(st.Gap2, s.CuffGap2);
+        }
+
+        /// <summary>
+        /// Faz 7c: telefonda bilekte kol ağzı köşeleri (el + ön kol burulma + başparmak kemiği) 2 kemikle derilince
+        /// üçüncü kemik düşüyor, manşet bilekten ayrılıyordu: Android kalite seviyesi köşe başına 4 kemik kullanır
+        /// (modeller ≤4 ağırlıkla dışa aktarılır).
+        /// </summary>
+        [Test]
+        public void AndroidQuality_SkinsWithFourBones()
+        {
+            int before = QualitySettings.GetQualityLevel();
+            try
+            {
+                QualitySettings.SetQualityLevel(AndroidQualityLevel(), false);
+                Assert.GreaterOrEqual(WristProbe.BonesFor(QualitySettings.skinWeights), 4,
+                    $"Android kalite seviyesi ({QualitySettings.names[AndroidQualityLevel()]}) köşe başına 4 kemikle derilmeli");
+            }
+            finally
+            {
+                QualitySettings.SetQualityLevel(before, false);
+            }
         }
 
         /// <summary>Android'in varsayılan kalite seviyesi (ProjectSettings: m_PerPlatformDefaultQuality).</summary>

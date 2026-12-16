@@ -121,9 +121,8 @@ namespace UmmanMekdep.Teacher.Tests
         }
 
         /// <summary>
-        /// Ölçünün işareti doğru mu: point_board'da sağ elin avucu tahtaya (öğretmenin arkasına, -Z) döner (Faz 7b:
-        /// el tahtanın 18 cm önünde, avuç tahtaya dönük; Faz 4b'deki avuç yukarı sunum tahtaya uzanıyordu), dinlenmede
-        /// üstteki sağ elin avucu aşağı bakar.
+        /// Ölçünün işareti doğru mu: point_board'da (Faz 7c: doğal mocap sunma hareketi, tahta öğretmenin 70 cm
+        /// gerisinde) sağ elin açık avucu öğrencilere (+Z) döner, dinlenmede üstteki sağ elin avucu aşağı bakar.
         /// </summary>
         [Test]
         public void PalmNormalSignMatchesKnownPoses()
@@ -140,12 +139,12 @@ namespace UmmanMekdep.Teacher.Tests
                 for (float t = 0.8f; t <= 2.2f; t += 0.2f)
                 {
                     T.SamplePose(animator, point, t);
-                    best = Mathf.Max(best, Mathf.Asin(-Palm(right).normal.z) * Mathf.Rad2Deg);
+                    best = Mathf.Max(best, Mathf.Asin(Palm(right).normal.z) * Mathf.Rad2Deg);
                 }
                 T.SamplePose(animator, TeacherAnimationSetup.LoadClip(TeacherNames.IdleBreathe), 0f);
                 float rest = Mathf.Asin(Palm(right).normal.y) * Mathf.Rad2Deg;
-                T.Log($"[Avuç] işaret denetimi: point_board sağ avuç tahtaya en çok {best:0}°, dinlenmede sağ (üstteki) el {rest:0}°");
-                Assert.Greater(best, 30f, "point_board'da sağ avuç tahtaya dönük ölçülmeli");
+                T.Log($"[Avuç] işaret denetimi: point_board sağ avuç öğrencilere en çok {best:0}°, dinlenmede sağ (üstteki) el {rest:0}°");
+                Assert.Greater(best, 30f, "point_board'da sağ açık avuç öğrencilere dönük ölçülmeli");
                 Assert.Less(rest, 0f, "dinlenmede üstteki elin avucu aşağı ölçülmeli");
             }
             finally

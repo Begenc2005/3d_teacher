@@ -19,7 +19,7 @@ namespace UmmanMekdep.Teacher.Tests
     {
         internal sealed class Sample
         {
-            public float Flex, Dev, Twist, ForeTwist, CuffGap, CuffDrift;
+            public float Flex, Dev, Twist, ForeTwist, CuffGap, CuffDrift, CuffGap2;
         }
 
         private sealed class SkinSet
@@ -287,6 +287,8 @@ namespace UmmanMekdep.Teacher.Tests
                     Vector3 k = Centroid(s.Skin, matrices, skinBones);
                     r.CuffGap = (c - k).magnitude - s.Gap0;
                     r.CuffDrift = (c - s.Hand.position).magnitude - s.Drift0;
+                    // karşılaştırma: Faz 7b'ye kadarki Android ayarı (2 kemik)
+                    r.CuffGap2 = (Centroid(s.Cuff, matrices, 2) - Centroid(s.Skin, matrices, 2)).magnitude - s.Gap0;
                 }
                 output.Add((s.Name, r));
             }

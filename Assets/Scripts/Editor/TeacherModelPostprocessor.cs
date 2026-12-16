@@ -36,6 +36,9 @@ namespace UmmanMekdep.Teacher.Editor
     {
         public const string CharactersRoot = "Assets/Characters/";
         public const string AnimationsRoot = "Assets/Animations/Teacher/";
+
+        /// <summary>Faz 7c: önce/sonra önizlemesi için Faz 7b klipleri (yalnız testler; klip ayarları aynı kural).</summary>
+        public const string ReferenceAnimationsRoot = "Assets/Tests/Faz7bReference/";
         private const string Prefix = "mixamorig:";
 
         // URP'nin kendi FBX materyal ön işlemcisinden SONRA çalış.
@@ -204,7 +207,9 @@ namespace UmmanMekdep.Teacher.Editor
         /// <summary>Klip ayarları: ad = dosya adı, döngü, kök kilitli (pelvis yerinde).</summary>
         private void OnPreprocessAnimation()
         {
-            if (!IsAnimationModel(assetPath) || !(assetImporter is ModelImporter mi))
+            bool reference = assetPath != null && assetPath.Replace('\\', '/').StartsWith(ReferenceAnimationsRoot) &&
+                             assetPath.EndsWith(".fbx", System.StringComparison.OrdinalIgnoreCase);
+            if (!(IsAnimationModel(assetPath) || reference) || !(assetImporter is ModelImporter mi))
             {
                 return;
             }

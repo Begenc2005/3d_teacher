@@ -130,6 +130,22 @@ namespace UmmanMekdep.Teacher.Tests
             {
                 T.UnbakeSkinning(go, baked);
             }
+            return Overlay(teacher);
+        }
+
+        /// <summary>
+        /// Faz 7c: oynatma kipinde (çalışma anı): kamera ve deri olduğu gibi çizilir (kadrajı TeacherFraming'in kendi
+        /// LateUpdate'i, deriyi GPU kurar; pişirme yok), arayüz üstüne bindirilir.
+        /// </summary>
+        public Texture2D ComposeLive(Camera cam)
+        {
+            return Overlay(T.RenderCamera(cam, Mathf.RoundToInt(View.width), Mathf.RoundToInt(View.height)));
+        }
+
+        private Texture2D Overlay(Texture2D teacher)
+        {
+            int vx = Mathf.RoundToInt(View.x), vy = Mathf.RoundToInt(View.y);
+            int vw = Mathf.RoundToInt(View.width), vh = Mathf.RoundToInt(View.height);
             Color32[] tp = teacher.GetPixels32();
             Object.DestroyImmediate(teacher);
 
