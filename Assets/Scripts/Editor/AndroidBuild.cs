@@ -110,58 +110,38 @@ namespace UmmanMekdep.Teacher.Editor
         }
 
         /// <summary>
-        /// Faz 7b: yalnız CI açılış duman testi için x86_64 APK'ları (dağıtılmaz). x86_64 Android emülatörü ARM64 APK'yı
-        /// çeviriyle çalıştırırken Unity 6'nın yükleme iş parçacığı SIGILL ile düşüyor (telefonda sorunsuz açılan Faz 6a
-        /// APK'sında da); aynı sahne/ayarlarla yerel x86_64 derlemesi emülatörde gerçek açılışı sınar.
-        /// <paramref name="outputDir"/>'e dört APK: asıl ayarlar (UmmanMekdep-x86_64.apk) ve karşılaştırma için grafik
-        /// API'si yalnız GLES3 (-gles), kare zamanlaması (Swappy) kapalı (-nopacing) ve ikisi birden (-gles-nopacing).
-        /// Ardından ayarlar geri alınır (asıl APK ARM64, otomatik grafik API'leri, kare zamanlaması açık).
+        /// Faz 7b: yalnız CI açılış duman testi için x86_64 APK (dağıtılmaz). x86_64 emülatörü ARM64 APK'yı çeviriyle
+        /// çalıştırırken Unity 6'nın yükleme iş parçacığı SIGILL ile düşüyor (telefonda sorunsuz açılan Faz 6a APK'sında
+        /// da); aynı sahne ve ayarlarla (grafik API'leri, kare zamanlaması dahil) yerel x86_64 derlemesi emülatörde gerçek
+        /// açılışı sınar. Yalnız mimari farklıdır; ardından ARM64'e dönülür.
         /// </summary>
         private static bool BuildSmokeX86_64(string outputDir)
         {
             AndroidArchitecture arch = PlayerSettings.Android.targetArchitectures;
-            bool pacing = PlayerSettings.Android.optimizedFramePacing;
-            bool defaultApis = PlayerSettings.GetUseDefaultGraphicsAPIs(BuildTarget.Android);
-            UnityEngine.Rendering.GraphicsDeviceType[] apis = PlayerSettings.GetGraphicsAPIs(BuildTarget.Android);
-            bool ok = true;
             try
             {
                 PlayerSettings.Android.targetArchitectures = AndroidArchitecture.X86_64;
                 EditorUserBuildSettings.buildAppBundle = false;
                 Directory.CreateDirectory(outputDir);
-                foreach ((string suffix, bool gles, bool framePacing) in new[]
-                         {
-                             ("", false, pacing), ("-gles", true, pacing), ("-nopacing", false, false), ("-gles-nopacing", true, false),
-                         })
+                string path = Path.Combine(outputDir, "UmmanMekdep-x86_64.apk");
+                BuildReport report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
                 {
-                    PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, gles ? false : defaultApis);
-                    PlayerSettings.SetGraphicsAPIs(BuildTarget.Android,
-                        gles ? new[] { UnityEngine.Rendering.GraphicsDeviceType.OpenGLES3 } : apis);
-                    PlayerSettings.Android.optimizedFramePacing = framePacing;
-                    string path = Path.Combine(outputDir, "UmmanMekdep-x86_64" + suffix + ".apk");
-                    BuildReport report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
-                    {
-                        scenes = new[] { ProjectSetup.DemoScenePath },
-                        locationPathName = path,
-                        target = BuildTarget.Android,
-                        targetGroup = BuildTargetGroup.Android,
-                        options = BuildOptions.CompressWithLz4HC,
-                    });
-                    Debug.Log($"[AndroidBuild] Duman testi x86_64 APK{suffix}: {report.summary.result} (GLES3 yalnız: {gles}, " +
-                              $"kare zamanlaması: {framePacing}), çıktı: {path}");
-                    ok &= report.summary.result == BuildResult.Succeeded;
-                }
+                    scenes = new[] { ProjectSetup.DemoScenePath },
+                    locationPathName = path,
+                    target = BuildTarget.Android,
+                    targetGroup = BuildTargetGroup.Android,
+                    options = BuildOptions.CompressWithLz4HC,
+                });
+                Debug.Log($"[AndroidBuild] Duman testi x86_64 APK: {report.summary.result}, çıktı: {path} (grafik: " +
+                          $"{(PlayerSettings.GetUseDefaultGraphicsAPIs(BuildTarget.Android) ? "otomatik" : "elle")} " +
+                          $"{string.Join(", ", PlayerSettings.GetGraphicsAPIs(BuildTarget.Android))}, kare zamanlaması " +
+                          $"{PlayerSettings.Android.optimizedFramePacing})");
+                return report.summary.result == BuildResult.Succeeded;
             }
             finally
             {
                 PlayerSettings.Android.targetArchitectures = arch;
-                PlayerSettings.Android.optimizedFramePacing = pacing;
-                PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, defaultApis);
-                PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, apis);
             }
-            Debug.Log($"[AndroidBuild] Asıl ayarlar: otomatik grafik API'leri {defaultApis} ({string.Join(", ", apis)}), " +
-                      $"kare zamanlaması {pacing}");
-            return ok;
         }
 
         /// <summary>Faz 4e: APK'ya giren en büyük varlıklar (sıkıştırılmış paket boyutu) günlüğe.</summary>

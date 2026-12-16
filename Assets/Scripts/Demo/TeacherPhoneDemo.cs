@@ -92,6 +92,9 @@ namespace UmmanMekdep.Teacher.Demo
         private int _adaptiveFrames;
         private bool _userPickedFps;
         private float _warmupUntil;
+        private float _readyAt;
+        private int _readyFrame;
+        private bool _framesLogged;
         private Text _boardLabel;
         private GameObject _loading;
 
@@ -144,6 +147,24 @@ namespace UmmanMekdep.Teacher.Demo
         {
             Layout(false);
             MeasureFps();
+            LogStartupFrames();
+        }
+
+        /// <summary>
+        /// Faz 7b: açılıştan sonra kare döngüsünün sürdüğünün kanıtı (logcat; CI emülatör duman testi ve telefonda
+        /// "adb logcat -s Unity" ile okunur): hazır olduktan 3 sn sonra çizilen kare sayısı, bir kez.
+        /// </summary>
+        private void LogStartupFrames()
+        {
+            if (!Ready || _framesLogged || Time.realtimeSinceStartup - _readyAt < 3f)
+            {
+                return;
+            }
+            _framesLogged = true;
+            float dt = Time.realtimeSinceStartup - _readyAt;
+            int n = Time.frameCount - _readyFrame;
+            Debug.Log($"STARTUP_FRAMES [TeacherPhoneDemo] hazır olduktan sonra {n} kare / {dt:0.0} sn ({(n > 0 ? 1000f * dt / n : 0f):0} ms/kare), " +
+                      $"grafik {SystemInfo.graphicsDeviceType}, {SystemInfo.graphicsDeviceName}");
         }
 
         /// <summary>Faz 7: düşük uç cihaz (≤3 GB bellek ya da ≤4 çekirdek) → 30 FPS ile başla.</summary>
@@ -181,9 +202,12 @@ namespace UmmanMekdep.Teacher.Demo
                 }
             }
             Debug.Log($"STARTUP_READY [TeacherPhoneDemo] ısınma {1000f * (Time.realtimeSinceStartup - start):0} ms, {steps} adım, " +
-                      $"{(shaderVariants != null ? shaderVariants.warmedUpVariantCount : 0)}/{(shaderVariants != null ? shaderVariants.variantCount : 0)} varyant");
+                      $"{(shaderVariants != null ? shaderVariants.warmedUpVariantCount : 0)}/{(shaderVariants != null ? shaderVariants.variantCount : 0)} varyant; " +
+                      $"kare {Time.frameCount}, açılıştan {Time.realtimeSinceStartup:0.0} sn, grafik {SystemInfo.graphicsDeviceType}");
             SetLoading(false);
             Ready = true;
+            _readyAt = Time.realtimeSinceStartup;
+            _readyFrame = Time.frameCount;
             foreach (string packet in samplePackets)
             {
                 yield return TeacherPacketPlayer.Preload(packet);

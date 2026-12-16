@@ -17,7 +17,7 @@ on:
       smoke_api:
         description: "Duman testi emülatörünün Android API düzeyi"
         type: string
-        default: "30"
+        default: "34"
 
 concurrency:
   group: unity-ci-${{ github.ref }}
@@ -240,10 +240,11 @@ jobs:
           retention-days: 1
 
   # Faz 7b: APK'nın gerçekten açıldığının denetimi (Faz 7a APK telefonda koyu gri ekranda kalıyordu).
-  # Aynı projenin x86_64 derlemesi x86_64 Android emülatöründe çevirisiz açılır; grafik SwiftShader (yazılım).
-  # (ARM64 APK çeviriyle açılınca Unity'nin yükleme iş parçacığı SIGILL ile düşüyor; telefonda sorunsuz açılan Faz 6a
-  # APK'sında da: emülatör çevirisinin kısıtı, uygulamanın değil.) Ölçüt: Tools/ci/android_smoke.sh (STARTUP_READY
-  # günlüğü, süreç ölmedi, ekran tek renk değil).
+  # Aynı projenin x86_64 derlemesi (asıl grafik ayarlarıyla) x86_64 Android 14 emülatöründe çevirisiz açılır; grafik
+  # SwiftShader (yazılım). Notlar (docs/previews/faz7b/degerlendirme.md): ARM64 APK çeviriyle açılınca Unity'nin
+  # yükleme iş parçacığı SIGILL ile düşüyor (telefonda sorunsuz açılan Faz 6a APK'sında da); Android 11 imajında
+  # Vulkan, emülatörün Vulkan katmanında (vkQueueWaitIdle) takılıyor (GLES3 ile açılıyor; Android 14'te ikisi de
+  # açılıyor). Ölçüt: Tools/ci/android_smoke.sh (STARTUP_READY, ardından kare döngüsü STARTUP_FRAMES, süreç ölmedi).
   android-smoke:
     name: Android açılış duman testi
     needs: android-build
@@ -280,16 +281,11 @@ jobs:
       - name: Emülatörde aç
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: ${{ inputs.smoke_api || '30' }}
+          api-level: ${{ inputs.smoke_api || '34' }}
           target: google_apis
           arch: x86_64
           ram-size: 4096M
           disable-animations: true
           emulator-boot-timeout: 900
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          # önce karşılaştırma varyantları (rapor), son olarak asıl ayarlarla derlenen APK (ölçüt)
-          script: |
-            bash Tools/ci/android_smoke.sh apk_x86_64/UmmanMekdep-x86_64-gles.apk smoke_out/gles gles 0 || true
-            bash Tools/ci/android_smoke.sh apk_x86_64/UmmanMekdep-x86_64-nopacing.apk smoke_out/nopacing nopacing 0 || true
-            bash Tools/ci/android_smoke.sh apk_x86_64/UmmanMekdep-x86_64-gles-nopacing.apk smoke_out/gles_nopacing gles_nopacing 0 || true
-            bash Tools/ci/android_smoke.sh apk_x86_64/UmmanMekdep-x86_64.apk smoke_out/current current 1
+          script: bash Tools/ci/android_smoke.sh apk_x86_64/UmmanMekdep-x86_64.apk smoke_out/current current 1
