@@ -779,11 +779,13 @@ def solve_arm(q, side, spec):
 def solve_arm_limited(q, side, spec, iters=4):
     """Faz 7c: IK hedefli kol (jest anahtarları, arm_ik): tarifteki el yönü bileği insan dışı açıya zorlarsa (ör.
     çeneye dokunan elde 60-80° sapma) el bilek sınırına (C.WRIST_LIMIT) çekilir ve kol, AVUÇ MERKEZİ hedefte kalacak
-    şekilde yeniden çözülür: bilek kırılmaz, el ön kolun devamı olur, temas noktası (çene, göğüs) yerinde kalır."""
+    şekilde yeniden çözülür: bilek kırılmaz, el ön kolun devamı olur, temas noktası (çene, göğüs) yerinde kalır.
+    Çakışma itmesi ve kadraj düz solve_arm kullanır (yakınsar); bilek sınırı onlardan sonra wrist_limit ile gelir."""
+    lim = C.WRIST_LIMIT
     solve_arm(q, side, spec)
     sp = "chest" if spec["space"] == "chest" else "world"
     for _ in range(iters):
-        (f0, d0), (f1, d1) = wrist_limit_frame(q, side, C.WRIST_LIMIT)
+        (f0, d0), (f1, d1) = wrist_limit_frame(q, side, lim)
         if abs(f0 - f1) < 0.5 and abs(d0 - d1) < 0.5:
             break
         W, Pz = fk(q)
@@ -794,7 +796,7 @@ def solve_arm_limited(q, side, spec, iters=4):
             fwd, palm = di @ fwd, di @ palm
         s2 = dict(spec, fwd=tuple(fwd), palm=tuple(palm), fingers=None)
         solve_arm(q, side, s2)
-    wrist_limit_frame(q, side, C.WRIST_LIMIT)
+    wrist_limit_frame(q, side, lim)
 
 
 def _soft(x, limit, knee):
@@ -802,6 +804,8 @@ def _soft(x, limit, knee):
     ax = abs(x)
     if ax <= knee:
         return x
+    if limit <= knee:
+        return math.copysign(limit, x)   # sert sınır (diz = sınır)
     return math.copysign(knee + (limit - knee) * math.tanh((ax - knee) / (limit - knee)), x)
 
 
@@ -859,6 +863,18 @@ def wrist_limit(name, clip, lim=None):
             w[0], w[1] = max(w[0], abs(f0)), max(w[1], abs(d0))
             w[2], w[3] = max(w[2], abs(f1)), max(w[3], abs(d1))
     print("BILEK %-13s " % name + "  ".join("%s fleks %.1f->%.1f sapma %.1f->%.1f" % (s_[0], w[0], w[2], w[1], w[3]) for s_, w in worst.items()))
+
+
+def wrist_report(name, clip):
+    """Yalnız ölçer (değiştirmez): kaydedilen klipte iki bileğin en büyük |fleksiyon| / |sapma|'sı."""
+    worst = {s_: [0.0, 0.0] for s_ in SIDES.values()}
+    for q in clip:
+        W, Pz = fk(q)
+        for s_ in SIDES.values():
+            fl, dv = wrist_now(W, Pz, s_)
+            worst[s_][0] = max(worst[s_][0], abs(fl))
+            worst[s_][1] = max(worst[s_][1], abs(dv))
+    print("BILEK %-13s " % name + "  ".join("%s fleks %.1f sapma %.1f" % (s_[0], w[0], w[1]) for s_, w in worst.items()))
 
 
 def key_value(keys, f, field, default):
@@ -1214,9 +1230,15 @@ for name in order_names:
         clip = ER.repair(clip, IDLE, ORDER, ER.EDGE_BY_CLIP.get(name, ER.EDGE))
     gaze_lift(name, clip)
     if name != "idle_breathe":
-        wrist_limit(name + "/son", clip)      # despike/onarım sonrası da sınırda
-        if PROBE is not None:
-            push_out(name + "/son", clip, iters=6)   # el bilekte döndüyse parmaklar gövdeye girmesin (bilek açısı değişmez)
+        # Faz 7c: itme (düz kol IK'sı, yakınsıyor) ile bilek sınırı dönüşümlü; son söz bilek sınırının, ardından
+        # gerçek ağlarla çakışma ölçülür (check_clips her karede ayrıca denetler)
+        for k_ in range(3):
+            wrist_limit(name + "/son%d" % k_, clip)
+            if PROBE is not None:
+                push_out(name + "/son%d" % k_, clip, iters=6)
+        wrist_limit(name + "/son", clip)
+        mesh_report(name + "/son", clip, step=1)
+    wrist_report(name + "/kayıt", clip)          # kaydedilen klip: itme bilek sınırlı IK ile (solve_arm_limited)
     np.savez_compressed(os.path.join(OUT_DIR, name + ".npz"), bones=np.array(ORDER), quats=clip.astype(np.float32),
                         smile=smile.astype(np.float32), fps=np.array(C.FPS), loop=np.array(name in C.LOOPING))
     print("KLIP %-13s kare %4d  süre %.2f sn" % (name, clip.shape[0], (clip.shape[0] - 1) / C.FPS))
