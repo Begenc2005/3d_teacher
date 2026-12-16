@@ -10,6 +10,14 @@ on:
         description: "Android derlemesini bu dalda da çalıştır"
         type: boolean
         default: false
+      smoke_run_id:
+        description: "Yalnız açılış duman testi: bu çalıştırmanın APK'sıyla (derleme ve EditMode atlanır)"
+        type: string
+        default: ""
+      smoke_api:
+        description: "Duman testi emülatörünün Android API düzeyi"
+        type: string
+        default: "30"
 
 concurrency:
   group: unity-ci-${{ github.ref }}
@@ -22,6 +30,7 @@ env:
 jobs:
   editmode-tests:
     name: EditMode testleri
+    if: github.event_name != 'workflow_dispatch' || inputs.smoke_run_id == ''
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:
@@ -225,10 +234,14 @@ jobs:
   android-smoke:
     name: Android açılış duman testi
     needs: android-build
+    if: >-
+      !cancelled() && (needs.android-build.result == 'success' ||
+      (github.event_name == 'workflow_dispatch' && inputs.smoke_run_id != ''))
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     permissions:
       contents: read
+      actions: read
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -241,6 +254,29 @@ jobs:
         with:
           name: UmmanMekdep-Android
           path: apk
+          run-id: ${{ inputs.smoke_run_id || github.run_id }}
+          github-token: ${{ github.token }}
+
+      # Karşılaştırma: Faz 6a APK'sı (telefonda sorunsuz açılıyordu) ve Faz 7a APK'sı (telefonda açılmıyordu), main
+      # birleştirme çalıştırmalarından. Emülatörün telefon davranışını yansıtıp yansıtmadığını gösterir; sonuçları işi
+      # etkilemez. Eserlerin süresi dolunca adım atlanır.
+      - name: Karşılaştırma APK'sı (Faz 6a)
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: UmmanMekdep-Android
+          path: ref_faz6a
+          run-id: 49539798776
+          github-token: ${{ github.token }}
+
+      - name: Karşılaştırma APK'sı (Faz 7a)
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: UmmanMekdep-Android
+          path: ref_faz7a
+          run-id: 49716144657
+          github-token: ${{ github.token }}
 
       - name: KVM
         run: |
@@ -252,11 +288,14 @@ jobs:
       - name: Emülatörde aç
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 30
+          api-level: ${{ inputs.smoke_api || '30' }}
           target: google_apis
           arch: x86_64
           ram-size: 4096M
           disable-animations: true
           emulator-boot-timeout: 900
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: bash Tools/ci/android_smoke.sh apk smoke_out
+          script: |
+            bash Tools/ci/android_smoke.sh ref_faz6a smoke_out/faz6a faz6a 0 || true
+            bash Tools/ci/android_smoke.sh ref_faz7a smoke_out/faz7a faz7a 0 || true
+            bash Tools/ci/android_smoke.sh apk smoke_out/current current 1
