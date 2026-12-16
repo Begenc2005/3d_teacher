@@ -10,10 +10,11 @@ namespace UmmanMekdep.Teacher.Tests
     ///    farkı. Burulmanın nerede (ön kol/el) olduğundan bağımsızdır.
     ///  - Burulma: el kemiğinin kendi ekseni etrafında, en uçtaki ön kol kemiğine (ForeArmTwist yardımcısı; yoksa ön kol)
     ///    göre dönüşü (bağlama pozuna göre). "Ön kol" burulması (el ile ön kol arası) ayrıca raporlanır.
-    ///  - Kol ağzı: kıyafet ağının bilekteki halkası (bağlama pozunda bilek ekleminin 0-6 cm gerisi, 7 cm içinde) ile elin
-    ///    bilek derisinin (eklemin 0-3 cm ötesi) merkezleri arası uzaklığın bağlama pozuna göre artışı ("ayrılma") ve
-    ///    halka merkezinin bilek ekleminden kayması. Köşeler telefondaki gibi kalite ayarındaki kemik sayısıyla (en büyük
-    ///    k ağırlık, yeniden normalize) CPU'da derilenir: GPU derisiyle aynı kural.
+    ///  - Kol ağzı ayrılması: kıyafetin bilekteki ağız halkasının (bağlama pozunda bilek ekleminin 0-2,5 cm gerisi, 7 cm
+    ///    içinde) her köşesinin en yakın bilek/el derisi köşesine (eklemin 5 cm gerisi..4 cm ötesi) uzaklığının bağlama
+    ///    pozuna göre artışı; köşelerin %90'ı bu değerin altında kalır ("halka elden ayrılıp havada durmasın"). Ayrıca
+    ///    manşet halkası merkezinin bilek ekleminden kayması. Köşeler telefondaki gibi kalite ayarındaki kemik sayısıyla
+    ///    (en büyük k ağırlık, yeniden normalize) CPU'da derilenir: GPU derisiyle aynı kural.
     /// </summary>
     internal sealed class WristProbe
     {
@@ -36,9 +37,11 @@ namespace UmmanMekdep.Teacher.Tests
             public string Name;
             public Transform Fore, Twist, Hand, Mid, Index, Pinky;
             public Quaternion RestTwistHand, RestForeHand;
-            public float Flex0, Dev0, Gap0, Drift0;
+            public float Flex0, Dev0, Drift0;
             public readonly List<SkinSet> Cuff = new List<SkinSet>();
             public readonly List<SkinSet> Skin = new List<SkinSet>();
+            public readonly List<SkinSet> Mouth = new List<SkinSet>();
+            public float[] MouthD0;
         }
 
         private readonly List<Side> _sides = new List<Side>();
@@ -92,9 +95,8 @@ namespace UmmanMekdep.Teacher.Tests
             {
                 Vector3 wrist = BindPos(s.Hand);
                 Vector3 c = Centroid(s.Cuff, null, 0);
-                Vector3 k = Centroid(s.Skin, null, 0);
-                s.Gap0 = (c - k).magnitude;
                 s.Drift0 = (c - wrist).magnitude;
+                s.MouthD0 = NearestDistances(Positions(s.Mouth, null, 0), Positions(s.Skin, null, 0));
             }
         }
 
@@ -160,6 +162,7 @@ namespace UmmanMekdep.Teacher.Tests
                 Vector3[] v = mesh.vertices;
                 Matrix4x4 l2w = smr.transform.localToWorldMatrix;
                 var cuff = new List<int>();
+                var mouth = new List<int>();
                 var hand = new List<int>();
                 for (int i = 0; i < v.Length; i++)
                 {
@@ -170,8 +173,12 @@ namespace UmmanMekdep.Teacher.Tests
                     if (cloth && along > -0.06f && along < 0.0f && radial < 0.07f)
                     {
                         cuff.Add(i);
+                        if (along > -0.025f)
+                        {
+                            mouth.Add(i);
+                        }
                     }
-                    else if (skin && along > 0.0f && along < 0.03f && radial < 0.06f)
+                    else if (skin && along > -0.05f && along < 0.04f && radial < 0.06f)
                     {
                         hand.Add(i);
                     }
@@ -180,6 +187,10 @@ namespace UmmanMekdep.Teacher.Tests
                 {
                     s.Cuff.Add(MakeSet(smr, mesh, v, cuff));
                     CuffVertexCount += cuff.Count;
+                }
+                if (mouth.Count > 0)
+                {
+                    s.Mouth.Add(MakeSet(smr, mesh, v, mouth));
                 }
                 if (hand.Count > 0)
                 {
@@ -213,8 +224,19 @@ namespace UmmanMekdep.Teacher.Tests
         /// <summary>Kümelerin merkezi; matrices null ise bağlama pozu, değilse en büyük k ağırlıkla derilmiş.</summary>
         private static Vector3 Centroid(List<SkinSet> sets, Dictionary<SkinnedMeshRenderer, Matrix4x4[]> matrices, int k)
         {
+            List<Vector3> pts = Positions(sets, matrices, k);
             Vector3 sum = Vector3.zero;
-            int n = 0;
+            foreach (Vector3 p in pts)
+            {
+                sum += p;
+            }
+            return pts.Count > 0 ? sum / pts.Count : Vector3.zero;
+        }
+
+        /// <summary>Köşe konumları; matrices null ise bağlama pozu, değilse en büyük k ağırlıkla derilmiş.</summary>
+        private static List<Vector3> Positions(List<SkinSet> sets, Dictionary<SkinnedMeshRenderer, Matrix4x4[]> matrices, int k)
+        {
+            var output = new List<Vector3>();
             foreach (SkinSet s in sets)
             {
                 Matrix4x4 l2w = s.Smr.transform.localToWorldMatrix;
@@ -223,25 +245,53 @@ namespace UmmanMekdep.Teacher.Tests
                 {
                     if (m == null)
                     {
-                        sum += l2w.MultiplyPoint3x4(s.V[j]);
+                        output.Add(l2w.MultiplyPoint3x4(s.V[j]));
+                        continue;
                     }
-                    else
+                    int c = Mathf.Min(s.Count[j], k);
+                    float wsum = 0f;
+                    Vector3 p = Vector3.zero;
+                    for (int b = 0; b < c; b++) // Unity ağırlıkları köşe başına büyükten küçüğe sıralı tutar
                     {
-                        int c = Mathf.Min(s.Count[j], k);
-                        float wsum = 0f;
-                        Vector3 p = Vector3.zero;
-                        for (int b = 0; b < c; b++) // Unity ağırlıkları köşe başına büyükten küçüğe sıralı tutar
-                        {
-                            BoneWeight1 bw = s.Weights[s.Start[j] + b];
-                            p += bw.weight * m[bw.boneIndex].MultiplyPoint3x4(s.V[j]);
-                            wsum += bw.weight;
-                        }
-                        sum += wsum > 1e-6f ? p / wsum : l2w.MultiplyPoint3x4(s.V[j]);
+                        BoneWeight1 bw = s.Weights[s.Start[j] + b];
+                        p += bw.weight * m[bw.boneIndex].MultiplyPoint3x4(s.V[j]);
+                        wsum += bw.weight;
                     }
-                    n++;
+                    output.Add(wsum > 1e-6f ? p / wsum : l2w.MultiplyPoint3x4(s.V[j]));
                 }
             }
-            return n > 0 ? sum / n : Vector3.zero;
+            return output;
+        }
+
+        private static float[] NearestDistances(List<Vector3> from, List<Vector3> to)
+        {
+            var d = new float[from.Count];
+            for (int i = 0; i < from.Count; i++)
+            {
+                float best = float.MaxValue;
+                foreach (Vector3 q in to)
+                {
+                    best = Mathf.Min(best, (from[i] - q).sqrMagnitude);
+                }
+                d[i] = to.Count > 0 ? Mathf.Sqrt(best) : 0f;
+            }
+            return d;
+        }
+
+        /// <summary>Ağız halkası köşelerinin en yakın deriye uzaklık artışının %90'lık değeri (m).</summary>
+        private static float MouthSeparation(Side s, Dictionary<SkinnedMeshRenderer, Matrix4x4[]> matrices, int k)
+        {
+            float[] d = NearestDistances(Positions(s.Mouth, matrices, k), Positions(s.Skin, matrices, k));
+            if (d.Length == 0)
+            {
+                return 0f;
+            }
+            for (int i = 0; i < d.Length; i++)
+            {
+                d[i] -= s.MouthD0[i];
+            }
+            System.Array.Sort(d);
+            return d[Mathf.Clamp(Mathf.CeilToInt(0.9f * d.Length) - 1, 0, d.Length - 1)];
         }
 
         /// <summary>Kalite ayarındaki deri kemik sayısı (telefonun kalite seviyesinde ölçmek için).</summary>
@@ -257,6 +307,7 @@ namespace UmmanMekdep.Teacher.Tests
             {
                 var sets = new List<SkinSet>(s.Cuff);
                 sets.AddRange(s.Skin);
+                sets.AddRange(s.Mouth);
                 foreach (SkinSet set in sets)
                 {
                     if (!matrices.ContainsKey(set.Smr))
@@ -281,14 +332,12 @@ namespace UmmanMekdep.Teacher.Tests
                     Twist = ArmHelperBones.TwistAngle(dt, Vector3.up),
                     ForeTwist = ArmHelperBones.TwistAngle(df, Vector3.up),
                 };
-                if (s.Cuff.Count > 0 && s.Skin.Count > 0)
+                if (s.Mouth.Count > 0 && s.Skin.Count > 0)
                 {
-                    Vector3 c = Centroid(s.Cuff, matrices, skinBones);
-                    Vector3 k = Centroid(s.Skin, matrices, skinBones);
-                    r.CuffGap = (c - k).magnitude - s.Gap0;
-                    r.CuffDrift = (c - s.Hand.position).magnitude - s.Drift0;
+                    r.CuffGap = MouthSeparation(s, matrices, skinBones);
+                    r.CuffDrift = (Centroid(s.Cuff, matrices, skinBones) - s.Hand.position).magnitude - s.Drift0;
                     // karşılaştırma: Faz 7b'ye kadarki Android ayarı (2 kemik)
-                    r.CuffGap2 = (Centroid(s.Cuff, matrices, 2) - Centroid(s.Skin, matrices, 2)).magnitude - s.Gap0;
+                    r.CuffGap2 = MouthSeparation(s, matrices, 2);
                 }
                 output.Add((s.Name, r));
             }

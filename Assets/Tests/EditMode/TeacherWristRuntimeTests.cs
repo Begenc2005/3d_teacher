@@ -51,98 +51,111 @@ namespace UmmanMekdep.Teacher.Tests
         {
             EditorSceneManager.OpenScene(ProjectSetup.DemoScenePath, OpenSceneMode.Single);
             yield return new EnterPlayMode();
+            // Ölçüm ayrı bir eş yordamda: EnterPlayMode'daki etki alanı yeniden yüklemesinde bu yineleyicinin
+            // alanları geri yüklenir ama kapanış (lambda) nesneleri yüklenmez; kapanış yeniden yüklemeden sonra kurulmalı.
+            var run = new RuntimeRun();
+            yield return run.Measure();
+            string report = run.Failures;
+            yield return new ExitPlayMode();
+            Assert.IsTrue(string.IsNullOrEmpty(report),
+                $"Bilek sınırları (fleks ±{MaxFlex}°, sapma ±{MaxDeviation}°, el burulması ±{MaxHandTwist}°, " +
+                $"kol ağzı ≤{MaxCuffGap * 1000f} mm) aşıldı:\n" + report);
+        }
 
-            int quality = QualitySettings.GetQualityLevel();
-            int android = AndroidQualityLevel();
-            QualitySettings.SetQualityLevel(android, true);
-            int skinBones = WristProbe.BonesFor(QualitySettings.skinWeights);
-            Time.captureFramerate = Fps;
-            var failures = new List<string>();
-            var lines = new List<string>();
-            try
+        private sealed class RuntimeRun
+        {
+            public string Failures;
+
+            public IEnumerator Measure()
             {
-                var demo = Object.FindFirstObjectByType<TeacherPhoneDemo>();
-                Assert.IsNotNull(demo, "demo sahnesinde TeacherPhoneDemo yok");
-                for (int i = 0; i < 600 && !demo.Ready; i++)
+                int quality = QualitySettings.GetQualityLevel();
+                int android = AndroidQualityLevel();
+                QualitySettings.SetQualityLevel(android, true);
+                int skinBones = WristProbe.BonesFor(QualitySettings.skinWeights);
+                Time.captureFramerate = Fps;
+                var failures = new List<string>();
+                try
                 {
-                    yield return null;
-                }
-                Assert.IsTrue(demo.Ready, "demo hazır olmadı");
-                T.Log($"[Bilek] kalite seviyesi {QualitySettings.names[android]} (Android), deri kemik sayısı {skinBones}");
-
-                foreach (TeacherPhoneDemo.Gender g in new[] { TeacherPhoneDemo.Gender.Male, TeacherPhoneDemo.Gender.Female })
-                {
-                    demo.Select(g, 0);
-                    for (int i = 0; i < 5; i++)
+                    var demo = Object.FindFirstObjectByType<TeacherPhoneDemo>();
+                    Assert.IsNotNull(demo, "demo sahnesinde TeacherPhoneDemo yok");
+                    for (int i = 0; i < 600 && !demo.Ready; i++)
                     {
                         yield return null;
                     }
-                    GameObject go = demo.CurrentTeacher;
-                    Assert.IsNotNull(go);
-                    var gestures = go.GetComponentInChildren<GestureController>();
-                    var probe = new WristProbe(go);
-                    Assert.AreEqual(2, probe.SideCount, g + ": bilek kemikleri bulunamadı");
-                    T.Log($"[Bilek] {g}: kol ağzı köşe sayısı {probe.CuffVertexCount}");
-                    var hook = go.AddComponent<LateFrameHook>();
-                    Assert.IsNotNull(hook, "kare sonu kancası eklenemedi");
-                    foreach (string clip in TeacherNames.AllClips)
+                    Assert.IsTrue(demo.Ready, "demo hazır olmadı");
+                    T.Log($"[Bilek] kalite seviyesi {QualitySettings.names[android]} (Android), deri kemik sayısı {skinBones}");
+
+                    foreach (TeacherPhoneDemo.Gender g in new[] { TeacherPhoneDemo.Gender.Male, TeacherPhoneDemo.Gender.Female })
                     {
-                        var stats = new Dictionary<string, Stat> { ["Left"] = new Stat(), ["Right"] = new Stat() };
-                        demo.PlayGesture(clip);
-                        AnimationClip asset = TeacherAnimationSetup.LoadClip(clip);
-                        Assert.IsNotNull(asset, clip + " klibi yüklenemedi");
-                        int minFrames = Mathf.CeilToInt(asset.length * Fps) + 4;
-                        int frame = 0;
-                        hook.Tick = () =>
-                        {
-                            foreach ((string side, WristProbe.Sample s) in probe.Measure(skinBones))
-                            {
-                                Accumulate(stats[side], s, frame);
-                            }
-                            frame++;
-                        };
-                        int tail = -1;
-                        for (int guard = 0; frame < 20 * Fps && guard < 60 * Fps; guard++)
+                        demo.Select(g, 0);
+                        for (int i = 0; i < 5; i++)
                         {
                             yield return null;
-                            int f = frame;
-                            bool done = clip == TeacherNames.IdleBreathe ? f >= minFrames : gestures.CurrentOneShot == null && f > 2;
-                            if (done && tail < 0)
-                            {
-                                tail = f + 15; // katmanın kapanışı (layerFadeTime 0,35 sn) da ölçülsün
-                            }
-                            if (tail >= 0 && f >= tail)
-                            {
-                                break;
-                            }
                         }
-                        hook.Tick = null;
-                        Assert.Greater(frame, 2, clip + ": kare sonu kancası çalışmadı");
-                        foreach (KeyValuePair<string, Stat> kv in stats)
+                        GameObject go = demo.CurrentTeacher;
+                        Assert.IsNotNull(go);
+                        var gestures = go.GetComponentInChildren<GestureController>();
+                        var probe = new WristProbe(go);
+                        Assert.AreEqual(2, probe.SideCount, g + ": bilek kemikleri bulunamadı");
+                        T.Log($"[Bilek] {g}: kol ağzı köşe sayısı {probe.CuffVertexCount}");
+                        var hook = go.AddComponent<LateFrameHook>();
+                        Assert.IsNotNull(hook, "kare sonu kancası eklenemedi");
+                        foreach (string clip in TeacherNames.AllClips)
                         {
-                            Stat st = kv.Value;
-                            string line = $"{g} {clip} {kv.Key}: {st.Frames} kare, fleks {st.FlexMin:F1}..{st.FlexMax:F1}° ({st.FlexAt}), " +
-                                          $"sapma {st.DevMin:F1}..{st.DevMax:F1}° ({st.DevAt}), el burulması {st.Twist:F1}° ({st.TwistAt}), " +
-                                          $"el-ön kol burulması {st.ForeTwist:F1}°, kol ağzı açılması {st.Gap * 1000f:F1} mm ({st.GapAt}), " +
-                                          $"halka kayması {st.Drift * 1000f:F1} mm (2 kemikli deriyle açılma {st.Gap2 * 1000f:F1} mm)";
-                            lines.Add(line);
-                            T.Log("[Bilek] " + line);
-                            if (st.Flex > MaxFlex || st.Dev > MaxDeviation || st.Twist > MaxHandTwist || st.Gap > MaxCuffGap)
+                            var stats = new Dictionary<string, Stat> { ["Left"] = new Stat(), ["Right"] = new Stat() };
+                            demo.PlayGesture(clip);
+                            AnimationClip asset = TeacherAnimationSetup.LoadClip(clip);
+                            Assert.IsNotNull(asset, clip + " klibi yüklenemedi");
+                            int minFrames = Mathf.CeilToInt(asset.length * Fps) + 4;
+                            int frame = 0;
+                            hook.Tick = () =>
                             {
-                                failures.Add(line);
+                                foreach ((string side, WristProbe.Sample s) in probe.Measure(skinBones))
+                                {
+                                    Accumulate(stats[side], s, frame);
+                                }
+                                frame++;
+                            };
+                            int tail = -1;
+                            for (int guard = 0; frame < 20 * Fps && guard < 60 * Fps; guard++)
+                            {
+                                yield return null;
+                                int f = frame;
+                                bool done = clip == TeacherNames.IdleBreathe ? f >= minFrames : gestures.CurrentOneShot == null && f > 2;
+                                if (done && tail < 0)
+                                {
+                                    tail = f + 15; // katmanın kapanışı (layerFadeTime 0,35 sn) da ölçülsün
+                                }
+                                if (tail >= 0 && f >= tail)
+                                {
+                                    break;
+                                }
+                            }
+                            hook.Tick = null;
+                            Assert.Greater(frame, 2, clip + ": kare sonu kancası çalışmadı");
+                            foreach (KeyValuePair<string, Stat> kv in stats)
+                            {
+                                Stat st = kv.Value;
+                                string line = $"{g} {clip} {kv.Key}: {st.Frames} kare, fleks {st.FlexMin:F1}..{st.FlexMax:F1}° ({st.FlexAt}), " +
+                                              $"sapma {st.DevMin:F1}..{st.DevMax:F1}° ({st.DevAt}), el burulması {st.Twist:F1}° ({st.TwistAt}), " +
+                                              $"el-ön kol burulması {st.ForeTwist:F1}°, kol ağzı açılması {st.Gap * 1000f:F1} mm ({st.GapAt}), " +
+                                              $"halka kayması {st.Drift * 1000f:F1} mm (2 kemikli deriyle açılma {st.Gap2 * 1000f:F1} mm)";
+                                T.Log("[Bilek] " + line);
+                                if (st.Flex > MaxFlex || st.Dev > MaxDeviation || st.Twist > MaxHandTwist || st.Gap > MaxCuffGap)
+                                {
+                                    failures.Add(line);
+                                }
                             }
                         }
                     }
                 }
+                finally
+                {
+                    Time.captureFramerate = 0;
+                    QualitySettings.SetQualityLevel(quality, true);
+                    Failures = string.Join("\n", failures);
+                }
             }
-            finally
-            {
-                Time.captureFramerate = 0;
-                QualitySettings.SetQualityLevel(quality, true);
-            }
-            yield return new ExitPlayMode();
-            Assert.IsEmpty(failures, $"Bilek sınırları (fleks ±{MaxFlex}°, sapma ±{MaxDeviation}°, el burulması ±{MaxHandTwist}°, " +
-                                     $"kol ağzı ≤{MaxCuffGap * 1000f} mm) aşıldı:\n" + string.Join("\n", failures));
         }
 
         private static void Accumulate(Stat st, WristProbe.Sample s, int f)
