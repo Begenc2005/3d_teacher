@@ -55,6 +55,14 @@ namespace UmmanMekdep.Teacher.Editor
                 demo.initialTeacher = teacher;
                 changed = true;
             }
+            // Faz 7b: açılışta yalnız kullanılan varyantlar, kademeli ısıtılır (WarmupAllShaders yok)
+            ShaderVariantCollection svc = TeacherShaderVariants.Ensure(scene,
+                new[] { demo.maleLod0, demo.maleLod1, demo.femaleLod0, demo.femaleLod1 });
+            if (demo.shaderVariants != svc)
+            {
+                demo.shaderVariants = svc;
+                changed = true;
+            }
             if (changed)
             {
                 EditorUtility.SetDirty(demo);

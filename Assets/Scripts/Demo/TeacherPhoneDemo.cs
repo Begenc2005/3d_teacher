@@ -40,6 +40,19 @@ namespace UmmanMekdep.Teacher.Demo
         [Tooltip("Düşük uç cihazda (az bellek/çekirdek) 30 FPS ile başla.")]
         public bool autoLowEnd = true;
 
+        /// <summary>
+        /// Faz 7b: açılışta kademeli ısıtılan varyantlar (TeacherShaderVariants: yalnız kullanılan malzemeler). Boşsa
+        /// ısınma atlanır. Shader.WarmupAllShaders() KULLANILMAZ: mobilde URP'nin bütün varyantlarını ana iş
+        /// parçacığında derleyip açılışı kilitliyordu.
+        /// </summary>
+        public ShaderVariantCollection shaderVariants;
+
+        /// <summary>Isınmanın en uzun süresi (sn); her adımdan sonra kare verilir.</summary>
+        public float warmupBudget = 1f;
+
+        /// <summary>Kare başına ısıtılan varyant sayısı.</summary>
+        public int warmupVariantsPerFrame = 2;
+
         [Tooltip("Hedef 60 iken ortalama bu değerin altında kalırsa (adaptiveWindow sn boyunca) 30 FPS'e geç.")]
         public float adaptiveMinFps = 50f;
 
@@ -80,6 +93,10 @@ namespace UmmanMekdep.Teacher.Demo
         private bool _userPickedFps;
         private float _warmupUntil;
         private Text _boardLabel;
+        private GameObject _loading;
+
+        /// <summary>Açılış ısınması bitti mi (yükleniyor ekranı kalktı).</summary>
+        public bool Ready { get; private set; }
 
         private static readonly Color ButtonColor = new Color(0.22f, 0.27f, 0.36f, 0.95f);
         private static readonly Color SelectedColor = new Color(0.16f, 0.5f, 0.85f, 1f);
@@ -116,6 +133,7 @@ namespace UmmanMekdep.Teacher.Demo
 
             CreateBackgroundCamera();
             BuildUi();
+            BuildLoadingOverlay(); // Faz 7b: ilk karede "Loading…"; ısınma bitince kalkar
             EnsureBoardLabel();
             Layout(true);
             RefreshSelection();
@@ -132,26 +150,63 @@ namespace UmmanMekdep.Teacher.Demo
         public static bool IsLowEndDevice(int memoryMb, int cores) => (memoryMb > 0 && memoryMb <= 3072) || (cores > 0 && cores <= 4);
 
         /// <summary>
-        /// Faz 7: ilk saniyelerdeki takılmaları (en uzun kare) önler: gölgelendiriciler ısıtılır, örnek cümlelerin
-        /// paketi ve sesi önbelleğe yüklenir (ilk dokunuşta ses çözme yok), ardından çöp toplanır. Bu süredeki
-        /// kareler FPS ölçümüne katılmaz.
+        /// Faz 7 / 7b: ilk saniyelerdeki takılmaları azaltır. Önce iki kare "Loading…" ekranı çizilir (uygulama hemen
+        /// görünür); sonra <see cref="shaderVariants"/> kare başına <see cref="warmupVariantsPerFrame"/> varyant,
+        /// toplam en çok <see cref="warmupBudget"/> sn ısıtılır (her adımdan sonra kare verilir) ve ekran kalkar. Örnek
+        /// cümlelerin paketi/sesi ardından arka planda (eşzamansız istekler) önbelleğe yüklenir. Bu süredeki kareler FPS
+        /// ölçümüne katılmaz.
         /// </summary>
         private IEnumerator Prewarm()
         {
             _warmupUntil = float.MaxValue;
             yield return null;
-            Shader.WarmupAllShaders();
             yield return null;
+            float start = Time.realtimeSinceStartup;
+            int steps = 0;
+            if (shaderVariants != null && shaderVariants.variantCount > 0)
+            {
+                while (Time.realtimeSinceStartup - start < warmupBudget &&
+                       !shaderVariants.WarmUpProgressively(Mathf.Max(1, warmupVariantsPerFrame)))
+                {
+                    steps++;
+                    yield return null;
+                }
+            }
+            Debug.Log($"STARTUP_READY [TeacherPhoneDemo] ısınma {1000f * (Time.realtimeSinceStartup - start):0} ms, {steps} adım, " +
+                      $"{(shaderVariants != null ? shaderVariants.warmedUpVariantCount : 0)}/{(shaderVariants != null ? shaderVariants.variantCount : 0)} varyant");
+            SetLoading(false);
+            Ready = true;
             foreach (string packet in samplePackets)
             {
                 yield return TeacherPacketPlayer.Preload(packet);
             }
-            System.GC.Collect();
-            yield return null;
             _warmupUntil = Time.unscaledTime + 0.5f;
             _worst = 0f;
             _frames = 0;
             _elapsed = 0f;
+        }
+
+        /// <summary>Tam ekran, sade açılış ekranı (arayüzün en üstünde; dokunuşları da tutar).</summary>
+        private void BuildLoadingOverlay()
+        {
+            if (_canvas == null)
+            {
+                return;
+            }
+            RectTransform panel = Panel(_canvas.transform, "Loading", new Color(0.12f, 0.12f, 0.125f, 1f));
+            Stretch(panel, 0f);
+            panel.SetAsLastSibling();
+            Text t = Label(panel, UiStrings.Get(UiStrings.Key.Starting), 40, new Color(0.92f, 0.92f, 0.9f), TextAnchor.MiddleCenter);
+            Stretch(t.rectTransform, 0f);
+            _loading = panel.gameObject;
+        }
+
+        private void SetLoading(bool on)
+        {
+            if (_loading != null)
+            {
+                _loading.SetActive(on);
+            }
         }
 
         // ------------------------------------------------------------------ öğretmen

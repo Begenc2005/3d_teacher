@@ -31,6 +31,7 @@ namespace UmmanMekdep.Teacher.Demo
             ModelMissing,    // {0} = cinsiyet, {1} = LOD
             TeacherStatus,   // {0} = öğretmen, {1} = LOD, {2} = üçgen sayısı
             AutoThirty,      // düşük uç: 30 FPS'e geçildi
+            Starting,        // Faz 7b: açılış ekranı (ilk kare)
         }
 
         public const string English = "en";
@@ -65,6 +66,7 @@ namespace UmmanMekdep.Teacher.Demo
                     [Key.ModelMissing] = "Model not assigned: {0} LOD{1}",
                     [Key.TeacherStatus] = "{0} · LOD{1} · {2:N0} triangles",
                     [Key.AutoThirty] = "Slow device: target set to 30 FPS",
+                    [Key.Starting] = "Loading…",
                 },
                 // İleride: [Turkmen] = new Dictionary<Key, string> { [Key.MaleTeacher] = "...", ... },
                 //          [Russian] = new Dictionary<Key, string> { ... },

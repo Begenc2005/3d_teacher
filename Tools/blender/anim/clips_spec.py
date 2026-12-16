@@ -81,13 +81,16 @@ def _soothe(z):
 # Faz 7: sınıf tahtası (sahnede gerçek nesne; Unity TeacherBoard.cs aynı sayıları kullanır, Unity'de (-x, z, -y)).
 # Öğretmenin sağında (izleyicinin solunda), yüzü öğrenciye dönük dikey düzlem; y = düzlemin derinliği (+ geride).
 # x0..x1, z0..z1: yeşil yüzey (çerçeve dışarıda, frame m). POINT_BOARD = gösterilen nokta (yüzeyde).
-BOARD = dict(x0=-1.75, x1=-0.42, z0=0.92, z1=1.82, y=0.06, frame=0.045, depth=0.03)
+# Faz 7a: yüzey öğretmene doğru genişledi (iç kenar x1 -0.42 -> -0.22; Unity SurfaceX0 0.22)
+BOARD = dict(x0=-1.75, x1=-0.22, z0=0.92, z1=1.82, y=0.06, frame=0.045, depth=0.03)
 BOARD_POINT = (-0.74, 0.06, 1.46)
-# Gösteren el: avuç merkezi noktanın 26 cm berisinde (dünya uzayı, "abs" = mutlak konum), parmaklar noktaya,
-# avuç yukarı-öne (öğrenciye) açık, dirsek aşağı-geride
-_bp_hand = (-0.50, -0.05, 1.33)
-_bp_dir = tuple(b - h for b, h in zip(BOARD_POINT, _bp_hand))
-POINT_BOARD_R = dict(pos=_bp_hand, fwd=_bp_dir, palm=(0.1, -0.55, 0.83), pole=(-0.15, 0.35, -1.0), fingers=0.3,
+# Gösteren el (Faz 7b): avuç merkezi tahta yüzeyinin 18 cm önünde (BOARD_CLEAR; erkekte başparmak ucu ~9 cm), noktanın sağ-önünde; parmaklar
+# noktaya doğru ama tahtaya paralele yakın (y bileşeni kısık: parmak uçları da yüzeyden uzak), avuç tahtaya dönük
+# ve hafif yukarı (başparmak aşağı-yana: tahtaya uzanmaz); dirsek aşağı ve öne (geride kalan dirsek/ön kol genişleyen tahtanın içine giriyordu).
+BOARD_CLEAR = 0.18
+_bp_hand = (-0.50, BOARD["y"] - BOARD_CLEAR, 1.33)
+_bp_dir = (BOARD_POINT[0] - _bp_hand[0], 0.0, BOARD_POINT[2] - _bp_hand[2])
+POINT_BOARD_R = dict(pos=_bp_hand, fwd=_bp_dir, palm=(-0.2, 0.8, 0.45), pole=(-0.25, -0.75, -0.6), fingers=0.3,
                      space="abs")
 # Gözler tahtaya bu normalleştirilmiş zaman aralığında bakar (klip karesi / son kare); baş klipte döner
 POINT_BOARD_LOOK = (0.08, 0.52)
