@@ -101,14 +101,24 @@ namespace UmmanMekdep.Teacher.Tests
             return px;
         }
 
-        /// <summary>Telefon ekranı: öğretmen görünümü şu anki pozla çizilir, arayüz üstüne bindirilir.</summary>
-        public Texture2D Compose(Camera cam, TeacherFraming framing, GameObject go)
+        /// <summary>
+        /// Telefon ekranı: öğretmen görünümü şu anki pozla çizilir, arayüz üstüne bindirilir. Faz 7a: kadraj jestin
+        /// çekimine göre kurulur; <paramref name="dt"/> verilirse (video) çalışma anındaki gibi yumuşak geçişle ilerler.
+        /// </summary>
+        public Texture2D Compose(Camera cam, TeacherFraming framing, GameObject go, string gesture = null, float dt = -1f)
         {
             int vx = Mathf.RoundToInt(View.x), vy = Mathf.RoundToInt(View.y);
             int vw = Mathf.RoundToInt(View.width), vh = Mathf.RoundToInt(View.height);
             if (framing != null)
             {
-                framing.ApplyForAspect((float)vw / vh);
+                if (dt >= 0f && framing.Composition)
+                {
+                    framing.Step((float)vw / vh, gesture, dt);
+                }
+                else
+                {
+                    framing.ApplyForAspect((float)vw / vh, gesture);
+                }
             }
             List<GameObject> baked = T.BakeSkinning(go);
             Texture2D teacher;

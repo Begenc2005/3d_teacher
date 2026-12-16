@@ -6,7 +6,8 @@ using UnityEngine.SceneManagement;
 namespace UmmanMekdep.Teacher.Editor
 {
     /// <summary>
-    /// Faz 7: demo sahnesine sınıfı (gerçek 3D tahta, öğretmen masası, zemin, arka duvar) kurar. Tahta öğretmenin sağında, hafif
+    /// Faz 7: demo sahnesine sınıfı (gerçek 3D tahta, öğretmen masası, zemin, arka duvar) kurar. Faz 7a: masa ince pahlı ahşap
+    /// tabla + ön panel (DeskWood dokusu), duvar çok hafif sıcak dikey gradyan (WallGradient dokusu). Tahta öğretmenin sağında, hafif
     /// arkasındadır (TeacherBoard ölçüleri; point_board klibi bu noktaya göre pişirilmiştir). Malzemeler
     /// Assets/Settings/Classroom altında URP Lit varlıklarıdır (mat: tahta tebeşir yüzeyi gibi parlamaz).
     /// Sahnede "Classroom" kökü varsa ve tahtası doğruysa dokunmaz.
@@ -17,15 +18,22 @@ namespace UmmanMekdep.Teacher.Editor
         public const string MaterialFolder = "Assets/Settings/Classroom";
 
         /// <summary>Sınıf geometrisinin sürümü: değişince sahnedeki eski kök yeniden kurulur.</summary>
-        private const string Version = "Classroom v2"; // v2: öğretmen masası
+        private const string Version = "Classroom v3b"; // v2: öğretmen masası; v3 (Faz 7a): ince ahşap tabla, sıcak duvar
 
-        private static readonly (string name, Color color, float smooth)[] Materials =
+        /// <summary>Faz 7a dokuları (Tools/classroom/make_textures.py üretir): ahşap damar ve sıcak, yumuşak duvar gradyanı.</summary>
+        public const string WoodTexture = "Assets/Art/Classroom/DeskWood.png";
+        public const string WallTexture = "Assets/Art/Classroom/WallGradient.png";
+
+        private static readonly (string name, Color color, float smooth, string texture)[] Materials =
         {
-            ("BoardSurface", TeacherBoard.SurfaceColor, 0.08f),
-            ("BoardFrame", TeacherBoard.FrameColor, 0.25f),
-            ("Floor", new Color(0.52f, 0.43f, 0.34f, 1f), 0.15f),
-            ("Wall", new Color(0.86f, 0.85f, 0.8f, 1f), 0.05f),
-            ("Desk", new Color(0.56f, 0.41f, 0.27f, 1f), 0.2f),
+            ("BoardSurface", TeacherBoard.SurfaceColor, 0.08f, null),
+            ("BoardFrame", TeacherBoard.FrameColor, 0.25f, null),
+            ("Floor", new Color(0.52f, 0.43f, 0.34f, 1f), 0.15f, null),
+            // duvar önden doğrudan ışık alır: taban rengi ~0,37 doğrusal, aydınlanmış değer 1'in altında kalsın (yoksa
+            // tonemapping öncesi kırpılır ve gradyan/ton düz griye döner — Faz 7'deki düz gri duvar)
+            ("Wall", new Color(0.64f, 0.64f, 0.64f, 1f), 0.0f, WallTexture),
+            ("Desk", Color.white, 0.3f, WoodTexture),
+            ("DeskPanel", new Color(0.8f, 0.78f, 0.76f, 1f), 0.2f, WoodTexture),
         };
 
         /// <summary>Açık sahnede sınıfı kurar; değiştiyse true.</summary>
@@ -44,8 +52,8 @@ namespace UmmanMekdep.Teacher.Editor
                 Object.DestroyImmediate(existing);
             }
 
-            Material[] mats = Materials.Select(m => EnsureMaterial(m.name, m.color, m.smooth)).ToArray();
-            TeacherBoard board = TeacherBoard.Build(null, mats[0], mats[1], mats[2], mats[3], mats[4]);
+            Material[] mats = Materials.Select(m => EnsureMaterial(m.name, m.color, m.smooth, m.texture)).ToArray();
+            TeacherBoard board = TeacherBoard.Build(null, mats[0], mats[1], mats[2], mats[3], mats[4], mats[5]);
             GameObject root = board.TeacherRoot.gameObject;
             SceneManager.MoveGameObjectToScene(root, scene);
             if (teacher != null)
@@ -58,7 +66,7 @@ namespace UmmanMekdep.Teacher.Editor
             {
                 t.gameObject.isStatic = false; // ışık haritası yok; gerçek zamanlı ışık
             }
-            Debug.Log("[TeacherClassroomSetup] Sınıf kuruldu (3D tahta, zemin, duvar).");
+            Debug.Log("[TeacherClassroomSetup] Sınıf kuruldu (3D tahta, ahşap masa, zemin, sıcak duvar).");
             return true;
         }
 
@@ -72,7 +80,7 @@ namespace UmmanMekdep.Teacher.Editor
                    Quaternion.Angle(root.rotation, teacher.transform.rotation) < 0.01f;
         }
 
-        private static Material EnsureMaterial(string name, Color color, float smoothness)
+        private static Material EnsureMaterial(string name, Color color, float smoothness, string texturePath)
         {
             string path = $"{MaterialFolder}/{name}.mat";
             var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
@@ -94,10 +102,29 @@ namespace UmmanMekdep.Teacher.Editor
                 mat.SetFloat("_Smoothness", smoothness);
                 changed = true;
             }
-            if (mat.HasProperty("_SpecularHighlights") && mat.GetFloat("_SpecularHighlights") > 0.5f && name != "BoardFrame")
+            Texture2D tex = texturePath != null ? AssetDatabase.LoadAssetAtPath<Texture2D>(texturePath) : null;
+            if (texturePath != null && tex == null)
             {
-                mat.SetFloat("_SpecularHighlights", 0f);
-                mat.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
+                Debug.LogWarning($"[TeacherClassroomSetup] doku yok: {texturePath}");
+            }
+            if (mat.HasProperty("_BaseMap") && mat.GetTexture("_BaseMap") != tex)
+            {
+                mat.SetTexture("_BaseMap", tex);
+                changed = true;
+            }
+            // ahşap tabla ve tahta çerçevesi hafif parlar (cilalı); diğerleri mat
+            bool specular = name == "BoardFrame" || name == "Desk";
+            if (mat.HasProperty("_SpecularHighlights") && (mat.GetFloat("_SpecularHighlights") > 0.5f) != specular)
+            {
+                mat.SetFloat("_SpecularHighlights", specular ? 1f : 0f);
+                if (specular)
+                {
+                    mat.DisableKeyword("_SPECULARHIGHLIGHTS_OFF");
+                }
+                else
+                {
+                    mat.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
+                }
                 changed = true;
             }
             if (mat.HasProperty("_EnvironmentReflections") && mat.GetFloat("_EnvironmentReflections") > 0.5f)

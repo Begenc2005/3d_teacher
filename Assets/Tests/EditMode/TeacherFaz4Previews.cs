@@ -131,6 +131,7 @@ namespace UmmanMekdep.Teacher.Tests
                 {
                     phone.SetTeacher(who);
                     int shown = 0;
+                    string gesture = null;
                     for (int f = 0; f < frames; f++)
                     {
                         sim.Step(f / Fps, 1f / Fps);
@@ -139,10 +140,12 @@ namespace UmmanMekdep.Teacher.Tests
                             shown = sim.Events.Count;
                             string e = sim.Events[shown - 1];
                             string state = e.Substring(e.IndexOf(':') + 1);
+                            gesture = state == "idle" ? null : state;
                             phone.SetStatus(UmmanMekdep.Teacher.Demo.UiStrings.Format(UmmanMekdep.Teacher.Demo.UiStrings.Key.Gesture,
                                 state == "idle" ? TeacherNames.IdleBreathe : state));
                         }
-                        Texture2D tex = phone.Compose(cam, framing, go);
+                        // Faz 7a: kadraj jestle (point_board'da genişleyip tahtaya kayar) çalışma anındaki gibi yumuşak geçer
+                        Texture2D tex = phone.Compose(cam, framing, go, gesture, f == 0 ? 0f : 1f / Fps);
                         if (f % 40 == 0)
                         {
                             detail |= T.HasDetail(tex);

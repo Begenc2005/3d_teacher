@@ -8,7 +8,7 @@ using T = UmmanMekdep.Teacher.Tests.TeacherAnimationTests;
 namespace UmmanMekdep.Teacher.Tests
 {
     /// <summary>
-    /// Faz 7 önizlemeleri (docs/previews/faz7): telefon ekranı simülasyonu 1080x2400 (arayüz + tam genişlik öğretmen
+    /// Faz 7/7a önizlemeleri (docs/previews/faz7a; dosya adları faz7a_*): telefon ekranı simülasyonu 1080x2400 (arayüz + tam genişlik öğretmen
     /// görünümü + 3D tahta), iki öğretmen için dinlenme, point_board (tahtaya bakarken ve öğrenciye dönünce), explain,
     /// think, greet; LOD1 ile dinlenme ve point_board; kol kalkınca omuz yakın planları. Çıktı artifacts/faz4/stills
     /// (CI günlüğe döker). Bakış GazeController.SettleNow ile (point_board'da klip süresine göre tahta/öğrenci).
@@ -85,9 +85,14 @@ namespace UmmanMekdep.Teacher.Tests
                                 UiStrings.Get(who.StartsWith("TeacherFemale") ? UiStrings.Key.FemaleTeacher : UiStrings.Key.MaleTeacher),
                                 lod1 ? 1 : 0, TeacherRigBuilder.TriangleCount(go))
                             : UiStrings.Format(UiStrings.Key.Gesture, clipName));
-                        Texture2D tex = phone.Compose(cam, framing, go);
+                        // Faz 7a: kompozisyon kadrajı jestin çekimiyle (point_board telefonda biraz genişler)
+                        Texture2D tex = phone.Compose(cam, framing, go, clipName == TeacherNames.IdleBreathe ? null : clipName);
+                        if (framing != null)
+                        {
+                            T.Log($"[Faz7a] {who} {tag}: çekim {framing.Current}");
+                        }
                         detail |= T.HasDetail(tex);
-                        File.WriteAllBytes(Path.Combine(TeacherFaz4Previews.Dir("stills"), $"faz7_{who}_{tag}.jpg"), tex.EncodeToJPG(88));
+                        File.WriteAllBytes(Path.Combine(TeacherFaz4Previews.Dir("stills"), $"faz7a_{who}_{tag}.jpg"), tex.EncodeToJPG(88));
                         Object.DestroyImmediate(tex);
                     }
                 }
