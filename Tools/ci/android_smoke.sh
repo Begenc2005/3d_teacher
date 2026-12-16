@@ -36,20 +36,40 @@ if ! adb install -r -g "$APK"; then
   [ "$STRICT" = 1 ] && { echo "::error::APK kurulamadı"; exit 1; }
   exit 0
 fi
-adb logcat -c
-t0=$(date +%s)
-adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
+# açılıştan hemen sonra sistem hâlâ oturuyor (Android 14'te ilk başlatılan etkinlik sistemce kapatılabiliyor)
+until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; do sleep 2; done
+adb shell input keyevent 82 > /dev/null 2>&1 || true
+sleep 20
+ACT=$(adb shell cmd package resolve-activity --brief "$PKG" | tr -d '\r' | tail -1)
 
-ready=0; frames=0; died=0; seen=""; t_ready=-1
-for i in $(seq 1 "$WAIT"); do
-  sleep 1
-  p=$(adb shell pidof "$PKG" | tr -d '\r')
-  [ -n "$p" ] && seen="$p"
-  if [ -n "$seen" ] && [ -z "$p" ]; then died=1; break; fi
-  log=$(adb logcat -d -s Unity:* 2>/dev/null)
-  if [ "$ready" = 0 ] && grep -q "STARTUP_READY" <<< "$log"; then ready=1; t_ready=$(( $(date +%s) - t0 )); fi
-  if grep -q "STARTUP_FRAMES" <<< "$log"; then frames=1; break; fi
+ready=0; frames=0; died=0; seen=""; t_ready=-1; attempt=0
+while :; do
+  attempt=$((attempt + 1))
+  adb logcat -c
+  t0=$(date +%s)
+  adb shell am start -W -n "$ACT" > "$OUT/am_start_$attempt.txt" 2>&1 || true
+  ready=0; frames=0; died=0; seen=""; t_ready=-1
+  for i in $(seq 1 "$WAIT"); do
+    sleep 1
+    p=$(adb shell pidof "$PKG" | tr -d '\r')
+    [ -n "$p" ] && seen="$p"
+    if [ -n "$seen" ] && [ -z "$p" ]; then died=1; break; fi
+    log=$(adb logcat -d -s Unity:* 2>/dev/null)
+    if [ "$ready" = 0 ] && grep -q "STARTUP_READY" <<< "$log"; then ready=1; t_ready=$(( $(date +%s) - t0 )); fi
+    if grep -q "STARTUP_FRAMES" <<< "$log"; then frames=1; break; fi
+  done
+  # sistem etkinliği düzenli kapattıysa (çökme değil: APP_CMD_DESTROY + "Quitting process", işaret yok) bir kez daha
+  if [ "$died" = 1 ] && [ "$ready" = 0 ] && [ "$attempt" -lt 2 ] && \
+     adb logcat -d -s Unity:* 2>/dev/null | grep -q "APP_CMD_DESTROY" && \
+     ! adb logcat -d 2>/dev/null | grep -qE "Fatal signal|FATAL EXCEPTION|ANR in"; then
+    echo "[$LABEL] etkinlik sistemce düzenli kapatıldı (çökme yok); yeniden başlatılıyor"
+    adb logcat -d -s Unity:* ActivityManager:* | grep -E "APP_CMD|Quitting|has died|Start proc" | head -20
+    sleep 5
+    continue
+  fi
+  break
 done
+echo "[$LABEL] başlatma denemesi: $attempt"
 t1=$(date +%s)
 p=$(adb shell pidof "$PKG" | tr -d '\r')
 [ -n "$seen" ] && [ -z "$p" ] && died=1

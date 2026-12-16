@@ -63,4 +63,28 @@ dönük (`TeacherPalmTests`).
 
 ## 3. Android emülatöründe açılış duman testi (CI)
 
-SONUÇ_BURAYA
+Yeni CI işi **"Android açılış duman testi"** (`.github/workflows/unity-ci.yml`, betik `Tools/ci/android_smoke.sh`):
+Android işi asıl APK'nın (ARM64) yanında **aynı proje, sahne ve oyuncu ayarlarıyla** (otomatik grafik API'si,
+kare zamanlaması açık) yalnız duman testi için bir **x86_64 APK** da derler (dağıtılmaz). Bu APK x86_64
+**Android 14** emülatöründe (google_apis, SwiftShader yazılım grafiği) çevirisiz açılır. Ölçüt:
+`STARTUP_READY` (sahne yüklendi, Start bitti, ısınma bitti, Loading kalktı) → `STARTUP_FRAMES` (hazır olduktan sonra
+kare döngüsü sürüyor) → süreç ölmedi; ekran görüntüsü alınabildiyse koyu gri açılış renginde düz değil.
+
+Bu kuruluma deneylerle varıldı:
+
+| Deney (CI) | Sonuç | Çıkarım |
+|---|---|---|
+| ARM64 APK, x86_64 Android 11 emülatörü (ARM çevirisi) — bu dal, **Faz 6a**, Faz 7a | üçü de ~3 sn'de `SIGILL` (Unity `Loading.AsyncRead` iş parçacığı, boş yığın) | Faz 6a telefonda sorunsuz: emülatörün ARM çevirisi Unity 6'yı çalıştıramıyor; bu yolla doğrulama olmaz |
+| x86_64 APK, Android 11, asıl ayarlar (Vulkan) | süreç açık, ekran düz koyu gri, Unity pencereden sonra hiçbir şey yazmıyor — **telefondaki belirti** | yığın dökümü: `UnityMain` `vkQueueWaitIdle` içinde, emülatörün Vulkan katmanında (`goldfish_vk` → `QemuPipeStream::read`); emülatör açılışta "Vulkan için güncelleyin" uyarısı veriyor |
+| aynı, yalnız GLES3 / kare zamanlaması kapalı / ikisi | GLES3'lü ikisi `STARTUP_READY`; Vulkan'lı ikisi takılı | takılma kare zamanlamasından (Swappy) değil, Android 11 emülatörünün Vulkan'ından |
+| dört varyant, **Android 14** emülatörü | **dördü de** `STARTUP_READY` (19–27 sn, yazılım grafiği) | Android 14 imajında asıl ayarlar açılıyor → duman testi bu imajda |
+
+Telefondaki koyu gri ekranın nedeni için en güçlü aday Faz 7'de eklenen `Shader.WarmupAllShaders()`'tır (Faz 6a ile
+Faz 7a arasında ilk kareden önceki/ilk karelerdeki tek iş; diğer açılış ayarları — grafik API'leri, kare
+zamanlaması, yön, açılış ekranı — Faz 6a'da da aynıydı ve kaldırılmadı). Emülatörün Android 11 Vulkan takılması
+telefondaki belirtiyle aynı görünse de emülatöre özgü (Android 14'te aynı ayarlar açılıyor) ve kesin neden olarak
+gösterilemez. Telefonda kalan belirsizliği kapatmak için uygulama artık logcat'e iki satır yazar:
+`STARTUP_READY … kare N, açılıştan T sn, grafik Vulkan|OpenGLES3` ve 3 sn sonra `STARTUP_FRAMES … K kare / 3 sn`.
+Telefonda açılmazsa `adb logcat -s Unity` çıktısında bu satırların olup olmadığı nerede takıldığını gösterir.
+
+**Bu PR'ın son CI çalıştırmasında:** SON_KOSU
