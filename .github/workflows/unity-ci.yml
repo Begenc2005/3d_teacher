@@ -77,6 +77,20 @@ jobs:
             Library-test-${{ hashFiles('Packages/manifest.json', 'Packages/packages-lock.json', 'ProjectSettings/ProjectVersion.txt') }}-
             Library-test-
 
+      # Docker Hub kesintisi/429'a karşı: imaj önce Google'ın Docker Hub aynasından, olmazsa Docker Hub'dan
+      # beklemeli yeniden denemeyle çekilir; GameCI yerel imajı kullanır (çekilemezse kendi çekmesine bırakılır).
+      - name: Unity imajını önceden çek
+        continue-on-error: true
+        run: |
+          V=$(sed -n 's/^m_EditorVersion: //p' ProjectSettings/ProjectVersion.txt)
+          IMG="unityci/editor:ubuntu-$V-linux-il2cpp-$GAMECI_IMAGE_VERSION"
+          for i in 1 2 3 4 5; do
+            if docker pull -q "mirror.gcr.io/$IMG"; then docker tag "mirror.gcr.io/$IMG" "$IMG"; docker rmi "mirror.gcr.io/$IMG" >/dev/null; exit 0; fi
+            if docker pull -q "$IMG"; then exit 0; fi
+            sleep $((i * 30))
+          done
+          echo "::warning::$IMG önceden çekilemedi"
+
       - name: EditMode testlerini çalıştır
         id: tests
         uses: game-ci/unity-test-runner@v4
@@ -183,6 +197,20 @@ jobs:
         run: |
           du -sh Library .git 2>/dev/null || true
           df -h / || true
+
+      # Docker Hub kesintisi/429'a karşı: imaj önce Google'ın Docker Hub aynasından, olmazsa Docker Hub'dan
+      # beklemeli yeniden denemeyle çekilir; GameCI yerel imajı kullanır (çekilemezse kendi çekmesine bırakılır).
+      - name: Unity imajını önceden çek
+        continue-on-error: true
+        run: |
+          V=$(sed -n 's/^m_EditorVersion: //p' ProjectSettings/ProjectVersion.txt)
+          IMG="unityci/editor:ubuntu-$V-android-$GAMECI_IMAGE_VERSION"
+          for i in 1 2 3 4 5; do
+            if docker pull -q "mirror.gcr.io/$IMG"; then docker tag "mirror.gcr.io/$IMG" "$IMG"; docker rmi "mirror.gcr.io/$IMG" >/dev/null; exit 0; fi
+            if docker pull -q "$IMG"; then exit 0; fi
+            sleep $((i * 30))
+          done
+          echo "::warning::$IMG önceden çekilemedi"
 
       - name: Android APK derle
         uses: game-ci/unity-builder@v4

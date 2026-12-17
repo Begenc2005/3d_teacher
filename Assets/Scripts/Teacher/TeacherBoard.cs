@@ -5,10 +5,10 @@ using UnityEngine;
 namespace UmmanMekdep.Teacher
 {
     /// <summary>
-    /// Faz 7: sınıftaki gerçek (3D) tahta. Öğretmenin sağında, hafif arkasında durur; kamera önden baktığı için
+    /// Faz 7: sınıftaki gerçek (3D) tahta. Öğretmenin sağında, arkasında (Faz 7c: 70 cm) durur; kamera önden baktığı için
     /// ekranda solda görünür. Ölçüler öğretmen kökünün yerel uzayındadır (metre; +Z öğretmenin önü, +X sağı) ve
-    /// Tools/blender/anim/clips_spec.py'deki BOARD / BOARD_POINT ile aynıdır: point_board klibinin sağ el IK hedefi
-    /// bu noktaya göre pişirilmiştir (Blender (x, y, z) = Unity (-x, z, -y)).
+    /// Tools/blender/anim/clips_spec.py'deki BOARD / BOARD_POINT ile aynıdır: point_board klibinin baş/gövde dönüşü ve
+    /// hafif kol nişanı bu noktaya göre pişirilmiştir (Blender (x, y, z) = Unity (-x, z, -y)).
     ///
     /// GazeController point_board sırasında gözleri <see cref="PointWorld"/>'e çevirir; TeacherFraming gösterilen
     /// noktayı kadraja katar. Sahnede tek tahta beklenir (<see cref="Active"/>).
@@ -23,14 +23,17 @@ namespace UmmanMekdep.Teacher
         /// </summary>
         public const float SurfaceX0 = 0.22f, SurfaceX1 = 1.75f, SurfaceY0 = 0.92f, SurfaceY1 = 1.82f;
 
-        /// <summary>Yüzeyin düzlemi (öğretmenin biraz arkası).</summary>
-        public const float SurfaceZ = -0.06f;
+        /// <summary>
+        /// Yüzeyin düzlemi. Faz 7c: öğretmen tahtanın önünde durur, tahta öğretmen düzleminin 70 cm gerisinde:
+        /// point_board doğal mocap sunma hareketidir (kol/el IK'sı yok), el hiçbir karede tahtaya yaklaşmaz.
+        /// </summary>
+        public const float SurfaceZ = -0.70f;
 
         public const float FrameWidth = 0.045f;
         public const float FrameDepth = 0.03f;
 
         /// <summary>point_board'da işaret edilen nokta (öğretmen kökünde).</summary>
-        public static readonly Vector3 LocalPoint = new Vector3(0.74f, 1.46f, SurfaceZ);
+        public static readonly Vector3 LocalPoint = new Vector3(0.95f, 1.40f, SurfaceZ);
 
         /// <summary>point_board klibinde bakışın tahtada olduğu bölüm (normalleştirilmiş süre; clips_spec POINT_BOARD_LOOK).</summary>
         public const float LookStart = 0.08f, LookEnd = 0.52f;

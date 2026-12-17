@@ -84,6 +84,24 @@ cam.rotation_euler = (Vector(_tgt) - Vector(_pos)).to_track_quat('-Z', 'Y').to_e
 cam_d.sensor_fit = 'VERTICAL'
 cam_d.angle_y = math.radians(FR.VFOV)
 cam_d.clip_start = 0.05
+# Faz 7c: denetim görünümü: PV_CAM="x,y,z,hx,hy,hz,fov" (Blender uzayı) kamerayı değiştirir; PV_BOARD=1 tahtayı
+# (clips_spec.BOARD) yeşil kutu olarak ekler
+if os.environ.get("PV_CAM"):
+    _v = [float(x) for x in os.environ["PV_CAM"].split(",")]
+    cam.location = Vector(_v[:3])
+    cam.rotation_euler = (Vector(_v[3:6]) - Vector(_v[:3])).to_track_quat('-Z', 'Y').to_euler()
+    cam_d.angle_y = math.radians(_v[6])
+if os.environ.get("PV_BOARD"):
+    import clips_spec as CS  # noqa: E402
+    _b = CS.BOARD
+    bpy.ops.mesh.primitive_cube_add(location=((_b["x0"] + _b["x1"]) / 2, _b["y"] + _b["depth"] / 2, (_b["z0"] + _b["z1"]) / 2))
+    _o = bpy.context.active_object
+    _o.scale = ((_b["x1"] - _b["x0"]) / 2, _b["depth"] / 2, (_b["z1"] - _b["z0"]) / 2)
+    _m = bpy.data.materials.new("PV_Board")
+    _m.diffuse_color = (0.13, 0.3, 0.22, 1)
+    _m.use_nodes = True
+    _m.node_tree.nodes["Principled BSDF"].inputs[0].default_value = (0.13, 0.3, 0.22, 1)
+    _o.data.materials.append(_m)
 
 REST = getattr(S, "REST_FACE", {})
 

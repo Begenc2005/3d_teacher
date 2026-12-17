@@ -9,6 +9,8 @@ namespace UmmanMekdep.Teacher
     ///   &lt;Side&gt;ArmTwist     = üst kolun (Shoulder'a göre) yerel dönüşünün upperArmShare'i: omuz başı köşeleri
     ///                         iki kemik arasında kiriş yerine yarım açılı yayla döner, ceket omzu kabarmaz/çökmez.
     ///   &lt;Side&gt;ForeArmTwist = elin kendi ekseni etrafındaki bükümünün foreArmShare'i: bilek bükümü ön kola yayılır.
+    ///                         Faz 7c: 0,7 (önce 0,5): pronasyon/supinasyon gerçekte ön kolun alt ucunda (radius) olur;
+    ///                         avuç yukarı jestlerde elin ön kol ucuna göre kendi burulması ±30° içinde kalır.
     /// Dinlenme dönüşleri SkinnedMeshRenderer bağlama pozlarından (bindpose) alınır: bileşen herhangi bir pozda
     /// eklenebilir, düzenleme modu önizlemeleri de <see cref="ApplyTo"/> ile aynı kuralı uygular.
     /// </summary>
@@ -18,7 +20,7 @@ namespace UmmanMekdep.Teacher
         public const string Prefix = "mixamorig:";
 
         [Range(0f, 1f)] public float upperArmShare = 0.5f;
-        [Range(0f, 1f)] public float foreArmShare = 0.5f;
+        [Range(0f, 1f)] public float foreArmShare = 0.7f;
 
         private sealed class Side
         {

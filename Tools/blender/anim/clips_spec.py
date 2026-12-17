@@ -80,18 +80,13 @@ def _soothe(z):
 
 # Faz 7: sınıf tahtası (sahnede gerçek nesne; Unity TeacherBoard.cs aynı sayıları kullanır, Unity'de (-x, z, -y)).
 # Öğretmenin sağında (izleyicinin solunda), yüzü öğrenciye dönük dikey düzlem; y = düzlemin derinliği (+ geride).
-# x0..x1, z0..z1: yeşil yüzey (çerçeve dışarıda, frame m). POINT_BOARD = gösterilen nokta (yüzeyde).
+# x0..x1, z0..z1: yeşil yüzey (çerçeve dışarıda, frame m). BOARD_POINT = gösterilen nokta (yüzeyde).
 # Faz 7a: yüzey öğretmene doğru genişledi (iç kenar x1 -0.42 -> -0.22; Unity SurfaceX0 0.22)
-BOARD = dict(x0=-1.75, x1=-0.22, z0=0.92, z1=1.82, y=0.06, frame=0.045, depth=0.03)
-BOARD_POINT = (-0.74, 0.06, 1.46)
-# Gösteren el (Faz 7b): avuç merkezi tahta yüzeyinin 18 cm önünde (BOARD_CLEAR; erkekte başparmak ucu ~9 cm), noktanın sağ-önünde; parmaklar
-# noktaya doğru ama tahtaya paralele yakın (y bileşeni kısık: parmak uçları da yüzeyden uzak), avuç tahtaya dönük
-# ve hafif yukarı (başparmak aşağı-yana: tahtaya uzanmaz); dirsek aşağı ve öne (geride kalan dirsek/ön kol genişleyen tahtanın içine giriyordu).
-BOARD_CLEAR = 0.18
-_bp_hand = (-0.50, BOARD["y"] - BOARD_CLEAR, 1.33)
-_bp_dir = (BOARD_POINT[0] - _bp_hand[0], 0.0, BOARD_POINT[2] - _bp_hand[2])
-POINT_BOARD_R = dict(pos=_bp_hand, fwd=_bp_dir, palm=(-0.2, 0.8, 0.45), pole=(-0.25, -0.75, -0.6), fingers=0.3,
-                     space="abs")
+# Faz 7c: tahta öğretmen düzleminin 70 cm gerisinde (öğretmen tahtanın önünde durur): point_board doğal mocap
+# sunma hareketidir (kol/el IK'sı yok), el tahtaya hiçbir karede yaklaşmaz. Faz 7b'deki eli tahtadan uzak tutan
+# IK hedefi (BOARD_CLEAR, POINT_BOARD_R) kaldırıldı.
+BOARD = dict(x0=-1.75, x1=-0.22, z0=0.92, z1=1.82, y=0.70, frame=0.045, depth=0.03)
+BOARD_POINT = (-0.95, 0.70, 1.40)
 # Gözler tahtaya bu normalleştirilmiş zaman aralığında bakar (klip karesi / son kare); baş klipte döner
 POINT_BOARD_LOOK = (0.08, 0.52)
 
@@ -124,6 +119,11 @@ PALM_GUARD = dict(max_deg=52.0, apart=0.10)
 PALM_NF = {"male": {"Left": (-0.349, 0.314, 0.883), "Right": (-0.165, 0.178, -0.970)},
            "female": {"Left": (-0.470, 0.427, 0.773), "Right": (-0.122, 0.130, -0.984)}}
 
+# Faz 7c: bilek insan sınırı (doğal dinlenme pozuna göre, derece): fleksiyon/ekstansiyon ve radyal/ulnar sapma
+# knee'ye kadar aynen, üstü yumuşakça limit'e yaklaşır (build_clips.wrist_limit). Unity testi (çalışma anında, Humanoid
+# yeniden hedeflemesi ve ArmHelperBones sonrası) fleks 60°, sapma 25°'de uyarır: burada pay bırakılır.
+WRIST_LIMIT = dict(flex=48.0, flex_knee=30.0, dev=18.0, dev_knee=10.0)
+
 # el bu yüksekliğin (m) altına inerken birleşik-el pozuna karışır: (tam karışım, başlangıç)
 LOW_Z = (1.03, 1.13)
 
@@ -152,19 +152,16 @@ CLIPS = {
     # Baş sallama (mocap): tek, yumuşak «evet»
     "nod": dict(kind="mocap", src="m_gestic_listen_accept_01", seg=[(18, 58, 30)], head_damp=1.0, edge=6,
                 hands=CLASP),
-    # Faz 7: tahtayı gösterme (mocap zamanlaması): tahta artık sahnede gerçek bir nesne (BOARD; Unity TeacherBoard).
-    # Sağ el (avuç merkezi, dünya uzayında sabit) tahtadaki BOARD_POINT'e uzanır: parmaklar noktaya, avuç yukarı-öne
-    # açık ("şuraya bakın"); gövde tahtaya hafif döner, baş ve gözler tahtaya bakar (gözler: GazeController,
-    # POINT_BOARD_LOOK), el tahtada dururken baş öğrenciye döner, sonra el iner. Sol kol yana sarkar. Kadraj
-    # düzeltmesi (fit_frame) yok: kamera kadrajı klip sınırlarından hesaplanır (TeacherFraming).
+    # Faz 7c: tahtayı gösterme = doğal mocap sunma hareketi (açık avuç, dirsek hafif bükük, omuz doğal), kol ve el
+    # mocap'teki gibi: tahta öğretmenin 70 cm gerisinde olduğundan kol/el IK'sı, kol genliği kısma ya da nişan yok
+    # (el tahtadan ~50 cm uzakta kalır). Yalnızca gövde ve baş tahtaya döner (gözler: GazeController,
+    # POINT_BOARD_LOOK). Kadraj düzeltmesi (fit_frame) yok: kamera kadrajı klip sınırlarından hesaplanır (TeacherFraming).
     "point_board": dict(kind="mocap", src="m_gestic_presentation_right_01",
-                        warp=[(0, 20), (27, 70), (58, 100), (76, 128), (90, 150)], head_damp=0.3, low_to_clasp=True,
+                        warp=[(0, 20), (27, 70), (58, 100), (76, 128), (90, 150)], head_damp=0.3,
                         edge=16, torso_damp=0.35, fit=False,
-                        spine=[(0, (0, 0, 0)), (20, (1, -14, 0)), (63, (1, -14, 0)), (83, (0, 0, 0)), (90, (0, 0, 0))],
-                        head=[(0, (0, 0, 0)), (9, (0, -24, 0)), (20, (-2, -52, 0)), (43, (-2, -52, 0)), (56, (0, -6, 0)),
-                              (90, (0, 0, 0))],
-                        arm_ik={"R": (POINT_BOARD_R, [(0, 0.0), (8, 0.45), (22, 1.0), (68, 1.0), (90, 0.0)]),
-                                "L": (SIDE, [(0, 0.0), (14, 1.0), (72, 1.0), (90, 0.0)])}),
+                        spine=[(0, (0, 0, 0)), (20, (1, -18, 0)), (63, (1, -18, 0)), (83, (0, 0, 0)), (90, (0, 0, 0))],
+                        head=[(0, (0, 0, 0)), (9, (0, -26, 0)), (20, (-2, -56, 0)), (43, (-2, -56, 0)), (56, (0, -6, 0)),
+                              (90, (0, 0, 0))]),
     # Açıklama (mocap, kadın oyuncu): iki avuç açık, göğüs önünde açıklayıcı jest
     # Faz 4b: mocap'te bilekler göğüs önünde çapraz geçiyordu (ön kol gövdeye 25-27 mm giriyordu); iki avuç
     # yukarı-içe açık, eller omuz genişliğinde ayrı "şöyle düşünün" anlatımı. Mocap %20 kalır (canlılık).

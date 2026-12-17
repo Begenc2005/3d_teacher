@@ -30,6 +30,27 @@ ONLY = set(argv[2:])
 os.makedirs(OUT_DIR, exist_ok=True)
 
 RIG = bpy.data.objects["Armature"]
+
+
+def wrist_angles(side, fore, hand, mid, index, pinky):
+    """Faz 7c: (fleksiyon, sapma) derece: ön kol yönünün (dirsek->bilek) elin kendi çerçevesindeki açıları
+    (Y = bilek->orta parmak kökü, a = serçe->işaret kökü, n = Y x a; sol el aynalı). Unity WristProbe.Angles ile aynı."""
+    y = (mid - hand).normalized()
+    a = index - pinky
+    a = (a - y * a.dot(y)).normalized()
+    n = a.cross(y) if side == "Left" else y.cross(a)
+    f = (hand - fore).normalized()
+    fy = f.dot(y)
+    return math.degrees(math.atan2(f.dot(n), fy)), math.degrees(math.atan2(f.dot(a), fy))
+
+
+# Faz 7c: bilek açılarının sıfırı ağların bağlı olduğu doğal dinlenme pozudur (Unity testi bağlama pozuna göre ölçer)
+WRIST_REST = {}
+for _s in ("Left", "Right"):
+    _h = {k: RIG.data.bones["mixamorig:" + _s + k].head_local.copy()
+          for k in ("ForeArm", "Hand", "HandMiddle1", "HandIndex1", "HandPinky1")}
+    WRIST_REST[_s] = wrist_angles(_s, _h["ForeArm"], _h["Hand"], _h["HandMiddle1"], _h["HandIndex1"], _h["HandPinky1"])
+print("BILEK DINLENME", {k: tuple(round(x, 1) for x in v) for k, v in WRIST_REST.items()})
 # klipler Unity Humanoid referansı olan A-poz dinlenmesine göre üretilir (ağların bağlı olduğu doğal poz değil);
 # gövde vekili yalnız gövde kemiklerine bağlı yüzleri kullanır, onların dinlenmesi iki pozda aynıdır
 apose.restore(RIG)
@@ -376,7 +397,7 @@ def apply_arm_ik(name, spec, q, i):
             t["fingers"] = None
             fj = [IDX[n] for n in FINGERS if n.startswith(P + side)]
             before = q[fj].copy()
-            solve_arm(q, side, interp_arm(cur, t, w))
+            solve_arm_limited(q, side, interp_arm(cur, t, w))
             if os.environ.get("HAND_DEBUG") == name and i == 30:
                 W_, P_ = fk(q)
                 print("IK hedef", tuple(round(x, 3) for x in Vector(t["pos"]) + CHEST_REST), "w", round(w, 2),
@@ -755,6 +776,107 @@ def solve_arm(q, side, spec):
             q[IDX[n]] = curl_q(MOCAP_IDLE[IDX[n]], min(k, 1.5) if "Thumb" in n else k)
 
 
+def solve_arm_limited(q, side, spec, iters=4):
+    """Faz 7c: IK hedefli kol (jest anahtarları, arm_ik): tarifteki el yönü bileği insan dışı açıya zorlarsa (ör.
+    çeneye dokunan elde 60-80° sapma) el bilek sınırına (C.WRIST_LIMIT) çekilir ve kol, AVUÇ MERKEZİ hedefte kalacak
+    şekilde yeniden çözülür: bilek kırılmaz, el ön kolun devamı olur, temas noktası (çene, göğüs) yerinde kalır.
+    Çakışma itmesi ve kadraj düz solve_arm kullanır (yakınsar); bilek sınırı onlardan sonra wrist_limit ile gelir."""
+    lim = C.WRIST_LIMIT
+    solve_arm(q, side, spec)
+    sp = "chest" if spec["space"] == "chest" else "world"
+    for _ in range(iters):
+        (f0, d0), (f1, d1) = wrist_limit_frame(q, side, lim)
+        if abs(f0 - f1) < 0.5 and abs(d0 - d1) < 0.5:
+            break
+        W, Pz = fk(q)
+        M = W[P + side + "Hand"] @ HAND_OFS[side].inverted()
+        fwd, palm = M.col[1], M.col[2]
+        if sp == "chest":
+            di = (W[P + "Spine2"] @ REST_W[P + "Spine2"].inverted()).inverted()
+            fwd, palm = di @ fwd, di @ palm
+        s2 = dict(spec, fwd=tuple(fwd), palm=tuple(palm), fingers=None)
+        solve_arm(q, side, s2)
+    wrist_limit_frame(q, side, lim)
+
+
+def _soft(x, limit, knee):
+    """Yumuşak sınır: |x| <= knee aynen, üstü limit'e asimptotik yaklaşır (sürekli ve türevi sürekli)."""
+    ax = abs(x)
+    if ax <= knee:
+        return x
+    if limit <= knee:
+        return math.copysign(limit, x)   # sert sınır (diz = sınır)
+    return math.copysign(knee + (limit - knee) * math.tanh((ax - knee) / (limit - knee)), x)
+
+
+def wrist_now(W, Pz, side):
+    g = lambda k: Pz[P + side + k]  # noqa: E731
+    fl, dv = wrist_angles(side, g("ForeArm"), g("Hand"), g("HandMiddle1"), g("HandIndex1"), g("HandPinky1"))
+    r = WRIST_REST[side]
+    return fl - r[0], dv - r[1]
+
+
+def wrist_limit_frame(q, side, lim):
+    """Elin ön kola göre fleksiyon/sapmasını yumuşak sınıra çeker: el kendi bilek ekleminde (el çerçevesinin a ve n
+    eksenleri çevresinde) döner; konum, ön kol ve parmakların ele göre duruşu değişmez. Döndürülen: (önce, sonra)."""
+    hand = P + side + "Hand"
+    W, Pz = fk(q)
+    f0, d0 = wrist_now(W, Pz, side)
+    for _ in range(8):
+        fl, dv = wrist_now(W, Pz, side)
+        tf = _soft(f0, lim["flex"], lim["flex_knee"])
+        td = _soft(d0, lim["dev"], lim["dev_knee"])
+        if abs(fl - tf) < 0.05 and abs(dv - td) < 0.05:
+            break
+        y = (Pz[P + side + "HandMiddle1"] - Pz[hand]).normalized()
+        a = Pz[P + side + "HandIndex1"] - Pz[P + side + "HandPinky1"]
+        a = (a - y * a.dot(y)).normalized()
+        n = a.cross(y) if side == "Left" else y.cross(a)
+        # Jacobi: 1° deneme döndürmeleriyle açı değişimi (işaretler el/taraf çerçevesine göre)
+        J = []
+        for ax in (a, n):
+            qq = q.copy()
+            set_world(qq, W, hand, Matrix.Rotation(math.radians(1.0), 3, ax) @ W[hand])
+            W2, P2 = fk(qq)
+            f2, d2 = wrist_now(W2, P2, side)
+            J.append((f2 - fl, d2 - dv))
+        det = J[0][0] * J[1][1] - J[1][0] * J[0][1]
+        if abs(det) < 1e-6:
+            break
+        ef, ed = tf - fl, td - dv
+        ta = (ef * J[1][1] - ed * J[1][0]) / det
+        tn = (ed * J[0][0] - ef * J[0][1]) / det
+        R = Matrix.Rotation(math.radians(ta), 3, a) @ Matrix.Rotation(math.radians(tn), 3, n)
+        set_world(q, W, hand, R @ W[hand])
+        W, Pz = fk(q)
+    return (f0, d0), wrist_now(W, Pz, side)
+
+
+def wrist_limit(name, clip, lim=None):
+    """Faz 7c: bütün karelerde iki bilek insan sınırında (C.WRIST_LIMIT; Unity TeacherWristRuntimeTests)."""
+    lim = lim or C.WRIST_LIMIT
+    worst = {s: [0.0, 0.0, 0.0, 0.0] for s in SIDES.values()}
+    for i in range(clip.shape[0]):
+        for s_ in SIDES.values():
+            (f0, d0), (f1, d1) = wrist_limit_frame(clip[i], s_, lim)
+            w = worst[s_]
+            w[0], w[1] = max(w[0], abs(f0)), max(w[1], abs(d0))
+            w[2], w[3] = max(w[2], abs(f1)), max(w[3], abs(d1))
+    print("BILEK %-13s " % name + "  ".join("%s fleks %.1f->%.1f sapma %.1f->%.1f" % (s_[0], w[0], w[2], w[1], w[3]) for s_, w in worst.items()))
+
+
+def wrist_report(name, clip):
+    """Yalnız ölçer (değiştirmez): kaydedilen klipte iki bileğin en büyük |fleksiyon| / |sapma|'sı."""
+    worst = {s_: [0.0, 0.0] for s_ in SIDES.values()}
+    for q in clip:
+        W, Pz = fk(q)
+        for s_ in SIDES.values():
+            fl, dv = wrist_now(W, Pz, s_)
+            worst[s_][0] = max(worst[s_][0], abs(fl))
+            worst[s_][1] = max(worst[s_][1], abs(dv))
+    print("BILEK %-13s " % name + "  ".join("%s fleks %.1f sapma %.1f" % (s_[0], w[0], w[1]) for s_, w in worst.items()))
+
+
 def key_value(keys, f, field, default):
     for (f0, k0), (f1, k1) in zip(keys, keys[1:]):
         if f0 <= f <= f1:
@@ -800,7 +922,7 @@ def build_keys(name, spec, breath):
                         s_["palm"] = tuple(chest_to_world(W, Pz, s_["palm"], "chest", True))
                         s_["pole"] = tuple(chest_to_world(W, Pz, s_["pole"], "chest", True))
                         s_["space"] = "world"
-            solve_arm(q, side, interp_arm(a, b, u))
+            solve_arm_limited(q, side, interp_arm(a, b, u))
         a, b, u = key_value(keys, f, "smile", 0.0)
         smile[f] = a + (b - a) * u
         keep_fixed(q)
@@ -1042,6 +1164,9 @@ for name in order_names:
     spec = C.CLIPS[name]
     if spec["kind"] == "idle":
         results[name] = build_idle(name, spec)
+        # Faz 7c: birleşik ellerin dinlenme pozu da bilek sınırında (sağ el ulnar sapması 27,7° idi); bütün klipler
+        # bu pozda başlar ve biter
+        wrist_limit(name, results[name][0])
         # klipler bu pozda başlar ve biter
         IDLE = results[name][0][0].copy()
         IDLE_ARM = {s: idle_arm_spec(s) for s in SIDES.values()}
@@ -1073,6 +1198,7 @@ for name in order_names:
         # kadraj ile gövdeye girmeme çelişirse önce kadraj (kılavuz: eller pencerede); kalan küçük
         # temaslar check_clips raporunda izlenir
         fit = C.CLIPS[name].get("fit", True)    # Faz 7: point_board tahtaya uzanır, kadraj ona uyar
+        wrist_limit(name + "/ilk", results[name][0])   # Faz 7c: gövde itmesi sınırlı bilekle ölçsün
         for _ in range(2):
             push_out(name, results[name][0])
             if fit:
@@ -1089,6 +1215,8 @@ for name in order_names:
             for c_ in PROBE.chars:
                 c_.fwd_bias = 0.8
         palm_guard(name, results[name][0])
+        wrist_limit(name, results[name][0])
+        push_out(name, results[name][0], iters=6)   # bilek döndüyse parmaklar gövdeye girmesin
         mesh_report(name, results[name][0])
     if os.environ.get("HAND_DEBUG") == name:
         W_, P_ = fk(results[name][0][30])
@@ -1101,6 +1229,16 @@ for name in order_names:
         clip, _ = ER.despike(clip, ORDER)
         clip = ER.repair(clip, IDLE, ORDER, ER.EDGE_BY_CLIP.get(name, ER.EDGE))
     gaze_lift(name, clip)
+    if name != "idle_breathe":
+        # Faz 7c: itme (düz kol IK'sı, yakınsıyor) ile bilek sınırı dönüşümlü; son söz bilek sınırının, ardından
+        # gerçek ağlarla çakışma ölçülür (check_clips her karede ayrıca denetler)
+        for k_ in range(3):
+            wrist_limit(name + "/son%d" % k_, clip)
+            if PROBE is not None:
+                push_out(name + "/son%d" % k_, clip, iters=6)
+        wrist_limit(name + "/son", clip)
+        mesh_report(name + "/son", clip, step=1)
+    wrist_report(name + "/kayıt", clip)          # kaydedilen klip: itme bilek sınırlı IK ile (solve_arm_limited)
     np.savez_compressed(os.path.join(OUT_DIR, name + ".npz"), bones=np.array(ORDER), quats=clip.astype(np.float32),
                         smile=smile.astype(np.float32), fps=np.array(C.FPS), loop=np.array(name in C.LOOPING))
     print("KLIP %-13s kare %4d  süre %.2f sn" % (name, clip.shape[0], (clip.shape[0] - 1) / C.FPS))
