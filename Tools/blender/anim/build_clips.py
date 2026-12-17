@@ -575,6 +575,274 @@ def palm_guard(name, clip):
     print("AVUÇ %-13s %s" % (name, " | ".join(report) if report else "düzeltme yok"))
 
 
+HAND_CAM = Vector(FR.camera(FR.PREVIEW_CAM)[0])
+HINGE = {}
+
+
+def learn_hinge():
+    """Dirsek menteşe ekseni, üst kolun kendi çerçevesinde (idle pozundan; Unity HandSemantics.Rig.LearnHinge)."""
+    W, Pz = fk(IDLE)
+    for s_ in SIDES.values():
+        u = (Pz[P + s_ + "ForeArm"] - Pz[P + s_ + "Arm"]).normalized()
+        d = (Pz[P + s_ + "Hand"] - Pz[P + s_ + "ForeArm"]).normalized()
+        HINGE[s_] = W[P + s_ + "Arm"].inverted() @ u.cross(d).normalized()
+
+
+def hand_state(W, Pz, side):
+    """Avuç normali n (eklem çerçevesi: parmak kökleri düzlemine dik, avuç içine), parmak yönü f, avuç merkezi c,
+    ön kol ekseni d ve ön kol burulması (derece; pronasyon -, supinasyon +, avuç içe = 0)."""
+    s = 1.0 if side == "Right" else -1.0
+    f, a, u, c = palm_frame(Pz, side)
+    st = dict(n=-s * u, f=f, a=a, u=u, c=c, s=s, S=Pz[P + side + "Arm"].copy(), E=Pz[P + side + "ForeArm"].copy(),
+              Wr=Pz[P + side + "Hand"].copy(), h=W[P + side + "Arm"] @ HINGE[side])
+    return _twist(st)
+
+
+def _twist(st):
+    s, n = st["s"], st["n"]
+    d = (st["Wr"] - st["E"]).normalized()
+    h = st["h"]
+    ref = -s * (h - d * h.dot(d)).normalized()
+    nn = (n - d * n.dot(d)).normalized()
+    st["d"] = d
+    st["tw"] = s * math.degrees(math.atan2(ref.cross(nn).dot(d), ref.dot(nn)))
+    return st
+
+
+def _body_dir(Pz, c):
+    hips, neck = Pz[P + "Hips"], Pz[P + "Neck"]
+    ax = neck - hips
+    k = max(0.0, min(1.0, (c - hips).dot(ax) / ax.length_squared))
+    return (hips + ax * k - c).normalized()
+
+
+def _rotv(v, axis, ang):
+    """v'yi axis (birim) çevresinde ang (radyan) döndür (Rodrigues)."""
+    ca, sa = math.cos(ang), math.sin(ang)
+    return v * ca + axis.cross(v) * sa + axis * axis.dot(v) * (1 - ca)
+
+
+def contract_turn(st, kind, Pz, side, other, lim, still=True):
+    """Sözleşmeyi sağlayan en küçük ön kol döndürmesi (derece, burulmaya eklenecek; |burulma| <= twist kalır).
+    Döndürülen (açı, sağlandı mı, puan, (alt, üst)): alt/üst = açıyı içeren kesintisiz uygun döndürme aralığı.
+    Sağlanamıyorsa puanı en yüksek olan açı ve (açı, açı). Yalnız open/present."""
+    d, c, s = st["d"], st["c"], st["s"]
+    cam = (HAND_CAM - c).normalized()
+    body = _body_dir(Pz, c)
+    board = (Vector(C.BOARD_POINT) - c).normalized()
+    hz, sz = Pz[P + "Hips"].z, Pz[P + "Spine2"].z
+    _, _, _, oc = palm_frame(Pz, other)
+    # "tepsi" (palm_guard, TeacherPalmTests): karın hizasında, öbür elden ayrı ve DURAN el avucu fazla yukarı açmasın
+    tray = still and (hz - 0.10 < c.z < sz + 0.05) and (c - oc).length > C.PALM_GUARD["apart"]
+    tw = st["tw"]
+    lo_t, hi_t = int(math.ceil(-lim["twist"] - tw)), int(math.floor(lim["twist"] - tw))
+    cand = list(range(max(-180, lo_t), min(180, hi_t) + 1, 2))
+    okv, scv = [], []
+    for dt in cand:
+        ang = math.radians(s * dt)          # burulma s*açı kadar değişir
+        n = _rotv(st["n"], d, ang)
+        if kind == "open":
+            sc = n.z + n.dot(cam)
+            ok = sc >= lim["open"] and n.dot(body) <= lim["body"] and n.z >= -lim["down"]
+        else:
+            sc = max(n.dot(cam), n.dot(board))           # açık avuç öğrenciye ya da tahtaya sunar
+            ok = sc >= lim["present"] and n.dot(body) <= lim["body"]
+        if ok and tray:
+            f, a, u = (_rotv(st[x], d, ang) for x in ("f", "a", "u"))
+            el = max(math.degrees(math.asin(max(-1.0, min(1.0, (f * x + a * y + u * z).normalized().z))))
+                     for x, y, z in (nf[side] for nf in C.PALM_NF.values()))
+            ok = el <= lim["tray"]
+        okv.append(ok)
+        scv.append(sc - 0.5 * max(0.0, n.dot(body) - lim["body"]) - 0.5 * max(0.0, -n.z - lim["down"]))
+    if not cand:
+        return 0.0, False, -9.0, (0.0, 0.0)
+    good = [i for i, ok in enumerate(okv) if ok]
+    if not good:
+        i = int(np.argmax(scv))
+        return float(cand[i]), False, scv[i], (float(cand[i]), float(cand[i]))
+    i = min(good, key=lambda j: abs(cand[j]))
+    lo = hi = i
+    while lo > 0 and okv[lo - 1]:
+        lo -= 1
+    while hi < len(cand) - 1 and okv[hi + 1]:
+        hi += 1
+    return float(cand[i]), True, scv[i], (float(cand[lo]), float(cand[hi]))
+
+
+def _flex_state(st, phi):
+    """El bilekte kendi a ekseni (serçe->işaret) çevresinde phi derece döner (bilek fleksiyonu/ekstansiyonu)."""
+    if phi == 0:
+        return st
+    out = dict(st)
+    r = math.radians(phi)
+    for k in ("n", "f", "u"):
+        out[k] = _rotv(st[k], st["a"], r)
+    return _twist(out)
+
+
+def _flex_of(st):
+    """Bilek fleksiyonu (derece, wrist_angles ile aynı tanım, doğal dinlenmeye göre)."""
+    y, a, d = st["f"], st["a"], st["d"]
+    nw = a.cross(y) if st["s"] < 0 else y.cross(a)
+    return math.degrees(math.atan2(d.dot(nw), d.dot(y))) - WRIST_REST["Right" if st["s"] > 0 else "Left"][0]
+
+
+def contract_flex(st, kind, Pz, side, other, lim, still):
+    """Burulma sınırı içinde sağlanamayan tutuşta en küçük bilek fleks/ekstansiyon değişimi (|fleks| <= flex kalır):
+    ör. avuç yukarı elde parmak uçları hafif kalkar, avuç öğrenciye döner."""
+    f0 = _flex_of(st)
+    for k in range(5, int(lim["flex_turn"]) + 1, 5):
+        for sg in (1, -1):
+            st2 = _flex_state(st, sg * k)
+            if abs(_flex_of(st2)) > lim["flex"] and abs(_flex_of(st2)) > abs(f0):
+                continue
+            if contract_turn(st2, kind, Pz, side, other, lim, still)[1]:
+                return float(sg * k)
+    return 0.0
+
+
+def _flex_hand(q, side, phi):
+    if abs(phi) < 1e-4:
+        return
+    hd = P + side + "Hand"
+    W, Pz = fk(q)
+    _, a, _, _ = palm_frame(Pz, side)
+    set_world(q, W, hd, Matrix.Rotation(math.radians(phi), 3, a) @ W[hd])
+
+
+def _turn_forearm(q, side, deg):
+    """Ön kol + el, ön kol ekseni çevresinde (yarısı ön kolda, yarısı elde; palm_guard gibi): burulma deg kadar
+    değişir, el konumu, bilek fleks/sapması ve parmakların ele göre duruşu değişmez."""
+    if abs(deg) < 1e-4:
+        return
+    fa, hd = P + side + "ForeArm", P + side + "Hand"
+    s = 1.0 if side == "Right" else -1.0
+    _, Pz = fk(q)
+    axis = (Pz[hd] - Pz[fa]).normalized()
+    R = Matrix.Rotation(math.radians(s * deg * 0.5), 3, axis)
+    rot_world(q, fa, R)
+    rot_world(q, hd, R)
+
+
+def _spread(want, full, N):
+    """İşaretli istek dizisini zamanda genişletir ve yumuşatır; tam ağırlıklı karelerde isteğin tamamı kalır."""
+    wide = np.array([max(want[max(0, i - 5):i + 6], key=abs) for i in range(N)])
+    ker = np.exp(-0.5 * (np.arange(-7, 8) / 2.5) ** 2)
+    ker /= ker.sum()
+    out = np.convolve(np.pad(wide, 7, mode="edge"), ker, mode="valid")
+    out[full] = np.where(np.abs(want[full]) > np.abs(out[full]), want[full], out[full])
+    return out
+
+
+def rate_limit(x, lo, hi, step, iters=600):
+    """x: istenen dizi; lo/hi: kare başına izinli aralık. Kareden kareye |fark| <= step olan, aralıklar içinde, x'e yakın
+    dizi: aralıklardan türeyen alt/üst zarfa kırpılır (zarflar step-Lipschitz), sonra aşan komşu çiftler ortalamaya
+    çekilir (zarf içinde kalır). Aralıklar birbiriyle çelişirse zarfların ortası."""
+    x = np.array(x, float)
+    N = len(x)
+    dist = np.abs(np.arange(N)[:, None] - np.arange(N)[None, :]) * step
+    up = (np.asarray(hi, float)[None, :] + dist).min(1)
+    dn = (np.asarray(lo, float)[None, :] - dist).max(1)
+    mid = 0.5 * (up + dn)
+    up, dn = np.maximum(up, mid), np.minimum(dn, mid)
+    x = np.clip(x, dn, up)
+    for _ in range(iters):
+        if np.abs(np.diff(x)).max() <= step + 1e-3:
+            break
+        for par in (0, 1):
+            j = np.arange(par, N - 1, 2)
+            dl = x[j + 1] - x[j]
+            ex = np.maximum(0.0, np.abs(dl) - step) * np.sign(dl) * 0.5
+            x[j] += ex
+            x[j + 1] -= ex
+    return x
+
+
+def hand_contract(name, clip, lim=None):
+    """Faz 7d: el yönü sözleşmesi (C.HAND_CONTRACT; Unity TeacherHandSemanticsTests aynı ölçüyle denetler).
+    (1) Jest karelerinde (el idle konumundan uzakta ve dinlenme yüksekliğinin üstünde) avuç sözleşmeye gelir:
+    open = avuç yukarı/öğrenciye, gövdeye ve aşağı değil; present = kameraya/tahtaya; ön kol ekseni çevresinde (yarısı
+    ön kolda, yarısı elde) burulma sınırı içinde kalan en küçük döndürmeyle. Döndürme zamanda genişletilip yumuşatılır
+    (avuç el yola çıkarken döner, varınca hazır). (2) Tüm karelerde |burulma| <= twist (ters dönmüş el en kısa yoldan
+    geri), (3) kareden kareye burulma adımı <= step: jest karelerinin uygun burulma aralıklarından türeyen zarf + komşu
+    ortalaması. El konumu, bilek fleks/sapması ve parmakların ele göre duruşu değişmez. Burulma sınırı içinde
+    sağlanamayan tutuşta önce bilek fleks/ekstansiyonu en az değişir (insan sınırı içinde: ör. avuç yukarı elde parmak
+    uçları hafif kalkar, avuç öğrenciye döner); yine sağlanamayanlar raporlanır."""
+    lim = lim or C.HAND_LIMIT
+    if not HINGE:
+        learn_hinge()
+    kind = C.HAND_CONTRACT.get(name.split("/")[0], "rest")
+    N = len(clip)
+    Wi, Pi = fk(IDLE)
+    taper = np.array([smooth(min(i, N - 1 - i) / 6.0) for i in range(N)])
+    report = []
+    for side, other in (("Right", "Left"), ("Left", "Right")):
+        rest_c = hand_state(Wi, Pi, side)["c"]
+        poses = [fk(clip[i]) for i in range(N)]
+        sts = [hand_state(W, Pz, side) for W, Pz in poses]
+        dist = np.array([(st["c"] - rest_c).length for st in sts])
+        dmax = dist.max()
+        gw = np.zeros(N)
+        cs = np.array([tuple(st["c"]) for st in sts])
+        vel = np.linalg.norm(np.gradient(cs, axis=0), axis=1) * C.FPS
+        # duran el: hızı tray_v'nin altında kalan en az tray_n karelik dizinin (+-2 kare) içinde
+        slow = vel < lim["tray_v"]
+        still = np.zeros(N, bool)
+        i = 0
+        while i < N:
+            j = i
+            while j < N and slow[j]:
+                j += 1
+            if j - i >= lim["tray_n"]:
+                still[max(0, i - 2):min(N, j + 2)] = True
+            i = max(j, i + 1)
+        if kind in ("open", "present") and dmax >= 0.12:
+            for i in range(N):
+                # jest karesi = tutuş: el idle'dan uzakta (>= hold_d * en uzak), dinlenme yüksekliğinin üstünde ve
+                # yavaş (<= hold_v m/s); burada paylı (Unity testi sınırın kendisini denetler)
+                h = smooth((sts[i]["c"].z - (rest_c.z - lim["hold_z"] - 0.05)) / 0.03)
+                v = smooth((lim["hold_v"] + 0.25 - vel[i]) / 0.15)
+                gw[i] = smooth((dist[i] / dmax - lim["hold_d"] + 0.15) / 0.1) * h * v
+        full = gw >= 1.0
+        flex = np.zeros(N)
+        for i in np.nonzero(full)[0]:
+            if not contract_turn(sts[i], kind, poses[i][1], side, other, lim, still[i])[1]:
+                flex[i] = contract_flex(sts[i], kind, poses[i][1], side, other, lim, still[i])
+        if np.abs(flex).max() > 0:
+            flex = _spread(flex, full, N) * taper
+            for i in range(N):
+                _flex_hand(clip[i], side, float(flex[i]))
+            poses = [fk(clip[i]) for i in range(N)]
+            sts = [hand_state(W, Pz, side) for W, Pz in poses]
+        want = np.zeros(N)
+        miss = 0
+        tw0 = np.array([st["tw"] for st in sts])      # (-180, 180]: anatomik aralık dışı = ters dönmüş el
+        lo = np.full(N, -lim["twist"])
+        hi = np.full(N, lim["twist"])
+        for i in np.nonzero(gw > 0.0)[0]:
+            dt, ok, _, (a_, b_) = contract_turn(sts[i], kind, poses[i][1], side, other, lim, still[i])
+            want[i] = dt
+            if full[i]:
+                lo[i], hi[i] = tw0[i] + a_, tw0[i] + b_
+                miss += not ok
+        turn = _spread(want, full, N) * taper
+        tw = np.clip(tw0 + turn, -lim["twist"], lim["twist"])
+        tw[0], tw[-1] = tw0[0], tw0[-1]       # uçlar idle'a yakın (sözleşme aralıkları önce gelir)
+        tw = rate_limit(tw, lo, hi, lim["step"])
+        delta = (tw - tw0 + 180.0) % 360.0 - 180.0      # en kısa döndürme (ters dönmüş el en kısa yoldan geri)
+        for i in range(N):
+            _turn_forearm(clip[i], side, float(delta[i]))
+        after = np.array([hand_state(*fk(clip[i]), side)["tw"] for i in range(N)])
+        if os.environ.get("HC_DEBUG"):
+            for i in range(N):
+                print("HCD %s %s %3d gw %.2f v %.2f want %+6.1f tw0 %+6.1f plan %+6.1f after %+6.1f" % (
+                    name, side[0], i, gw[i], vel[i], want[i], tw0[i], tw[i], after[i]))
+        report.append("%s bilek en çok %.0f°, döndürme en çok %.0f°, burulma %+.0f..%+.0f, adım %.1f%s" % (
+            side[0], np.abs(flex).max(), np.abs(delta).max(), after.min(), after.max(), np.abs(np.diff(after)).max(),
+            (", sağlanamayan %d kare" % miss) if miss else ""))
+    print("EL %-15s %-7s %s" % (name, kind, " | ".join(report)))
+
+
 def flow(clip, sigma=1.6):
     """Anahtarlı klipleri akıcılaştırır: (1) kemik başına zamanda Gauss yumuşatma (anahtarlarda tam durma olmasın),
     (2) zincir boyunca gecikme (örtüşen hareket), (3) uçlar yine idle."""
@@ -817,36 +1085,31 @@ def wrist_now(W, Pz, side):
 
 
 def wrist_limit_frame(q, side, lim):
-    """Elin ön kola göre fleksiyon/sapmasını yumuşak sınıra çeker: el kendi bilek ekleminde (el çerçevesinin a ve n
-    eksenleri çevresinde) döner; konum, ön kol ve parmakların ele göre duruşu değişmez. Döndürülen: (önce, sonra)."""
+    """Elin ön kola göre fleksiyon/sapmasını yumuşak sınıra çeker. Döndürülen: (önce, sonra).
+    Faz 7d: el, ön kol yönünü (dirsek->bilek) kendi çerçevesinde hedef açılara getiren EN KÜÇÜK döndürmeyle döner:
+    döndürme ekseni ön kola diktir, ön kol çevresindeki burulma (pronasyon/supinasyon) değişmez. Faz 7c'deki çözüm
+    elin a ve n eksenleri çevresinde Newton adımlarıydı; fleks/sapma yalnız iki serbestlik derecesini bağladığından
+    üçüncüsü (burulma) serbest kalıyor, büyük sapmada (encourage anahtarı: 76°) ilk adım eli ön kol çevresinde 208°
+    çeviriyordu (supinasyon +86° -> pronasyon -122°: el sırtı öğrenciye, parmaklar gövdeye). Konum, ön kol ve
+    parmakların ele göre duruşu değişmez."""
     hand = P + side + "Hand"
     W, Pz = fk(q)
     f0, d0 = wrist_now(W, Pz, side)
-    for _ in range(8):
+    r = WRIST_REST[side]
+    tf = math.radians(_soft(f0, lim["flex"], lim["flex_knee"]) + r[0])
+    td = math.radians(_soft(d0, lim["dev"], lim["dev_knee"]) + r[1])
+    for _ in range(3):
         fl, dv = wrist_now(W, Pz, side)
-        tf = _soft(f0, lim["flex"], lim["flex_knee"])
-        td = _soft(d0, lim["dev"], lim["dev_knee"])
-        if abs(fl - tf) < 0.05 and abs(dv - td) < 0.05:
+        if abs(fl + r[0] - math.degrees(tf)) < 0.05 and abs(dv + r[1] - math.degrees(td)) < 0.05:
             break
         y = (Pz[P + side + "HandMiddle1"] - Pz[hand]).normalized()
         a = Pz[P + side + "HandIndex1"] - Pz[P + side + "HandPinky1"]
         a = (a - y * a.dot(y)).normalized()
         n = a.cross(y) if side == "Left" else y.cross(a)
-        # Jacobi: 1° deneme döndürmeleriyle açı değişimi (işaretler el/taraf çerçevesine göre)
-        J = []
-        for ax in (a, n):
-            qq = q.copy()
-            set_world(qq, W, hand, Matrix.Rotation(math.radians(1.0), 3, ax) @ W[hand])
-            W2, P2 = fk(qq)
-            f2, d2 = wrist_now(W2, P2, side)
-            J.append((f2 - fl, d2 - dv))
-        det = J[0][0] * J[1][1] - J[1][0] * J[0][1]
-        if abs(det) < 1e-6:
-            break
-        ef, ed = tf - fl, td - dv
-        ta = (ef * J[1][1] - ed * J[1][0]) / det
-        tn = (ed * J[0][0] - ef * J[0][1]) / det
-        R = Matrix.Rotation(math.radians(ta), 3, a) @ Matrix.Rotation(math.radians(tn), 3, n)
+        fw = (Pz[hand] - Pz[P + side + "ForeArm"]).normalized()
+        # hedef açılardaki ön kol yönü, elin şimdiki çerçevesinde (wrist_angles'ın tersi)
+        want = (y + a * math.tan(td) + n * math.tan(tf)).normalized()
+        R = want.rotation_difference(fw).to_matrix()   # want -> fw: el döner, ön kol yönü hedef açıya gelir
         set_world(q, W, hand, R @ W[hand])
         W, Pz = fk(q)
     return (f0, d0), wrist_now(W, Pz, side)
@@ -1236,6 +1499,13 @@ for name in order_names:
             wrist_limit(name + "/son%d" % k_, clip)
             if PROBE is not None:
                 push_out(name + "/son%d" % k_, clip, iters=6)
+        # Faz 7d: el yönü sözleşmesi (ön kol ekseni çevresinde; bilek açıları değişmez), itme ile dönüşümlü
+        for k_ in range(2):
+            hand_contract(name + "/el%d" % k_, clip)
+            if PROBE is not None:
+                push_out(name + "/el%d" % k_, clip, iters=6)
+            wrist_limit(name + "/el%d" % k_, clip)
+        hand_contract(name + "/el", clip)
         wrist_limit(name + "/son", clip)
         mesh_report(name + "/son", clip, step=1)
     wrist_report(name + "/kayıt", clip)          # kaydedilen klip: itme bilek sınırlı IK ile (solve_arm_limited)

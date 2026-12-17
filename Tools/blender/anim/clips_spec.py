@@ -52,10 +52,17 @@ CHIN_VIA = dict(pos=(-0.10, -0.30, 0.02), fwd=(0.2, -0.6, 0.75), palm=(0.2, 0.9,
 
 
 # Anlatma: iki el göğüs altı önünde omuz genişliğinde, avuçlar yukarı-içe ve öğrenciye açık
-EXPLAIN_R = dict(pos=(-0.14, -0.33, -0.06), fwd=(-0.3, -0.92, 0.22), palm=(0.42, -0.25, 0.87), pole=(-0.65, 0.3, -0.7),
+# Faz 7d: avuçlar içe değil öğrenciye eğik, dirsekler gövdeye daha yakın (el sözleşmesi: avuç gövdeye dönmesin, ön kol
+# burulması insan sınırında; eski palm=(±0.42, -0.25, 0.87), pole=(∓0.65, 0.3, -0.7))
+EXPLAIN_R = dict(pos=(-0.14, -0.33, -0.06), fwd=(-0.3, -0.92, 0.22), palm=(0.22, -0.38, 0.9), pole=(-0.4, 0.3, -0.87),
                  fingers=SOFT, space="chest")
-EXPLAIN_L = dict(pos=(0.14, -0.33, -0.06), fwd=(0.3, -0.92, 0.22), palm=(-0.42, -0.25, 0.87), pole=(0.65, 0.3, -0.7),
+EXPLAIN_L = dict(pos=(0.14, -0.33, -0.06), fwd=(0.3, -0.92, 0.22), palm=(-0.22, -0.38, 0.9), pole=(0.4, 0.3, -0.87),
                  fingers=SOFT, space="chest")
+
+# Faz 7d: talk_1'in ilk vuruşu (sol el göğüs önünde açılır) ve talk_3 (küçük simetrik açık avuçlar)
+TALK1_L = dict(EXPLAIN_L, pos=(0.17, -0.35, 0.03))
+TALK3_R = dict(EXPLAIN_R, pos=(-0.12, -0.31, -0.09))
+TALK3_L = dict(EXPLAIN_L, pos=(0.12, -0.31, -0.09))
 
 
 def _approve(z):
@@ -64,9 +71,15 @@ def _approve(z):
                 fingers=REACH_FINGERS, space="chest")
 
 
-def _reach(y, z):
-    """Cesaretlendirme: sağ el bel-göğüs arası yumuşakça öğrenciye uzanır, avuç yukarı-öne, parmaklar gevşek."""
-    return dict(pos=(-0.17, y, z), fwd=(-0.55, -0.7, 0.35), palm=(0.3, -0.5, 0.8), pole=(-0.65, 0.35, -0.55),
+def _reach(x, y, z):
+    """Cesaretlendirme: sağ el bel-göğüs arası yumuşakça öğrenciye uzanır, avuç yukarı-öne, parmaklar gevşek.
+    Faz 7d: eski tarif (parmaklar dışa-yukarı, avuç içe-yukarı; avuç merkezi göğüs önünde x=-0,17) bileği 76° sapmaya
+    zorluyordu; Faz 7c bilek sınırlı IK'sı sapmayı eli ön kol çevresinde ters çevirerek (pronasyon -114°) giderdi:
+    el sırtı öğrenciye, parmaklar gövdeye döndü. Yeni tarif insan sınırının içinde (IK'da bilek fleks ~20°, sapma ~3°,
+    supinasyon ~63°, dirsek ~60° bükük, telefon penceresine kadraj itmesi olmadan sığar): ön kol öne-aşağı uzanır,
+    parmaklar öğrenciye (öne, ~30° aşağı), avuç yukarı-öğrenciye (yataydan ~49° yukarı: "tepsi" korumasının 52°
+    sınırının altında, TeacherPalmTests), dirsek gövde yanında aşağı-geride."""
+    return dict(pos=(x, y, z), fwd=(-0.074, -0.845, -0.53), palm=(0.672, -0.435, 0.6), pole=(-0.1, 0.3, -0.95),
                 fingers=REACH_FINGERS, space="chest")
 
 
@@ -124,20 +137,42 @@ PALM_NF = {"male": {"Left": (-0.349, 0.314, 0.883), "Right": (-0.165, 0.178, -0.
 # yeniden hedeflemesi ve ArmHelperBones sonrası) fleks 60°, sapma 25°'de uyarır: burada pay bırakılır.
 WRIST_LIMIT = dict(flex=48.0, flex_knee=30.0, dev=18.0, dev_knee=10.0)
 
+# Faz 7d: el yönü sözleşmesi (build_clips.hand_contract; Unity HandSemantics.ContractFor ile aynı türler).
+# open: avuç yukarı ve/veya öğrenciye (n·yukarı + n·kamera > 0,3), asla gövdeye/aşağı; present: avuç kameraya/tahtaya
+# açık sunar. Diğerleri (rest/heart/chin) yalnız ön kol burulma sınırı ve kareden kareye sıçrama denetimi alır.
+# Ön kol burulması (pronasyon -/supinasyon +, avuç içe = 0) tüm kliplerde |burulma| <= twist, kare başına <= step.
+HAND_CONTRACT = {"explain": "open", "encourage": "open", "praise": "open", "talk_1": "open", "talk_2": "open",
+                 "talk_3": "open", "point_board": "present", "greet": "heart", "think": "chin"}
+# Jest karesi ("ana kare", sözleşmenin denetlendiği tutuş): el idle konumundan en uzak noktasının hold_d katından uzakta,
+# idle yüksekliğinin hold_z m'den fazla altında değil ve hızı hold_v m/s'nin altında (geçişler değil duruşlar).
+# Sınırlar Unity testinden paylı (test: burulma 90, adım 15, avuç·yukarı+kamera 0,3, avuç·gövde 0,5, avuç·aşağı 0,5;
+# tepsi 60° ve 0,3 sn duruş). Klipler erkek iskeletinde kurulur; kadında aynı klip burulmayı 16°'ye kadar büyük
+# ölçer (kol duruşu farkı): burulma sınırı 72. tray: duran (tray_v m/s altında en az tray_n kare) el için avuç yükselişi üst sınırı.
+HAND_LIMIT = dict(twist=72.0, step=12.0, open=0.55, body=0.38, down=0.35, present=0.45, tray=52.0, tray_v=0.18,
+                  tray_n=7, hold_d=0.5, hold_z=0.05, hold_v=0.35, flex=28.0, flex_turn=30.0)
+
 # el bu yüksekliğin (m) altına inerken birleşik-el pozuna karışır: (tam karışım, başlangıç)
 LOW_Z = (1.03, 1.13)
 
 CLIPS = {
     "idle_breathe": dict(kind="idle", src="m_idle_breathe_03", seg=[(0, 135, 135)], loop=True, hands=CLASP,
                          head_damp=0.7),
+    # Faz 7d: kaynakta sol el ilk vuruşta göğse dokunuyor, ikincide omuz önünde avucu geriye-içe çeviriyordu (avuç
+    # gövdeye, el sözleşmesine aykırı): bu iki vuruşta el göğüs önünde avuç yukarı-öğrenciye açılır, son vuruş
+    # (öğrenciye uzanan açık avuç) mocap'teki gibi
     "talk_1": dict(kind="mocap", src="m_gestic_talk_relaxed_01", seg=[(175, 290, 105)], loop=True, head_damp=0.6,
-                   low_to_clasp=True, edge=16),
+                   low_to_clasp=True, edge=16,
+                   arm_ik={"L": (TALK1_L, [(0, 0.0), (6, 0.0), (16, 0.9), (46, 0.9), (57, 0.0)])}),
     # Faz 4e: kaynakta eller bütün klip boyunca alçakta; kısmi birleşik-el karışımı sol eli tek başına avuç
     # yukarı ("tepsi") bırakıyordu. Eller dinlenmedeki gibi birleşik kalır, konuşma gövde/omuz/baştan gelir.
     "talk_2": dict(kind="mocap", src="m_gestic_talk_neutral_01", seg=[(10, 125, 105)], loop=True, head_damp=0.6,
                    hands=CLASP, edge=16),
+    # Faz 7d: kaynakta iki ön kol karın önünde üst üste yatay (avuçlar gövdeye/birbirine): iki el omuz genişliğinden
+    # biraz dar, avuçlar yukarı-öğrenciye açık küçük simetrik anlatım; mocap %25 kalır (vuruşlar, canlılık)
     "talk_3": dict(kind="mocap", src="m_gestic_talk_neutral_03", seg=[(530, 640, 105)], loop=True, head_damp=0.6,
-                   low_to_clasp=True, edge=16),
+                   low_to_clasp=True, edge=16,
+                   arm_ik={"R": (TALK3_R, [(0, 0.0), (14, 0.75), (90, 0.75), (105, 0.0)]),
+                           "L": (TALK3_L, [(0, 0.0), (16, 0.75), (88, 0.75), (105, 0.0)])}),
     "listen": dict(kind="mocap", src="m_gestic_listen_neutral_01", seg=[(160, 250, 90)], loop=True, head_damp=0.25,
                    hands=CLASP,
                    head=[(0, (0, 0, 0)), (30, (2, 3, 6)), (60, (1, 2, 5)), (90, (0, 0, 0))], edge=16),
@@ -193,10 +228,10 @@ CLIPS = {
     # küçük ikinci vurgu; sol kol yana sarkar (Faz 4d)
     "encourage": dict(kind="keys", frames=60, keys=[
         (0, {}),
-        (16, {"spine": (5, 0, 0), "neck": (-2, 0, 5), "R": _reach(-0.42, 0.0), "smile": 0.5}),
-        (27, {"spine": (7, 0, 0), "neck": (-3, 0, 6), "R": _reach(-0.47, 0.03), "smile": 0.7}),
-        (36, {"spine": (6, 0, 0), "neck": (-2, 0, 6), "R": _reach(-0.45, 0.01), "smile": 0.7}),
-        (44, {"spine": (7, 0, 0), "neck": (-3, 0, 5), "R": _reach(-0.47, 0.03), "smile": 0.6}),
+        (16, {"spine": (5, 0, 0), "neck": (-2, 0, 5), "R": _reach(-0.17, -0.40, -0.12), "smile": 0.5}),
+        (27, {"spine": (7, 0, 0), "neck": (-3, 0, 6), "R": _reach(-0.18, -0.43, -0.10), "smile": 0.7}),
+        (36, {"spine": (6, 0, 0), "neck": (-2, 0, 6), "R": _reach(-0.18, -0.42, -0.11), "smile": 0.7}),
+        (44, {"spine": (7, 0, 0), "neck": (-3, 0, 5), "R": _reach(-0.18, -0.43, -0.10), "smile": 0.6}),
         (60, {}),
     ], arm_keys={"L": [(0, None), (3, None), (17, SIDE), (42, SIDE), (58, None), (60, None)]}),
 }
