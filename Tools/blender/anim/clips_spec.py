@@ -204,6 +204,8 @@ CLIPS = {
                         edge=16, torso_damp=0.35, fit=False,
                         # Faz 7d: kaynakta sol avuç idle'a dönerken 2 karede ~50° dönüyor (Unity'de burulma sıçraması)
                         arm_smooth={"L": (58, 86, 3.0)},
+                        # sol kol düz sarkmasın: düzden bükülürken Unity'de burulma sıçrıyordu (kare 82: 16°)
+                        min_bend={"L": 26.0},
                         spine=[(0, (0, 0, 0)), (20, (1, -18, 0)), (63, (1, -18, 0)), (83, (0, 0, 0)), (90, (0, 0, 0))],
                         head=[(0, (0, 0, 0)), (9, (0, -26, 0)), (20, (-2, -56, 0)), (43, (-2, -56, 0)), (56, (0, -6, 0)),
                               (90, (0, 0, 0))]),

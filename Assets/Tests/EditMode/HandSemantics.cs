@@ -41,6 +41,8 @@ namespace UmmanMekdep.Teacher.Tests
         // encourage hedef pozu: avuç YUKARI ve hafif öğrenciye, parmaklar öğrenciye, başparmak dışa/yukarı,
         // el bel-göğüs arası (kalça->boyun ekseninde oran)
         public const float OfferUp = 0.6f, OfferCam = 0f, OfferFingers = 0.3f, OfferLow = 0.2f, OfferHigh = 0.8f;
+        /// <summary>encourage tek elli jesttir: davet eden el sağ el; öteki el yana sarkar (genel açık el kuralları).</summary>
+        public const string OfferSide = "Right";
 
         public enum Kind
         {
@@ -96,7 +98,7 @@ namespace UmmanMekdep.Teacher.Tests
             string d = Describe(ContractFor(clip));
             if (clip == TeacherNames.Encourage)
             {
-                d += $"; encourage: avuç·yukarı ≥ {OfferUp}, avuç·kamera ≥ {OfferCam} (hafif öğrenciye), " +
+                d += $"; encourage ({OfferSide} el): avuç·yukarı ≥ {OfferUp}, avuç·kamera ≥ {OfferCam} (hafif öğrenciye), " +
                      $"parmak·öğrenci (yatay) > {OfferFingers}, başparmak dışa/yukarı, el bel-göğüs arası " +
                      $"(kalça->boyun oranı {OfferLow}..{OfferHigh})";
             }
@@ -356,7 +358,7 @@ namespace UmmanMekdep.Teacher.Tests
                     {
                         rep.Failures.Add($"{tag}: parmaklar gövdeye doğru (parmak·gövde {maxFBody:F2} ≥ {FingerToBody})");
                     }
-                    if (clip == TeacherNames.Encourage)
+                    if (clip == TeacherNames.Encourage && tr.Side == OfferSide)
                     {
                         rep.Summary += $", avuç·yukarı en az {minNUp:F2}, avuç·kamera en az {minNCam:F2}, " +
                                        $"parmak·öğrenci (yatay) en az {minFCam:F2}, başparmak dışa+yukarı en az {minThumb:F2}, " +

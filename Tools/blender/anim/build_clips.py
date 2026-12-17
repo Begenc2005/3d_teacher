@@ -531,6 +531,40 @@ def arm_smooth(cfg, clip):
                     clip[f, bi] = np.array(slerp_q(qs[f], sm[f], w))
 
 
+def min_bend(cfg, clip, soft=3.0):
+    """Faz 7d: dirsek en az mb derece bükük kalır (kol düz sarkmaz; yumuşak taban, mb'nin üstünde neredeyse
+    değişmez). Düz kolda ön kol burulması tanımsız: Unity Humanoid burulmayı üst kol ile ön kol arasında başka
+    dağıtır; kol düzden bükülürken Unity'de ölçülen (ve görünen) avuç dönüşü sıçrar (point_board sol, kare 82:
+    16°). mb >= 25 iken Unity'deki ölçü geometrik menteşeyle Blender'dakiyle aynıdır. Ön kol dirsek menteşesi
+    çevresinde döner; el ön kola göre aynı kalır. cfg: {"L": mb}."""
+    if not HINGE:
+        learn_hinge()
+    for key, mb in cfg.items():
+        side = SIDES[key]
+        fa = P + side + "ForeArm"
+
+        def arm(q):
+            W, Pz = fk(q)
+            S_, E_, Wr_ = Pz[P + side + "Arm"], Pz[fa], Pz[P + side + "Hand"]
+            ua, d = (E_ - S_).normalized(), (Wr_ - E_).normalized()
+            return W, S_, E_, Wr_, ua, d, math.degrees(ua.angle(d))
+
+        for i in range(len(clip)):
+            W, S_, E_, Wr_, ua, d, bend = arm(clip[i])
+            x = (bend - mb) / soft
+            target = mb + soft * (x + math.log1p(math.exp(-x)) if x > 0 else math.log1p(math.exp(x)))
+            for _ in range(4):
+                if target - bend < 0.05:
+                    break
+                h = hinge_axis(W, side, S_, E_, Wr_)
+                h = (h - d * h.dot(d)).normalized()
+                R = Matrix.Rotation(math.radians(target - bend), 3, h)
+                if math.degrees(ua.angle(R @ d)) < bend:
+                    R = Matrix.Rotation(-math.radians(target - bend), 3, h)
+                rot_world(clip[i], fa, R)
+                W, S_, E_, Wr_, ua, d, bend = arm(clip[i])
+
+
 def world_spec(q, spec):
     """Göğüs uzayı kol tarifini o karedeki göğüse göre dünya tarifine çevirir (CHEST_REST'e göre konum)."""
     W, Pz = fk(q)
@@ -1637,6 +1671,8 @@ for name in order_names:
             wrist_limit(name + "/son%d" % k_, clip)
             if PROBE is not None:
                 push_out(name + "/son%d" % k_, clip, iters=6)
+        if C.CLIPS[name].get("min_bend"):
+            min_bend(C.CLIPS[name]["min_bend"], clip)   # sözleşme planı bükük kolun burulmasını görsün
         # Faz 7d: el yönü sözleşmesi (ön kol ekseni çevresinde; bilek açıları değişmez), itme ile dönüşümlü
         for k_ in range(2):
             hand_contract(name + "/el%d" % k_, clip)
@@ -1645,6 +1681,10 @@ for name in order_names:
             wrist_limit(name + "/el%d" % k_, clip)
         hand_contract(name + "/el", clip)
         wrist_limit(name + "/son", clip)
+        if C.CLIPS[name].get("min_bend"):
+            # Faz 7d: itme kolu yeniden düzleştirebildiği için taban en sonda (ön kol menteşe çevresinde döner;
+            # burulma ve bilek açıları değişmez); çakışma hemen aşağıda ve check_clips'te ölçülür
+            min_bend(C.CLIPS[name]["min_bend"], clip)
         mesh_report(name + "/son", clip, step=1)
     wrist_report(name + "/kayıt", clip)          # kaydedilen klip: itme bilek sınırlı IK ile (solve_arm_limited)
     np.savez_compressed(os.path.join(OUT_DIR, name + ".npz"), bones=np.array(ORDER), quats=clip.astype(np.float32),

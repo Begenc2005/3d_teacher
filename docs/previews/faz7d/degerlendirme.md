@@ -91,6 +91,11 @@ sözleşmeyi bozan iki yer var: talk_1 sol el göğse dokunup omuzda avucu geriy
    * **point_board ve praise sol el** (`arm_smooth`): kaynakta sol avuç, idle'a dönerken ya da birleşik elden
      yana sarkarken 1–2 karede 30–50° dönüyor. Kolun dönüşleri o aralıkta zamanda yumuşatılıyor.
      point_board'da avucun en hızlı dönüşü 32°/kare'den 16°/kare'ye indi; Unity'deki sıçrama 16,1°'ydi.
+   * **point_board sol kol en az 26° bükük** (`min_bend`). Beşinci CI'da sıçrama yine 16°'ydi (kare 82). Düz
+     sarkan kol bükülürken Unity'nin ölçüsü öğrenilmiş menteşeden geometrik menteşeye geçiyor. Düz kolda ön kol
+     burulması tanımsız: Humanoid burulmayı üst kolla ön kol arasında Blender'dan farklı paylaştırıyor. Dirsek
+     ≥ 25° bükük kalınca iki tarafın ölçüsü de aynı geometrik menteşeye dayanıyor. Unity'deki geçişle birlikte
+     tahmini en büyük adım erkekte 11,1°, kadında 11,5°. İçe geçme yok, tepsi 0,03 sn.
    * **Tutuş kenarları:** Unity'de örnekleme bir kare kayabiliyor (praise sağ, tutuşun ilk karesi 0,29). Sözleşme
      artık tutuşun iki yanındaki 2 karede de (el yola çıkmışsa) tam uygulanıyor.
 
@@ -113,7 +118,7 @@ dinlenme yüksekliğinin en fazla 5 cm altında ve 0.35 m/s'den yavaş.
 | açık el | explain, encourage, praise, talk_1/2/3 | avuç·yukarı + avuç·kamera > 0.3; avuç·gövdeye ≤ 0.5; avuç·aşağı ≤ 0.5; parmak·(gövde merkezine) < 0.5 |
 | sunma | point_board | max(avuç·kamera, avuç·tahta) > 0.3; parmak·gövde < 0.5; parmak kıvrımı ≤ 65° (açık el) |
 | kalp / çene | greet / think | yalnız el-tipi ve burulma kuralları (avuç bilerek gövdeye/çeneye) |
-| encourage ek | encourage | avuç·yukarı ≥ 0.6; avuç·kamera ≥ 0 (hafif öğrenciye); parmak·öğrenci (yatay) > 0.3; başparmak dışa/yukarı > 0; el bel-göğüs arası (kalça→boyun oranı 0.2..0.8) |
+| encourage ek (sağ el) | encourage | avuç·yukarı ≥ 0.6; avuç·kamera ≥ 0 (hafif öğrenciye); parmak·öğrenci (yatay) > 0.3; başparmak dışa/yukarı > 0; el bel-göğüs arası (kalça→boyun oranı 0.2..0.8) |
 | hepsi | 12 klip | el tipi: başparmak avucun doğru tarafında (sağ/sol el çapraz çarpım işareti); ön kol burulması ≤ ±90°; ±180 atlaması yok; kareden kareye burulma değişimi ≤ 15° |
 
 **Bozuk örnek** (`BrokenHand_Rotated180_IsCaught`): aynı ölçüm, el kemiği ön kol ekseni etrafında
@@ -188,7 +193,16 @@ Düzeltildi. Test dosyası artık yerelde Unity başvuru derlemeleriyle derleniy
 * Kadındaki hatalar yukarıda anlatılan dinlenme ölçümünden. Açılış testi de sınıf sırasından.
 * Hepsi düzeltildi (bkz. 2.5 ve 3).
 
-_Dördüncü koşunun sonucu geldiğinde doldurulacak._
+Dördüncü koşu: açılış testi yeniden geçti (en uzun kare 1,1 ms). El testinde dinlenme beklemesi "yield"
+sayısıyla yapılıyordu; düzenleyicide bu oyuncu karesi demek değil, o yüzden süreye çevrildi.
+
+Beşinci koşuda (da742f1) kadının dinlenmesi doğru ölçüldü: burulma 63° / −41°, dirsek 54° / 62°. Kalan hatalar:
+* point_board sol: iki öğretmende 16°'lik sıçrama (yukarıda, `min_bend`).
+* Kadında encourage sol: tek bir "ana kare"de encourage'a özgü koşullar sol ele de uygulanmış. encourage tek elli
+  bir jest (davet eden el sağ), sol el yana sarkıyor. Ek koşullar artık yalnız sağ ele uygulanıyor; sol el genel
+  açık el kurallarıyla denetleniyor.
+
+_Altıncı koşunun sonucu geldiğinde doldurulacak._
 
 ## 5. Önizlemeler
 
