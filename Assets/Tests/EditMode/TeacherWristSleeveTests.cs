@@ -34,6 +34,7 @@ namespace UmmanMekdep.Teacher.Tests
         private const float CamDist = 0.45f, ViewSize = 0.2f, Erode = 2.5f;
         private static readonly Color Key = new Color(1f, 0f, 1f, 1f);
         private static string lastHoleMean = "";
+        private static long KeyPixels; // yakın planlarda kolun çevresinde arka plan görünür: algılama gerçekten çalışıyor
 
         private static readonly string[] Lod1Clips =
         {
@@ -62,10 +63,12 @@ namespace UmmanMekdep.Teacher.Tests
             yield return run.Measure();
             string report = run.Failures;
             bool rendered = run.Rendered;
+            long keys = run.Keys;
             yield return new ExitPlayMode();
             Assert.IsTrue(string.IsNullOrEmpty(report),
                 $"Kol ağzı (bileğe bağlılık ≤{MaxDrift * 1000f} mm, taşma ≤{MaxOutside * 1000f} mm, önde ≤{MaxAhead * 1000f} mm, delik 0 piksel):\n" + report);
             Assert.IsTrue(rendered, "delik denetimi için hiç çizim yapılamadı");
+            Assert.Greater(keys, 0, "yakın planlarda arka plan rengi hiç bulunamadı: delik algılaması çalışmıyor");
         }
 
         private sealed class Stat
@@ -80,6 +83,7 @@ namespace UmmanMekdep.Teacher.Tests
         {
             public string Failures;
             public bool Rendered;
+            public long Keys;
 
             public IEnumerator Measure()
             {
@@ -94,6 +98,7 @@ namespace UmmanMekdep.Teacher.Tests
                 var tex = new Texture2D(Size, Size, TextureFormat.RGB24, false);
                 string dir = TeacherFaz4Previews.Dir("stills");
                 int dumped = 0;
+                KeyPixels = 0;
                 try
                 {
                     var demo = Object.FindFirstObjectByType<TeacherPhoneDemo>();
@@ -145,8 +150,6 @@ namespace UmmanMekdep.Teacher.Tests
                         {
                             smr.updateWhenOffscreen = true;
                         }
-                        Color bg = Background(cam, go, rt, tex);
-                        T.Log($"[KolAğzı] {g} LOD{lod}: arka plan rengi {(Color32)bg}");
                         var hook = go.AddComponent<LateFrameHook>();
                         Assert.IsNotNull(hook);
                         string[] clips = lod == 0 ? TeacherNames.AllClips : Lod1Clips;
@@ -189,7 +192,7 @@ namespace UmmanMekdep.Teacher.Tests
                                     foreach (SleeveProbe.Side sd in probe.Sides)
                                     {
                                         int view = (f / RenderEvery) % 3;
-                                        (int holes, Texture2D shot) = Holes(cam, probe, sd, skinBones, view, rt, tex, bg);
+                                        (int holes, Texture2D shot) = Holes(cam, probe, sd, skinBones, view, rt, tex);
                                         Stat st = stats[sd.Name];
                                         st.Renders++;
                                         Rendered = true;
@@ -250,6 +253,7 @@ namespace UmmanMekdep.Teacher.Tests
                     Time.captureFramerate = 0;
                     QualitySettings.SetQualityLevel(quality, true);
                     Failures = string.Join("\n", failures);
+                    Keys = KeyPixels;
                 }
             }
         }
@@ -305,36 +309,18 @@ namespace UmmanMekdep.Teacher.Tests
         }
 
         /// <summary>Öğretmen gizliyken çizilen arka plan rengi (son işlem rengi değiştirebilir).</summary>
-        private static Color Background(Camera cam, GameObject teacher, RenderTexture rt, Texture2D tex)
-        {
-            var hidden = new List<Renderer>();
-            foreach (Renderer r in teacher.GetComponentsInChildren<Renderer>())
-            {
-                if (r.enabled)
-                {
-                    r.enabled = false;
-                    hidden.Add(r);
-                }
-            }
-            try
-            {
-                Vector3 c = teacher.transform.position + Vector3.up;
-                Shoot(cam, c + new Vector3(0f, 0f, 1f), c, 3f, rt, tex);
-                Shoot(cam, c + new Vector3(0f, 0f, 1f), c, 3f, rt, tex); // ilk çizimde ışık önbellekleri boş olabilir
-                return tex.GetPixel(Size / 2, Size / 2);
-            }
-            finally
-            {
-                foreach (Renderer r in hidden)
-                {
-                    r.enabled = true;
-                }
-            }
-        }
+        /// <summary>
+        /// Arka plan (kameranın düz macenta temizleme rengi, ton eşlemeden sonra ~(213, 0, 213)) pikseli mi? Öğretmende
+        /// (deri, kumaş, astar, manşet, başörtüsü) yeşili bu kadar düşük, kırmızı ve mavisi birlikte bu kadar yüksek
+        /// renk yok. (Önceki sürüm arka planı ayrı bir çizimin orta pikselinden okuyordu; ilk öğretmenden sonra
+        /// çizim hedefinde bir önceki yakın plan kaldığı için yanlış renk (ör. el derisi) okunuyordu.)
+        /// </summary>
+        internal static bool IsKey(Color32 c) =>
+            c.g < 60 && c.r > 120 && c.b > 120 && System.Math.Abs(c.r - c.b) < 60;
 
         /// <summary>Bir bileğin yakın planında kol ağzının iç bölgesindeki arka plan pikselleri.</summary>
         private static (int, Texture2D) Holes(Camera cam, SleeveProbe probe, SleeveProbe.Side sd, int skinBones, int view,
-                                              RenderTexture rt, Texture2D tex, Color bg)
+                                              RenderTexture rt, Texture2D tex)
         {
             Vector3[] ring = probe.Pose(sd.Mouth, skinBones);
             Vector3 target = Vector3.zero;
@@ -387,7 +373,13 @@ namespace UmmanMekdep.Teacher.Tests
             int holes = 0;
             long sr = 0, sg = 0, sb = 0;
             Color32[] px = tex.GetPixels32();
-            Color32 b = bg;
+            foreach (Color32 c in px)
+            {
+                if (IsKey(c))
+                {
+                    KeyPixels++;
+                }
+            }
             for (int y = Mathf.Max(0, (int)y0); y <= Mathf.Min(Size - 1, (int)y1); y++)
             {
                 for (int x = Mathf.Max(0, (int)x0); x <= Mathf.Min(Size - 1, (int)x1); x++)
@@ -398,7 +390,7 @@ namespace UmmanMekdep.Teacher.Tests
                         continue;
                     }
                     Color32 c = px[y * Size + x];
-                    if (System.Math.Abs(c.r - b.r) + System.Math.Abs(c.g - b.g) + System.Math.Abs(c.b - b.b) < 30)
+                    if (IsKey(c))
                     {
                         holes++;
                         sr += c.r;
