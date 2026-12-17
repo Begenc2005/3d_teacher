@@ -12,8 +12,10 @@ namespace UmmanMekdep.Teacher.Tests
     ///   çarpımın tersini verir, bu yüzden Unity'de n = s * Cross(f, a), s = +1 sağ, -1 sol;
     /// - başparmak t = başparmak ucu - avuç merkezi, avuç düzleminde ve f'ye dik: el tipi denetimi (f x t).n işareti
     ///   (fiziksel: sağ elde -, sol elde +; Unity'de s * Dot(Cross(f, t), n) > 0);
-    /// - ön kol burulması (dirsekten ele, pronasyon - / supinasyon +, derece): dirsek menteşe ekseni e (üst kolun
-    ///   çerçevesinde sabit; Humanoid'de ön kol yalnız menteşe + kendi ekseni çevresinde döner) ön kola dik düzlemde
+    /// - ön kol burulması (dirsekten ele, pronasyon - / supinasyon +, derece): dirsek menteşe ekseni e (dirsek
+    ///   bükükken üst kol x ön kol; Humanoid'de ön kol yalnız menteşe + kendi ekseni çevresinde döner, bu yüzden bu,
+    ///   üst kolun çerçevesindeki sabit eksenle aynıdır; kol düze yakınken, 10-25° arası, dinlenmede öğrenilmiş
+    ///   sabit eksene geçilir) ön kola dik düzlemde
     ///   nötr (başparmak yukarı, avuç gövdeye/içe) yönü verir: ref = -s * e; burulma = ref'ten n'ye ön kol çevresindeki
     ///   açı (sağ elde sağ el kuralıyla +, sol elde aynalı). Avuç yukarı (ön kol önde) = +90, avuç aşağı = -90.
     /// Sözleşmeler <see cref="Check"/>: klibin "ana karelerinde" (jestin tutuşları: el dinlenmedeki yerinden en uzak
@@ -92,6 +94,9 @@ namespace UmmanMekdep.Teacher.Tests
             public float UpCam, NCam, NUp, NBody, FBody, FCamH, NBoard, ThumbOutUp, Handed;
         }
 
+        /// <summary>Geometrik menteşenin ağırlığı dirsek bükülmesi bu iki açı (derece) arasında 0'dan 1'e çıkar.</summary>
+        public const float GeoBendFrom = 10f, GeoBendFull = 25f;
+
         /// <summary>Bir öğretmenin bir eli: kemikler ve üst kol çerçevesindeki dirsek menteşe ekseni.</summary>
         public sealed class Rig
         {
@@ -125,8 +130,9 @@ namespace UmmanMekdep.Teacher.Tests
 
             public bool Complete => Upper && OtherUpper && Lower && Hand && Index && Middle && Little && ThumbTip && MiddleTip && Hips && Neck;
 
-            /// <summary>Dirsek menteşe ekseni üst kolun çerçevesinde (dirsek bükükken ölçülür, sonra sabit).</summary>
-            public bool LearnHinge(float minBend = 30f)
+            /// <summary>Dirsek menteşe ekseni üst kolun çerçevesinde (dirsek bükükken ölçülür, sonra sabit). Kol düze yakınken
+            /// (bükülme &lt; <see cref="GeoBendFull"/>) geometrik menteşe belirsizleşir; o zaman bu eksene geçilir.</summary>
+            public bool LearnHinge(float minBend = GeoBendFrom)
             {
                 Vector3 u = (Lower.position - Upper.position).normalized;
                 Vector3 d = (Hand.position - Lower.position).normalized;
@@ -161,7 +167,18 @@ namespace UmmanMekdep.Teacher.Tests
                 Vector3 u = (Lower.position - Upper.position).normalized;
                 Vector3 dd = (h - Lower.position).normalized;
                 s.Bend = Vector3.Angle(u, dd);
-                Vector3 hinge = HingeKnown ? Upper.rotation * HingeLocal : Vector3.Cross(u, dd).normalized;
+                // menteşe: dirsek bükükken üst kol x ön kol (geometrik; Humanoid dirseği saf menteşedir, Blender tarafı
+                // build_clips.hinge_axis aynı tanımı kullanır), kol düze yakınken öğrenilmiş eksen
+                Vector3 geo = Vector3.Cross(u, dd);
+                Vector3 hinge = geo.sqrMagnitude > 1e-12f ? geo.normalized : Vector3.zero;
+                if (HingeKnown)
+                {
+                    Vector3 loc = Upper.rotation * HingeLocal;
+                    loc = (loc - dd * Vector3.Dot(loc, dd)).normalized;
+                    float t = Mathf.Clamp01((s.Bend - GeoBendFrom) / (GeoBendFull - GeoBendFrom));
+                    float w = t * t * t * (t * (6f * t - 15f) + 10f);
+                    hinge = hinge == Vector3.zero || w <= 0f ? loc : (hinge * w + loc * (1f - w)).normalized;
+                }
                 hinge = (hinge - dd * Vector3.Dot(hinge, dd)).normalized;
                 Vector3 refv = S * hinge;                  // nötr: avuç içe (Unity Cross = -fiziksel menteşe)
                 Vector3 nn = (n - dd * Vector3.Dot(n, dd)).normalized;

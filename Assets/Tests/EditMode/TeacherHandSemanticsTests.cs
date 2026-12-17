@@ -95,7 +95,7 @@ namespace UmmanMekdep.Teacher.Tests
                         foreach (HandSemantics.Rig r in rigs)
                         {
                             Assert.IsTrue(r.Complete, $"{g} {r.Side}: el kemikleri eksik");
-                            Assert.IsTrue(r.LearnHinge(), $"{g} {r.Side}: dinlenmede dirsek bükük değil, menteşe ölçülemedi");
+                            Assert.IsTrue(r.LearnHinge(), $"{g} {r.Side}: dinlenmede dirsek bükük değil ({r.Measure(cam.transform.position, null).Bend:F0}°), menteşe ölçülemedi");
                             HandSemantics.Sample s0 = r.Measure(cam.transform.position, null);
                             rest[r.Side] = go.transform.InverseTransformPoint(s0.C);
                             T.Log($"[El] {g} {r.Side} dinlenme: burulma {s0.Twist:F0}°, dirsek {s0.Bend:F0}°");

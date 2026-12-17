@@ -61,8 +61,8 @@ EXPLAIN_L = dict(pos=(0.14, -0.33, -0.06), fwd=(0.3, -0.92, 0.22), palm=(-0.22, 
 
 # Faz 7d: talk_1'in ilk vuruşu (sol el göğüs önünde açılır) ve talk_3 (küçük simetrik açık avuçlar)
 TALK1_L = dict(EXPLAIN_L, pos=(0.17, -0.35, 0.03))
-TALK3_R = dict(EXPLAIN_R, pos=(-0.12, -0.31, -0.09))
-TALK3_L = dict(EXPLAIN_L, pos=(0.12, -0.31, -0.09))
+TALK3_R = dict(EXPLAIN_R, pos=(-0.16, -0.35, 0.15))
+TALK3_L = dict(EXPLAIN_L, pos=(0.16, -0.35, 0.15))
 
 
 def _approve(z):
@@ -146,10 +146,14 @@ HAND_CONTRACT = {"explain": "open", "encourage": "open", "praise": "open", "talk
 # Jest karesi ("ana kare", sözleşmenin denetlendiği tutuş): el idle konumundan en uzak noktasının hold_d katından uzakta,
 # idle yüksekliğinin hold_z m'den fazla altında değil ve hızı hold_v m/s'nin altında (geçişler değil duruşlar).
 # Sınırlar Unity testinden paylı (test: burulma 90, adım 15, avuç·yukarı+kamera 0,3, avuç·gövde 0,5, avuç·aşağı 0,5;
-# tepsi 60° ve 0,3 sn duruş). Klipler erkek iskeletinde kurulur; kadında aynı klip burulmayı 16°'ye kadar büyük
-# ölçer (kol duruşu farkı): burulma sınırı 72. tray: duran (tray_v m/s altında en az tray_n kare) el için avuç yükselişi üst sınırı.
-HAND_LIMIT = dict(twist=72.0, step=12.0, open=0.55, body=0.38, down=0.35, present=0.45, tray=52.0, tray_v=0.18,
-                  tray_n=7, hold_d=0.5, hold_z=0.05, hold_v=0.35, flex=28.0, flex_turn=30.0)
+# tepsi 60° ve 0,3 sn duruş). Burulma dirsek bükükken geometrik menteşeye göre ölçülür (Unity Humanoid dirseği saf
+# menteşedir). runtime_step: Unity'de jest katmanı layer_fade sn'de açılıp klibin sonuna cross_fade sn kala kapanır
+# (GestureController); bu geçişte görünen burulma idle + ağırlık * (klip - idle) olur ve hareket hızlanır: o da
+# kare başına runtime_step ile sınırlanır. tray: duran (tray_v m/s altında en az tray_n kare) el için avuç
+# yükselişi üst sınırı.
+HAND_LIMIT = dict(twist=80.0, step=12.0, runtime_step=11.0, layer_fade=0.35, cross_fade=0.3, open=0.55, body=0.38,
+                  down=0.35, present=0.45, tray=52.0, tray_v=0.18, tray_n=7, hold_d=0.5, hold_z=0.05, hold_v=0.35,
+                  flex=28.0, flex_turn=30.0)
 
 # el bu yüksekliğin (m) altına inerken birleşik-el pozuna karışır: (tam karışım, başlangıç)
 LOW_Z = (1.03, 1.13)
@@ -168,11 +172,13 @@ CLIPS = {
     "talk_2": dict(kind="mocap", src="m_gestic_talk_neutral_01", seg=[(10, 125, 105)], loop=True, head_damp=0.6,
                    hands=CLASP, edge=16),
     # Faz 7d: kaynakta iki ön kol karın önünde üst üste yatay (avuçlar gövdeye/birbirine): iki el omuz genişliğinden
-    # biraz dar, avuçlar yukarı-öğrenciye açık küçük simetrik anlatım; mocap %25 kalır (vuruşlar, canlılık)
+    # biraz dar, avuçlar yukarı-öğrenciye açık küçük simetrik anlatım, göğüs altı hizasında (karın önünde duran avuç
+    # yukarı el "tepsi" olur, TeacherPalmTests); mocap %15 kalır (vuruşlar, canlılık). Döngü klibi: kaynağın ilk/son karesi de
+    # kollar kavuşuk, IK bütün klip boyunca aynı ağırlıkta (döngü dikişi korunur); ik_edge: uçlarda idle kol
+    # tarifinden IK hedefine geçiş (eklem ara değerinde kol düzleşip gövdenin önünden çaprazlamasına uzanıyordu)
     "talk_3": dict(kind="mocap", src="m_gestic_talk_neutral_03", seg=[(530, 640, 105)], loop=True, head_damp=0.6,
-                   low_to_clasp=True, edge=16,
-                   arm_ik={"R": (TALK3_R, [(0, 0.0), (14, 0.75), (90, 0.75), (105, 0.0)]),
-                           "L": (TALK3_L, [(0, 0.0), (16, 0.75), (88, 0.75), (105, 0.0)])}),
+                   low_to_clasp=True, edge=16, ik_edge=True,
+                   arm_ik={"R": (TALK3_R, [(0, 0.85), (105, 0.85)]), "L": (TALK3_L, [(0, 0.85), (105, 0.85)])}),
     "listen": dict(kind="mocap", src="m_gestic_listen_neutral_01", seg=[(160, 250, 90)], loop=True, head_damp=0.25,
                    hands=CLASP,
                    head=[(0, (0, 0, 0)), (30, (2, 3, 6)), (60, (1, 2, 5)), (90, (0, 0, 0))], edge=16),

@@ -479,8 +479,29 @@ def build_mocap(name, spec):
                         clip[i][j_] = slerp_q(before[k_], clip[i][j_], w)
         apply_arm_ik(name, spec, clip[i], i)
     clip = edge_blend(clip, spec.get("edge", 12))
+    if spec.get("ik_edge"):
+        ik_edge(spec, clip)
     smile = np.array([curve(spec["smile"], i) for i in range(len(clip))]) if "smile" in spec else np.zeros(len(clip))
     return clip, smile
+
+
+def ik_edge(spec, clip):
+    """Faz 7d: kemik başına idle'a karışan uçlarda (edge_blend) IK'li kol, eklem dönüşlerinin ara değeri yerine
+    idle kol tarifinden IK hedefine (konum/kutup/el yönü) geçer: aradaki karelerde kol düzleşip gövdenin önünden
+    çaprazlamasına uzanmaz, dirsek bükük kalır."""
+    n_e = spec.get("edge", 12) + MAXLAG
+    N = len(clip) - 1
+    for i in range(1, N):
+        e = min(smooth(i / n_e), smooth((N - i) / n_e))
+        if e >= 1.0:
+            continue
+        for key, (tgt, wkeys) in spec["arm_ik"].items():
+            side = SIDES[key]
+            tg = arm_target(tgt, side)
+            t = world_spec(clip[i], dict(tg, space=tg.get("space", "world")))
+            a = world_spec(clip[i], IDLE_ARM[side])
+            t["fingers"] = a["fingers"] = None
+            solve_arm_limited(clip[i], side, interp_arm(a, t, curve(wkeys, i) * e))
 
 
 def world_spec(q, spec):
@@ -593,9 +614,24 @@ def hand_state(W, Pz, side):
     ön kol ekseni d ve ön kol burulması (derece; pronasyon -, supinasyon +, avuç içe = 0)."""
     s = 1.0 if side == "Right" else -1.0
     f, a, u, c = palm_frame(Pz, side)
-    st = dict(n=-s * u, f=f, a=a, u=u, c=c, s=s, S=Pz[P + side + "Arm"].copy(), E=Pz[P + side + "ForeArm"].copy(),
-              Wr=Pz[P + side + "Hand"].copy(), h=W[P + side + "Arm"] @ HINGE[side])
+    S_, E_, Wr_ = Pz[P + side + "Arm"].copy(), Pz[P + side + "ForeArm"].copy(), Pz[P + side + "Hand"].copy()
+    st = dict(n=-s * u, f=f, a=a, u=u, c=c, s=s, S=S_, E=E_, Wr=Wr_, h=hinge_axis(W, side, S_, E_, Wr_))
     return _twist(st)
+
+
+def hinge_axis(W, side, S_, E_, Wr_):
+    """Dirsek menteşesi: dirsek bükükken üst kol x ön kol (geometrik; Unity Humanoid dirseği saf menteşedir, Blender
+    kolundaki menteşe dışı dönüşü üst kol burulmasına taşır, bu yüzden Unity'deki ölçü bununla aynı çıkar); kol
+    düze yakınken (< 10-25°) üst kolun çerçevesinde idle'dan öğrenilmiş eksene geçer."""
+    ua, d = (E_ - S_).normalized(), (Wr_ - E_).normalized()
+    hl = W[P + side + "Arm"] @ HINGE[side]
+    hl = (hl - d * hl.dot(d)).normalized()
+    hg = ua.cross(d)
+    w = smooth((math.degrees(ua.angle(d)) - 10.0) / 15.0) if hg.length > 1e-6 else 0.0
+    if w <= 0.0:
+        return hl
+    h = hg.normalized() * w + hl * (1.0 - w)
+    return h.normalized() if h.length > 1e-6 else hl
 
 
 def _twist(st):
@@ -658,6 +694,12 @@ def contract_turn(st, kind, Pz, side, other, lim, still=True):
         return 0.0, False, -9.0, (0.0, 0.0)
     good = [i for i, ok in enumerate(okv) if ok]
     if not good:
+        if os.environ.get("HC_WHY"):
+            rows = []
+            for dt in cand[::5]:
+                n = _rotv(st["n"], d, math.radians(s * dt))
+                rows.append("%+d:sc%.2f b%.2f z%.2f" % (dt, n.z + n.dot(cam), n.dot(body), n.z))
+            print("HCW %s tw %+.0f tray %d cz %.3f sz %.3f | %s" % (side[0], tw, tray, c.z, sz, " ".join(rows)))
         i = int(np.argmax(scv))
         return float(cand[i]), False, scv[i], (float(cand[i]), float(cand[i]))
     i = min(good, key=lambda j: abs(cand[j]))
@@ -734,6 +776,57 @@ def _spread(want, full, N):
     return out
 
 
+def fade_weights(N, lim):
+    """GestureController'ın jest katmanı ağırlığı (kare başına): açılışta layer_fade sn smoothstep ile 0 -> 1, klibin
+    sonuna cross_fade sn kala (IsFinished) yine layer_fade sn'de 1 -> 0; klip son karesinde bekler. Sonuna eklenen
+    kareler katman kapanırken son karenin çizdiği yoldur."""
+    lf = lim["layer_fade"] * C.FPS
+    L = (N - 1) / C.FPS
+    kE = int(math.ceil((1.0 - min(0.5, lim["cross_fade"] / max(L, 1e-3))) * (N - 1)))
+    M = max(N, kE + int(math.ceil(lf)) + 2)
+    w = np.zeros(M)
+    for k in range(M):
+        a = min(1.0, k / lf)
+        if k >= kE:
+            a = min(a, max(0.0, 1.0 - (k - kE) / lf))
+        w[k] = a * a * (3 - 2 * a)
+    return w
+
+
+def plan_twist(target, lo, hi, idle, lim, soft):
+    """Kareden kareye burulma planı (Viterbi, 1° ızgara): |burulma| <= twist ve klipte adım <= step (sert); Unity'de
+    çalışırken katman ağırlığıyla karışmış burulma idle + w*(x - idle) de adım <= runtime_step (sert; açılış/kapanış
+    geçişi hareketi hızlandırır); sözleşme aralıkları [lo, hi] ve uçlar yumuşak (çok büyük ağırlık), hedefe yakınlık
+    ve yumuşaklık küçük ağırlık."""
+    N = len(target)
+    tw_lim, sc, sr = lim["twist"], lim["step"], lim["runtime_step"]
+    g = np.arange(-int(tw_lim), int(tw_lim) + 1, dtype=float)
+    G = len(g)
+    w = fade_weights(N, lim)
+    D = g[None, :] - g[:, None]                       # [önceki, sonraki]
+    def node(i):
+        c = 0.02 * (g - target[i]) ** 2
+        out = np.maximum(0.0, lo[i] - g) + np.maximum(0.0, g - hi[i])
+        return c + soft[i] * out ** 2
+    cost = node(0)
+    back = np.zeros((N, G), dtype=np.int32)
+    for i in range(1, N):
+        yr = idle + w[i - 1] * (g - idle)             # önceki karenin Unity'deki burulması
+        yn = idle + w[i] * (g - idle)
+        ok = (np.abs(D) <= sc + 1e-6) & (np.abs(yn[None, :] - yr[:, None]) <= sr + 1e-6)
+        tot = np.where(ok, cost[:, None] + 0.3 * D ** 2, np.inf)
+        back[i] = np.argmin(tot, axis=0)
+        cost = tot[back[i], np.arange(G)] + node(i)
+    if not np.isfinite(cost).any():
+        return None
+    j = int(np.argmin(cost))
+    path = np.zeros(N, dtype=np.int32)
+    for i in range(N - 1, -1, -1):
+        path[i] = j
+        j = back[i, j]
+    return g[path]
+
+
 def rate_limit(x, lo, hi, step, iters=600):
     """x: istenen dizi; lo/hi: kare başına izinli aralık. Kareden kareye |fark| <= step olan, aralıklar içinde, x'e yakın
     dizi: aralıklardan türeyen alt/üst zarfa kırpılır (zarflar step-Lipschitz), sonra aşan komşu çiftler ortalamaya
@@ -777,7 +870,8 @@ def hand_contract(name, clip, lim=None):
     taper = np.array([smooth(min(i, N - 1 - i) / 6.0) for i in range(N)])
     report = []
     for side, other in (("Right", "Left"), ("Left", "Right")):
-        rest_c = hand_state(Wi, Pi, side)["c"]
+        rest_st = hand_state(Wi, Pi, side)
+        rest_c, idle_tw = rest_st["c"], rest_st["tw"]
         poses = [fk(clip[i]) for i in range(N)]
         sts = [hand_state(W, Pz, side) for W, Pz in poses]
         dist = np.array([(st["c"] - rest_c).length for st in sts])
@@ -828,7 +922,12 @@ def hand_contract(name, clip, lim=None):
         turn = _spread(want, full, N) * taper
         tw = np.clip(tw0 + turn, -lim["twist"], lim["twist"])
         tw[0], tw[-1] = tw0[0], tw0[-1]       # uçlar idle'a yakın (sözleşme aralıkları önce gelir)
-        tw = rate_limit(tw, lo, hi, lim["step"])
+        soft = np.where(full, 50.0, 0.0)
+        soft[0] = soft[-1] = 50.0
+        lo[0] = hi[0] = tw[0]
+        lo[-1] = hi[-1] = tw[-1]
+        plan = plan_twist(tw, lo, hi, idle_tw, lim, soft)
+        tw = plan if plan is not None else rate_limit(tw, lo, hi, lim["step"])
         delta = (tw - tw0 + 180.0) % 360.0 - 180.0      # en kısa döndürme (ters dönmüş el en kısa yoldan geri)
         for i in range(N):
             _turn_forearm(clip[i], side, float(delta[i]))
@@ -837,8 +936,11 @@ def hand_contract(name, clip, lim=None):
             for i in range(N):
                 print("HCD %s %s %3d gw %.2f v %.2f want %+6.1f tw0 %+6.1f plan %+6.1f after %+6.1f" % (
                     name, side[0], i, gw[i], vel[i], want[i], tw0[i], tw[i], after[i]))
-        report.append("%s bilek en çok %.0f°, döndürme en çok %.0f°, burulma %+.0f..%+.0f, adım %.1f%s" % (
+        wf = fade_weights(N, lim)
+        rt = idle_tw + wf * (np.concatenate([after, np.full(len(wf) - N, after[-1])]) - idle_tw)
+        report.append("%s bilek en çok %.0f°, döndürme en çok %.0f°, burulma %+.0f..%+.0f, adım %.1f (Unity %.1f)%s" % (
             side[0], np.abs(flex).max(), np.abs(delta).max(), after.min(), after.max(), np.abs(np.diff(after)).max(),
+            np.abs(np.diff(rt)).max(),
             (", sağlanamayan %d kare" % miss) if miss else ""))
     print("EL %-15s %-7s %s" % (name, kind, " | ".join(report)))
 

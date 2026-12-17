@@ -54,13 +54,30 @@ sözleşmeyi bozan iki yer var: talk_1 sol el göğse dokunup omuzda avucu geriy
    öğrenciye dönük, parmaklar ileri/öğrenciye, dirsek hafif bükük, el bel-göğüs arasında.
 3. **El yönü sözleşmesi aşaması** (`build_clips.py`, `hand_contract`). İtme ile dönüşümlü 2 tur,
    ardından son bir tur çalışıyor. Her el için ana karelerde sözleşmenin sağlandığı burulma aralığını
-   buluyor ve ön kolu bu aralığa en küçük dönüşle getiriyor (yarısı ön kola, yarısı ele). Sınırlar:
-   ±72° burulma ve kare başına ≤ 12°; gerekirse bilek fleksiyle (≤ 28°) yedekleniyor. Unity eşikleri
-   90° / 15° / 0.3; aradaki pay, erkek iskeletinde kurulup kadına Humanoid ile aktarılmanın farkı için.
-4. Sözleşmeyi kaynağın kendisi bozan yerler için hedef düzeltmeleri:
-   * explain: avuç/kutup hedefleri, dirseğin dışa açılıp avucun gövdeye dönmemesi için.
-   * talk_1 sol el: göğse dokunma yerine öne açık el (IK ağırlığı 0.9).
-   * talk_3 iki el: kavuşuk ön kollar yerine açık el (0.75).
+   buluyor ve ön kolu bu aralığa en küçük dönüşle getiriyor (yarısı ön kola, yarısı ele).
+   * Burulmanın kare kare planı tek bir en iyileme ile yapılıyor (Viterbi, 1° ızgara). Sınırlar:
+     |burulma| ≤ 80°, klipte kare başına ≤ 12°.
+   * **Unity'deki geçiş de hesaba katılıyor.** Unity'de jest katmanı 0,35 sn'de açılıyor; klibin sonuna
+     0,3 sn kala da kapanıyor (`GestureController`). Bu geçişte görünen burulma
+     idle + ağırlık × (klip − idle) oluyor ve hareket hızlanıyor. İlk CI koşusunda bu yüzden kare başına
+     15–21° ölçüldü. Plan artık bu karışımı da kare başına ≤ 11° tutuyor.
+   * Gerekirse bilek fleksiyle (≤ 28°) yedekleniyor.
+4. **Burulmanın tanımı Blender'da Unity'ye uyduruldu.** Unity Humanoid'de dirsek saf menteşe. Blender
+   kolundaki menteşe dışı dönüş Unity'de üst kol burulmasına taşınıyor. Bu yüzden "üst kol çerçevesinde
+   sabit menteşe" ölçüsü Blender'da Unity'den 20–30° farklı çıkıyordu (ilk CI: talk_1 sol el Blender'da 71°,
+   Unity'de 99°). Artık iki tarafta da menteşe şöyle ölçülüyor:
+   * dirsek bükükken geometrik: üst kol × ön kol;
+   * kol düze yakınken (10–25°) dinlenmede öğrenilmiş eksene geçiliyor.
+
+   İlk CI günlüğü bunu doğruluyor: Unity'deki en büyük burulmalar Blender'ın geometrik ölçüsüyle çoğu klipte
+   0–6° içinde aynı (praise sağ 75/75°, talk_3 75/75° ve 69/69°, explain sol 65/65°, think sol 69/70°).
+5. Sözleşmeyi kaynağın kendisi bozan yerler için hedef düzeltmeleri:
+   * **explain:** avuç/kutup hedefleri, dirseğin dışa açılıp avucun gövdeye dönmemesi için.
+   * **talk_1 sol el:** göğse dokunma yerine öne açık el (IK ağırlığı 0.9).
+   * **talk_3, iki el:** kavuşuk ön kollar yerine göğüs altı hizasında açık avuçlar (IK 0.85, bütün döngü
+     boyunca). Karın önünde duran avuç-yukarı el `TeacherPalmTests` "tepsi" kuralına takılıyordu (ilk CI).
+     Döngünün uçlarında kol, eklem ara değeri yerine idle kol tarifinden IK hedefine geçiyor (`ik_edge`);
+     eklem ara değerinde sağ kol düzleşip gövdenin önünden çaprazlamasına uzanıyordu.
 
 ## 3. Anlamsal el testi (`TeacherHandSemanticsTests`, `HandSemantics.cs`)
 
@@ -70,8 +87,8 @@ düzeltmesi, avuç düzeltmesi, kadraj vb.). Ölçüm el kemiğinin kendi ekseni
 * parmak yönü f = bilek→orta parmak kökü,
 * yan eksen a = serçe kökü→işaret kökü,
 * avuç normali n = −s·(f×a) (s: sağ +1, sol −1),
-* ön kol burulması: dirsekten ele, idle'da öğrenilen dirsek menteşesine göre (pronasyon −,
-  supinasyon +).
+* ön kol burulması: dirsekten ele, pronasyon −, supinasyon +. Menteşe dirsek bükükken üst kol × ön kol,
+  kol düze yakınken (10–25°) dinlenmede öğrenilen eksen.
 
 "Ana kare" (hareketin tutulduğu kareler): el dinlenme konumundan ≥ yolun yarısı (en az 0.12 m) uzakta,
 dinlenme yüksekliğinin en fazla 5 cm altında ve 0.35 m/s'den yavaş.
@@ -96,32 +113,44 @@ encourage %50'de sağ burulma 30..90 ve avuç·yukarı + avuç·kamera > 0.3.
 
 ### Blender (erkek, kurulum iskeleti) — sözleşme betiği, `check_clips --step 1`
 
-| Klip / el | burulma aralığı | en büyük adım | ana kare up+cam | not |
+| Klip / el | burulma aralığı | en büyük adım (klip / Unity geçişi) | ana kare up+cam | not |
 |---|---|---|---|---|
-| encourage Sağ | −39..+71 | 12.0 | 0.58 | parmak·öğrenci 0.81, parmak·gövde −0.84, başparmak doğru |
-| explain Sağ / Sol | −39..+72 / +32..+70 | 12.0 / 11.1 | 0.82 / 0.37 | |
-| praise Sağ | −39..+72 | 12.0 | 0.50 | (7c: 162° sıçrama) |
-| talk_1 Sol | +23..+71 | 11.8 | 0.58 | göğse dokunma kalktı |
-| talk_3 Sağ / Sol | −39..+71 / +39..+72 | 12.0 / 12.0 | 0.62 / 0.55 | kavuşuk kol kalktı |
-| point_board Sağ | −39..+68 | 11.5 | sunma 0.82 | kıvrım 35° |
+| encourage Sağ | −39..+50 | 9 / 11 | 0.66 | parmak·öğrenci 0.93, parmak·gövde −0.80, başparmak doğru |
+| explain Sağ / Sol | −39..+71 / +41..+65 | 10 / 4 | 0.83 / 0.58 | |
+| praise Sağ | −30..+76 | 12 / 11 | 0.41 | (7c: 162° sıçrama) |
+| talk_1 Sol | +52..+77 | 2 / 2 | 0.58 | göğse dokunma kalktı |
+| talk_3 Sağ / Sol | −39..+76 / +65..+75 | 10 / 1 | 0.81 / 0.77 | kavuşuk kol kalktı |
+| point_board Sağ | −39..+48 | 4 / 6 | sunma 0.73 | kıvrım 35° |
 
 * Bozuk el: **0**.
 * İçe geçme (kol→gövde, örtü→kol): iki öğretmende 12 klipte **0 köşe**.
-* Bilek: en büyük fleks 36.9° (talk_1 L), sapma ≤ 14.1°.
+* Tepsi kuralı (`TeacherPalmTests` ile aynı ölçü, Blender'da): iki öğretmende hiçbir el 0,3 sn'yi
+  geçmiyor.
 * Telefon kadrajı değişmedi. Kadraj sınırları (`TeacherFramingBounds.cs`) yeni el uçlarıyla yeniden
   üretildi.
 
-Kadın: aynı erkek quaternion'ları Blender'da **doğrudan** (Humanoid'siz) kadın iskeletine uygulanınca
-explain Sol'da burulma 96° / adım 15.7° çıkıyor, diğer her şey geçiyor. Bu ölçüm yalnızca yol göstericidir:
-kadın klipleri Unity'de Humanoid ile yeniden hedefleniyor. Yetkili ölçüm aşağıdaki Unity testidir.
+Kadın için aynı erkek quaternion'ları Blender'da **doğrudan** (Humanoid'siz) uygulanıyor. Bu yalnızca yol
+göstericidir: talk_1 sol 103°, point_board sol tek karede 30° adım çıkıyor. Unity'de klip Humanoid ile
+kadına aynı kas değerleriyle aktarılıyor; ilk CI'daki önizleme günlüğünde kadın ve erkek burulmaları 2° içinde
+aynı (talk_1 sağ 19/21°, talk_3 sağ 47/49°). Yetkili ölçüm aşağıdaki Unity testidir.
 
 ### Unity (CI, iki öğretmen, tüm runtime bileşenleri açık)
 
-_CI sonucu geldiğinde doldurulacak._
+İlk koşu (eski ölçü ve plan; bu düzeltmelerden önce) şunları yakaladı:
+* Erkekte kare geçişlerinde burulma sıçraması 15,5–20,9°/kare (explain, praise, greet, think, point_board sol,
+  talk_3 sağ, encourage sol).
+* talk_1 solda 99° burulma.
+* talk_3 sol elde 1,0 sn tepsi (`TeacherPalmTests`).
+* Kadında dinlenmede menteşe öğrenilemedi (eşik 30° bükülme; artık 10°).
+
+Bozuk el (180°) örneği ilk koşuda da üç hatayı yakaladı: "avuç yukarı/öğrenciye değil", "ön kol burulması
+177°" ve ortadan çevrilince "±180 atlaması 46° → −134°".
+
+_İkinci koşunun sonucu geldiğinde doldurulacak._
 
 ## 5. Önizlemeler
 
-* `izgara_erkek.jpg`, `izgara_kadin.jpg`: telefon kamerası (1080×2400), 12 klip × 5 kare
-  (%10/30/50/70/90).
+* `izgara.jpg`: telefon kamerası (1080×2400), 12 klip (satır) × 5 kare (%10/30/50/70/90); solda erkek,
+  sağda kadın.
 * `el/`: her el jesti için el yakın planı. Sarı ok avuç normali, camgöbeği ok parmak yönü
   (masa gizli).
