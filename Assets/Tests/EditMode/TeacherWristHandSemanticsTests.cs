@@ -59,7 +59,7 @@ namespace UmmanMekdep.Teacher.Tests
         /// Dinlenme pozunu kare sonunda (bütün LateUpdate'lerden sonra, klip örnekleriyle aynı anda) ölçer ve menteşeyi
         /// öğrenir. Yeni kurulan öğretmen ilk karelerde bağ pozunda kalabilir (ilk koşuda kadın: dirsek 14°, burulma
         /// −4°; dinlenme yanlış ölçülünce bütün idle kareleri "ana kare" sayılıyordu): iki dirsek de
-        /// <see cref="RestMinBend"/>'den bükük ve 10 kare boyunca öyle kalınca ölçülür (en çok 300 kare beklenir).
+        /// <see cref="RestMinBend"/>'den bükük ve 10 kare boyunca öyle kalınca ölçülür (en çok 120 sn beklenir).
         /// </summary>
         public static IEnumerator SettleRest(LateFrameHook hook, HandSemantics.Rig[] rigs, Camera cam,
             Dictionary<string, HandSemantics.Sample> rest)
@@ -85,7 +85,9 @@ namespace UmmanMekdep.Teacher.Tests
                     }
                 }
             };
-            for (int i = 0; i < 300 && rest.Count < rigs.Length; i++)
+            // düzenleyici güncellemesi oyuncu karesiyle bire bir değil (yazılım GPU'da kare ~200 ms): süreyle bekle
+            float t0 = Time.realtimeSinceStartup;
+            while (rest.Count < rigs.Length && Time.realtimeSinceStartup - t0 < 120f)
             {
                 yield return null;
             }

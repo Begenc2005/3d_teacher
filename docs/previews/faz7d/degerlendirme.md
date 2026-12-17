@@ -127,6 +127,9 @@ Temiz çalıştırmanın hatasız olduğu ve > 10 ana kare bulunduğu da aynı t
 Yeni kurulan öğretmen ilk karelerde bağ pozunda kalabiliyor. Üçüncü CI'da kadının dinlenmesi dirsek 14°,
 burulma −4° ölçüldü; bütün idle kareleri "ana kare" sayıldı ve kadındaki hataların çoğu bundan çıktı. Ölçüm,
 iki dirsek de 10 kare boyunca ≥ 30° bükük kalınca yapılıyor; olmazsa test bunu ayrı bir hata olarak söylüyor.
+Bekleme süreyle sınırlı (120 sn), "yield" sayısıyla değil. Düzenleyici güncellemesi oyuncu karesiyle bire bir
+değil (CI'daki yazılım GPU'sunda kare ~200 ms). Eski 20 "yield"lik bekleme, yeni kurulan kadın öğretmen daha hiç
+oyuncu karesi görmeden bitiyordu.
 Hata veren her el için günlüğe kare kare burulma / dirsek / avuç·yukarı+kamera yazılıyor.
 
 **Sınıf adları** `TeacherWristHandSemanticsTests` ve `TeacherWristFaz7dPreviews`. Bu iki test oynatma kipine
