@@ -202,7 +202,39 @@ Beşinci koşuda (da742f1) kadının dinlenmesi doğru ölçüldü: burulma 63°
   bir jest (davet eden el sağ), sol el yana sarkıyor. Ek koşullar artık yalnız sağ ele uygulanıyor; sol el genel
   açık el kurallarıyla denetleniyor.
 
-_Altıncı koşunun sonucu geldiğinde doldurulacak._
+**Altıncı koşu (732a064): bütün işler yeşil.**
+* EditMode: 221/221 geçti.
+* Android derlemesi: APK 58 355 022 bayt (bütçe 60 000 000).
+* Emülatörde açılış duman testi: geçti.
+
+**Anlamsal el testi.** Anlamsal el testi iki öğretmende 12 klipte hatasız; bozuk
+el örneği de yakalandı (aşağıda).
+
+En büyük değerler (sağ / sol el; burulma |°|, kareden kareye en büyük adım °/kare, ana kare sayısı, ana karelerde
+en küçük avuç·yukarı+kamera):
+
+| Klip | Erkek sağ | Erkek sol | Kadın sağ | Kadın sol |
+|---|---|---|---|---|
+| encourage | 74°, 12,5, 34 ana, 0.93 | 70°, 13,8, — | 72°, 12,5, 34 ana, 0.88 | 68°, 13,8, 3 ana, 0.55 |
+| explain | 76°, 12,1, 46 ana, 0.66 | 66°, 4,0, 49 ana, 0.56 | 74°, 12,2, 46 ana, 0.63 | 64°, 4,1, 49 ana, 0.51 |
+| praise | 76°, 12,9, 35 ana, 0.38 | 65°, 10,5, — | 74°, 12,9, 35 ana, 0.38 | 63°, 10,4, — |
+| talk_1 | 43°, 9,5, — | 77°, 2,1, 64 ana, 0.51 | 45°, 9,5, — | 75°, 2,2, 64 ana, 0.49 |
+| talk_3 | 77°, 12,3, 67 ana, 0.64 | 75°, 2,0, 68 ana, 0.66 | 75°, 12,3, 67 ana, 0.62 | 73°, 2,0, 69 ana, 0.62 |
+| point_board (sunma) | 48°, 5,9, 32 ana, sunma 0.82 | 65°, 11,2, — | 46°, 5,9, 32 ana, sunma 0.82 | 63°, 11,2, — |
+| greet (kalp) | 60°, 10,1, 31 ana | 65°, 9,5, — | 58°, 10,0, 32 ana | 63°, 9,5, — |
+| think (çene) | 69°, 8,5, 32 ana | 65°, 5,7, 33 ana | 67°, 8,5, 32 ana | 63°, 5,8, 34 ana |
+| idle / listen / nod / talk_2 | ≤ 42°, ≤ 0,1 | ≤ 65°, ≤ 0,1 | ≤ 42°, ≤ 0,1 | ≤ 63°, ≤ 0,1 |
+
+* Bütün kliplerde burulma ≤ 77° (sınır ±90°) ve adım ≤ 13,8°/kare (sınır 15). ±180 atlaması yok; el tipi iki
+  elde doğru.
+* **encourage sağ elin ana kareleri (15–48):**
+  * avuç·yukarı ≥ 0.74 (erkek) / 0.71 (kadın), avuç·kamera ≥ 0.14 / 0.12;
+  * parmak·öğrenci 0.98 / 0.99, parmak·gövde ≤ −0.92;
+  * başparmak dışa/yukarı, el kalça→boyun ekseninin %48–55'inde.
+* Kadın ve erkek değerleri 1–3° içinde aynı: Humanoid aktarımı eli bozmuyor.
+* Bozuk el (180°) üç kez yakalandı:
+  * bütün karelerde: "avuç yukarı değil", "başparmak dışa/yukarı değil", "ön kol burulması 179°";
+  * ortadan itibaren: ayrıca "±180 atlaması 74° → −106°".
 
 ## 5. Önizlemeler
 
@@ -210,3 +242,12 @@ _Altıncı koşunun sonucu geldiğinde doldurulacak._
   sağda kadın.
 * `el/`: her el jesti için el yakın planı. Sarı ok avuç normali, camgöbeği ok parmak yönü
   (masa gizli).
+  * `erkek_*.jpg` ve `kadin_*.jpg`: encourage, explain, praise, talk_1, talk_3, point_board, greet, think.
+  * Her görüntüde solda sağ el, sağda sol el.
+  * Kare, jestin ana karesi.
+
+Kareler CI'da Unity'den alındı (732a064, `TeacherWristFaz7dPreviews`): demo sahnesi oynatma kipinde, bütün runtime
+bileşenleri açık, Android kalite seviyesinde.
+
+encourage yakın planında iki öğretmende de sağ avuç yukarı ve hafif öğrenciye açık. Parmaklar öğrenciye, başparmak
+dışa, el göğüs altında. Telefon fotoğrafındaki ters el (el sırtı kameraya, parmaklar gövdeye) yok.
