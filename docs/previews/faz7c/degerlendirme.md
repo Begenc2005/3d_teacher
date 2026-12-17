@@ -13,13 +13,15 @@ kadrajı, GPU derisi, Android kalite seviyesi "Medium"), 1080×2400 tam ekran. S
 
 ## Özet ve CI
 
-CI çalıştırması **49922903133** (commit `10cfceb`, `[android]`):
+CI çalıştırması **49986328880** (commit `664a227`, `[android]`; kol ağzı düzeltmesi D dahil):
 
-- EditMode **216/216** geçti (yeni: `TeacherWristRuntimeTests` — çalışma anında bilek sınırları ve kol ağzı, Android
-  4 kemikli deri; `TeacherWristPreviews` — bu sayfadaki görüntüler).
-- Android derlemesi ✔ — APK **58 359 098 bayt** (≤ 60 000 000).
-- Android açılış duman testi ✔ — x86_64 Android 14 emülatörü: `STARTUP_READY` açılıştan 14,3 sn sonra (kare 4,
+- EditMode **217/217** geçti (Faz 7c testleri: `TeacherWristRuntimeTests` — çalışma anında bilek sınırları, Android
+  4 kemikli deri; `TeacherWristSleeveTests` — kol ağzı astarı/manşeti ve render tabanlı delik denetimi (D);
+  `TeacherWristPreviews` — bu sayfadaki görüntüler).
+- Android derlemesi ✔ — APK **58 358 158 bayt** (≤ 60 000 000).
+- Android açılış duman testi ✔ — x86_64 Android 14 emülatörü: `STARTUP_READY` açılıştan 23,5 sn sonra (kare 4,
   OpenGLES3), `STARTUP_FRAMES` ile kare döngüsü sürüyor, süreç ölmedi. Gerçek telefonda doğrulanmadı.
+- İlk Faz 7c çalıştırması 49922903133 (`10cfceb`): EditMode 216/216, APK 58 359 098 bayt, duman testi ✔.
 - Blender denetimi (`check_clips --step 1`, her kare): iki öğretmen × 12 klip, kol→gövde ve örtü→kol içe geçmesi
   **0 köşe**.
 - Not: Bu PR'ın ilk CI denemelerinde Docker Hub token isteği 429 / "authentication required" döndü; iş akışına Unity
