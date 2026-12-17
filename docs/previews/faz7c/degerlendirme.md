@@ -2,7 +2,9 @@
 
 Kapsam: telefon ekran görüntülerindeki iki hata. (A) explain / encourage / praise'de el ön koldan kopuk, bilek ~90°
 kırık, manşet (kol ağzı) elden ayrı havada halka gibi; (B) point_board'da kol yatay sopa gibi dimdik, bilek geriye
-kırık. **Model, yüz ve arayüz değişmedi** (FBX modelleri, malzemeler, blendshape'ler, UI dokunulmadı).
+kırık. İnceleme sonrası (D): erkek ceket kol ağzından arka plan görünmesi, havada gömlek halkası, yakın planda
+masanın eli örtmesi. **Yüz ve arayüz değişmedi**; modelde yalnız kol ağızları değişti (D), malzemeler ve
+blendshape'ler aynı.
 
 Bütün görüntüler Unity'de, telefondaki çalışma anı bileşenleri açıkken çizildi (oynatma kipi: TeacherPhoneDemo,
 Animator + GestureController geçişleri, GazeController, FaceMood, Blink, ArmHelperBones, TeacherFraming'in kendi
@@ -133,6 +135,58 @@ tahtaya bükülüyordu. Faz 7c'de yaklaşım değişti:
   yardımcı kemikler). Kliplerdeki IK'nın el yönü artık bilek sınırına bağlı (A).
 - Çakışma (kol→gövde, örtü→kol): Blender'da her karede (adım 1) iki öğretmen × 12 klip **0 köşe**; Unity
   `TeacherPenetrationTests` ≤ 5 mm.
+
+## D. Kol ağzı: astar, manşet, delik testi (PR incelemesinden sonra)
+
+### Kök neden
+
+- **Erkek:** Faz 4'te ceket kolunun altındaki gömlek yüzleri silinmişti (`c3_finalize.drop_covered_shirt`).
+  Kolun içinde ne gömlek tüpü ne astar vardı; ceket kolunun arka iç yüzü arka yüz ayıklamasıyla çizilmediği için
+  kol ağzından içeri bakınca arkadaki tahta görünüyordu (explain / encourage'da sağ bilekte yeşil şerit). Kol
+  ağzının dışında kalan ince gömlek halkası ceketten ayrı ağırlıklıydı; bilek dönünce havada kavis gibi duruyordu.
+- **Kadın:** elbise kol ağzı (yarıçap 27 mm) ile bilek derisi (23 mm) arasında halka biçiminde boşluk vardı ve kol
+  derisi kol ağzının 2 cm gerisinde bitiyordu (Faz 4: örtülü deri silindi). Eğik bakışta arka plan görünüyordu
+  (Blender eşleniğinde 12 klibin hepsinde, kol ağzı başına 100–270 piksel).
+
+### Düzeltme (`Tools/blender/sleeve_lining.py`, `sleeve_patches.py`)
+
+- **Erkek:** kol ağzındaki havada kalan gömlek halkası silindi. Ceket kol ağzından bilek derisine içe/geriye
+  giden iki bantlı huni eklendi: dışta **koyu lacivert astar** (ceket lacivertinin %55'i), içte **beyaz gömlek
+  manşeti**. İç halka kol ağzının 3 cm gerisinde, derinin içinde (LOD0 4 mm, LOD1 12 mm). Ağırlıklar: dış halka =
+  ceket kol ağzı köşesinin ağırlıkları (ayrılmaz), iç halka = bilek derisinin ağırlıkları (manşet bilekle ve ön
+  kolla birlikte döner, deride gömülü kalır), orta halka ikisinin ortalaması. LOD1'de bantların arka yüzleri de
+  var (güçlü dönüşte kendi üstüne katlanan üçgen ayıklanıp tek piksel delik bırakıyordu).
+- **Kadın:** elbise kol ağzından derinin içine tek bant **koyu bordo astar** (elbise renginin %55'i); iç halka
+  ağırlıkları çarpılan deri üçgeninden ağırlık merkezine göre. LOD1 bütçesi için (9.977 + 56 > 10.000) üstün yalnız
+  gövde kemiklerine bağlı kısmından 40 üçgen azaltıldı (biçim korumalı; en büyük yüzey sapması 0,44 mm).
+- Renkler kumaş atlasının iki öğretmende de boş bir köşesine düz yama olarak boyandı (normal düz, pürüzlülük
+  kumaşınki); malzeme sayısı aynı.
+- Bütçe: erkek LOD0 **24.874** / LOD1 **9.023**, kadın LOD0 **24.981** / LOD1 **9.993** üçgen; köşe başına ≤ 4 kemik.
+
+### EditMode testi `TeacherWristSleeveTests` (çalışma anında, telefondaki bileşenlerle)
+
+İki öğretmen; LOD0'da 12 klibin hepsi, LOD1'de 6 jest; her kare (Animator + bütün çalışma anı bileşenleri,
+Android 4 kemikli deri):
+
+| | bileğe bağlılık (kol ağzı/astar/manşet köşesi, ön kol kemiğine göre) | kol dışına taşma | kol ağzının önüne | delik |
+|---|---|---|---|---|
+| sınır | ≤ 30 mm | ≤ 3 mm | ≤ 5 mm | 0 piksel |
+| erkek LOD0 / LOD1 | 24,9 / 24,9 mm | 0 | 0 | **0** |
+| kadın LOD0 / LOD1 | 12,0 / 12,0 mm | 0,6 / 0 mm | 0 | **0** |
+
+Delik denetimi render tabanlı: her 4. karede her bilek için kol ağzına telefon kamerası yönünden ve ±25° yandan
+200 px yakın plan (sınıf/tahta/masa gizli, düz macenta arka plan), kol ağzı halkasının ekrandaki çokgeninin içinde
+(kenardan 2,5 px içeride) arka plan renginde piksel sayılır: toplam 1.456 yakın planda **0**. Delik bulunursa
+görüntüsü (delik pikselleri yeşil) CI günlüğüne yazılır.
+
+Not: testin ilk sürümü arka plan rengini ayrı bir çizimin orta pikselinden okuyordu; ilk öğretmenden sonra çizim
+hedefinde önceki yakın plan kaldığı için referans el derisi rengi oluyordu (kadında deri pikselleri "delik"
+sayılıyor, erkek LOD1'deki gerçek 5–16 piksellik boşluk görünmüyordu). Artık piksel temizleme rengine göre
+sınıflanıyor ve yakın planlarda arka plan hiç bulunamazsa test başarısız oluyor.
+
+### Önizleme
+
+Bilek yakın planlarında (`bilek/`, `karsilastirma/` alt sırası) masa gizli; el ve kol ağzı açık görünüyor.
 
 ## Önizlemeler
 
