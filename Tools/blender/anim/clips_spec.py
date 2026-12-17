@@ -72,14 +72,13 @@ def _approve(z):
 
 
 def _reach(x, y, z):
-    """Cesaretlendirme: sağ el bel-göğüs arası yumuşakça öğrenciye uzanır, avuç yukarı-öne, parmaklar gevşek.
-    Faz 7d: eski tarif (parmaklar dışa-yukarı, avuç içe-yukarı; avuç merkezi göğüs önünde x=-0,17) bileği 76° sapmaya
-    zorluyordu; Faz 7c bilek sınırlı IK'sı sapmayı eli ön kol çevresinde ters çevirerek (pronasyon -114°) giderdi:
-    el sırtı öğrenciye, parmaklar gövdeye döndü. Yeni tarif insan sınırının içinde (IK'da bilek fleks ~20°, sapma ~3°,
-    supinasyon ~63°, dirsek ~60° bükük, telefon penceresine kadraj itmesi olmadan sığar): ön kol öne-aşağı uzanır,
-    parmaklar öğrenciye (öne, ~30° aşağı), avuç yukarı-öğrenciye (yataydan ~49° yukarı: "tepsi" korumasının 52°
-    sınırının altında, TeacherPalmTests), dirsek gövde yanında aşağı-geride."""
-    return dict(pos=(x, y, z), fwd=(-0.074, -0.845, -0.53), palm=(0.672, -0.435, 0.6), pole=(-0.1, 0.3, -0.95),
+    """Cesaretlendirme: sağ el öğrenciye açık ve davetkâr uzanır: avuç YUKARI ve hafif öğrenciye (supinasyon),
+    parmaklar öğrenciye (öne, hafif aşağı ve dışa), başparmak dışa-yukarı, dirsek bükük ve gövde yanında, el göğüs
+    altı hizasında. Faz 7d: eski tarif (parmaklar dışa-yukarı, avuç içe-yukarı) bileği 76° sapmaya zorluyordu;
+    Faz 7c bilek sınırlı IK'sı sapmayı eli ön kol çevresinde ters çevirerek (pronasyon -114°) giderdi: el sırtı
+    öğrenciye, parmaklar gövdeye döndü. Karın hizasında duran avuç-yukarı el "tepsi" sayılır (TeacherPalmTests):
+    el göğüs kemiğinin (Spine2) üstünde tutulur."""
+    return dict(pos=(x, y, z), fwd=(-0.15, -0.88, -0.30), palm=(0.25, -0.35, 0.90), pole=(-0.3, 0.3, -0.9),
                 fingers=REACH_FINGERS, space="chest")
 
 
@@ -139,9 +138,10 @@ WRIST_LIMIT = dict(flex=48.0, flex_knee=30.0, dev=18.0, dev_knee=10.0)
 
 # Faz 7d: el yönü sözleşmesi (build_clips.hand_contract; Unity HandSemantics.ContractFor ile aynı türler).
 # open: avuç yukarı ve/veya öğrenciye (n·yukarı + n·kamera > 0,3), asla gövdeye/aşağı; present: avuç kameraya/tahtaya
-# açık sunar. Diğerleri (rest/heart/chin) yalnız ön kol burulma sınırı ve kareden kareye sıçrama denetimi alır.
+# açık sunar; offer (encourage): avuç YUKARI (n·yukarı >= offer_up) ve hafif öğrenciye (n·kamera >= offer_cam).
+# Diğerleri (rest/heart/chin) yalnız ön kol burulma sınırı ve kareden kareye sıçrama denetimi alır.
 # Ön kol burulması (pronasyon -/supinasyon +, avuç içe = 0) tüm kliplerde |burulma| <= twist, kare başına <= step.
-HAND_CONTRACT = {"explain": "open", "encourage": "open", "praise": "open", "talk_1": "open", "talk_2": "open",
+HAND_CONTRACT = {"explain": "open", "encourage": "offer", "praise": "open", "talk_1": "open", "talk_2": "open",
                  "talk_3": "open", "point_board": "present", "greet": "heart", "think": "chin"}
 # Jest karesi ("ana kare", sözleşmenin denetlendiği tutuş): el idle konumundan en uzak noktasının hold_d katından uzakta,
 # idle yüksekliğinin hold_z m'den fazla altında değil ve hızı hold_v m/s'nin altında (geçişler değil duruşlar).
@@ -153,7 +153,7 @@ HAND_CONTRACT = {"explain": "open", "encourage": "open", "praise": "open", "talk
 # yükselişi üst sınırı.
 HAND_LIMIT = dict(twist=80.0, step=12.0, runtime_step=11.0, layer_fade=0.35, cross_fade=0.3, open=0.55, body=0.38,
                   down=0.35, present=0.45, tray=52.0, tray_v=0.18, tray_n=7, hold_d=0.5, hold_z=0.05, hold_v=0.35,
-                  flex=28.0, flex_turn=30.0)
+                  flex=28.0, flex_turn=30.0, offer_up=0.7, offer_cam=0.1)
 
 # el bu yüksekliğin (m) altına inerken birleşik-el pozuna karışır: (tam karışım, başlangıç)
 LOW_Z = (1.03, 1.13)
@@ -234,10 +234,10 @@ CLIPS = {
     # küçük ikinci vurgu; sol kol yana sarkar (Faz 4d)
     "encourage": dict(kind="keys", frames=60, keys=[
         (0, {}),
-        (16, {"spine": (5, 0, 0), "neck": (-2, 0, 5), "R": _reach(-0.17, -0.40, -0.12), "smile": 0.5}),
-        (27, {"spine": (7, 0, 0), "neck": (-3, 0, 6), "R": _reach(-0.18, -0.43, -0.10), "smile": 0.7}),
-        (36, {"spine": (6, 0, 0), "neck": (-2, 0, 6), "R": _reach(-0.18, -0.42, -0.11), "smile": 0.7}),
-        (44, {"spine": (7, 0, 0), "neck": (-3, 0, 5), "R": _reach(-0.18, -0.43, -0.10), "smile": 0.6}),
+        (16, {"spine": (5, 0, 0), "neck": (-2, 0, 5), "R": _reach(-0.17, -0.38, 0.05), "smile": 0.5}),
+        (27, {"spine": (7, 0, 0), "neck": (-3, 0, 6), "R": _reach(-0.18, -0.41, 0.07), "smile": 0.7}),
+        (36, {"spine": (6, 0, 0), "neck": (-2, 0, 6), "R": _reach(-0.18, -0.40, 0.06), "smile": 0.7}),
+        (44, {"spine": (7, 0, 0), "neck": (-3, 0, 5), "R": _reach(-0.18, -0.41, 0.07), "smile": 0.6}),
         (60, {}),
     ], arm_keys={"L": [(0, None), (3, None), (17, SIDE), (42, SIDE), (58, None), (60, None)]}),
 }

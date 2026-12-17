@@ -50,8 +50,16 @@ sözleşmeyi bozan iki yer var: talk_1 sol el göğse dokunup omuzda avucu geriy
    yinelemesi kaldırıldı. Hedef el yönü (fleks/sapma sınırına kırpılmış) bulunuyor ve el, mevcut
    yönden buna **en küçük dönüşle** (`rotation_difference`) getiriliyor. Ön kol ekseni etrafında hiç
    dönüş eklenmiyor, dolayısıyla ters çözüm artık mümkün değil.
-2. **encourage tarifi** (`clips_spec.py`, `_reach`): öğrenciye uzanan açık el. Avuç yukarı ve hafif
-   öğrenciye dönük, parmaklar ileri/öğrenciye, dirsek hafif bükük, el bel-göğüs arasında.
+2. **encourage tarifi** (`clips_spec.py`, `_reach`): öğrenciye uzanan, avucu YUKARI açık el.
+   * Avuç hedefi (0.25, −0.35, 0.90): çoğu yukarıda, biraz öğrenciye. Supinasyon yaklaşık +70°.
+   * Parmaklar ileri/öğrenciye. Başparmak dışa/yukarı.
+   * Dirsek ~95° bükük. El göğüs altında (kalça→boyun ekseninin ~%50'si); tepsi kuralı için Spine2'nin
+     üstünde.
+   * Yeni sözleşme türü `offer` (yalnız encourage): ana karelerde avuç·yukarı ≥ 0.7 ve avuç·kamera ≥ 0.1
+     olacak şekilde burulma aralığı aranıyor.
+   * Neden: ilk CI'nın yakın planında (`el/erkek_encourage.jpg`, ilk koşu) "açık el" sözleşmesi
+     sağlanıyordu, ama avuç yana/içe bakıyordu ve el kalça hizasındaydı (avuç normali ≈ (+0.73, −0.41,
+     +0.55)). Bu hedef poz değildi. Testte encourage için ek koşullar var (bkz. 3).
 3. **El yönü sözleşmesi aşaması** (`build_clips.py`, `hand_contract`). İtme ile dönüşümlü 2 tur,
    ardından son bir tur çalışıyor. Her el için ana karelerde sözleşmenin sağlandığı burulma aralığını
    buluyor ve ön kolu bu aralığa en küçük dönüşle getiriyor (yarısı ön kola, yarısı ele).
@@ -98,6 +106,7 @@ dinlenme yüksekliğinin en fazla 5 cm altında ve 0.35 m/s'den yavaş.
 | açık el | explain, encourage, praise, talk_1/2/3 | avuç·yukarı + avuç·kamera > 0.3; avuç·gövdeye ≤ 0.5; avuç·aşağı ≤ 0.5; parmak·(gövde merkezine) < 0.5 |
 | sunma | point_board | max(avuç·kamera, avuç·tahta) > 0.3; parmak·gövde < 0.5; parmak kıvrımı ≤ 65° (açık el) |
 | kalp / çene | greet / think | yalnız el-tipi ve burulma kuralları (avuç bilerek gövdeye/çeneye) |
+| encourage ek | encourage | avuç·yukarı ≥ 0.6; avuç·kamera ≥ 0 (hafif öğrenciye); parmak·öğrenci (yatay) > 0.3; başparmak dışa/yukarı > 0; el bel-göğüs arası (kalça→boyun oranı 0.2..0.8) |
 | hepsi | 12 klip | el tipi: başparmak avucun doğru tarafında (sağ/sol el çapraz çarpım işareti); ön kol burulması ≤ ±90°; ±180 atlaması yok; kareden kareye burulma değişimi ≤ 15° |
 
 **Bozuk örnek** (`BrokenHand_Rotated180_IsCaught`): aynı ölçüm, el kemiği ön kol ekseni etrafında
@@ -107,7 +116,7 @@ dinlenme yüksekliğinin en fazla 5 cm altında ve 0.35 m/s'den yavaş.
 
 Temiz çalıştırmanın hatasız olduğu ve > 10 ana kare bulunduğu da aynı testte kontrol ediliyor.
 `KnownPoses_SignsAreRight` işaretleri sabitliyor: idle'da sol burulma > 30, sağ < −10;
-encourage %50'de sağ burulma 30..90 ve avuç·yukarı + avuç·kamera > 0.3.
+encourage %50'de sağ burulma 30..90, avuç·yukarı + avuç·kamera > 0.3 ve avuç·yukarı ≥ 0.6.
 
 ## 4. Sonuçlar
 
@@ -115,7 +124,7 @@ encourage %50'de sağ burulma 30..90 ve avuç·yukarı + avuç·kamera > 0.3.
 
 | Klip / el | burulma aralığı | en büyük adım (klip / Unity geçişi) | ana kare up+cam | not |
 |---|---|---|---|---|
-| encourage Sağ | −39..+50 | 9 / 11 | 0.66 | parmak·öğrenci 0.93, parmak·gövde −0.80, başparmak doğru |
+| encourage Sağ | −39..+75 | 12 / ≤ 11 | 1.03 | avuç·yukarı ≥ 0.74, avuç·kamera ≥ 0.26, parmak·öğrenci 0.97, el yüksekliği 0.49–0.55; kadında (doğrudan) 0.70 / 0.32 |
 | explain Sağ / Sol | −39..+71 / +41..+65 | 10 / 4 | 0.83 / 0.58 | |
 | praise Sağ | −30..+76 | 12 / 11 | 0.41 | (7c: 162° sıçrama) |
 | talk_1 Sol | +52..+77 | 2 / 2 | 0.58 | göğse dokunma kalktı |
@@ -146,7 +155,10 @@ aynı (talk_1 sağ 19/21°, talk_3 sağ 47/49°). Yetkili ölçüm aşağıdaki 
 Bozuk el (180°) örneği ilk koşuda da üç hatayı yakaladı: "avuç yukarı/öğrenciye değil", "ön kol burulması
 177°" ve ortadan çevrilince "±180 atlaması 46° → −134°".
 
-_İkinci koşunun sonucu geldiğinde doldurulacak._
+İkinci koşu (7659b6f) derlenemedi: `HandSemantics.cs`'de iç kapsamda aynı adlı `t` değişkeni (CS0136).
+Düzeltildi. Test dosyası artık yerelde Unity başvuru derlemeleriyle derleniyor.
+
+_Üçüncü koşunun sonucu geldiğinde doldurulacak._
 
 ## 5. Önizlemeler
 

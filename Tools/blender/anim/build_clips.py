@@ -680,6 +680,9 @@ def contract_turn(st, kind, Pz, side, other, lim, still=True):
         if kind == "open":
             sc = n.z + n.dot(cam)
             ok = sc >= lim["open"] and n.dot(body) <= lim["body"] and n.z >= -lim["down"]
+        elif kind == "offer":                   # encourage: avuç YUKARI, hafif öğrenciye
+            sc = n.z + 0.5 * n.dot(cam)
+            ok = n.z >= lim["offer_up"] and n.dot(cam) >= lim["offer_cam"] and n.dot(body) <= lim["body"]
         else:
             sc = max(n.dot(cam), n.dot(board))           # açık avuç öğrenciye ya da tahtaya sunar
             ok = sc >= lim["present"] and n.dot(body) <= lim["body"]
@@ -890,7 +893,7 @@ def hand_contract(name, clip, lim=None):
             if j - i >= lim["tray_n"]:
                 still[max(0, i - 2):min(N, j + 2)] = True
             i = max(j, i + 1)
-        if kind in ("open", "present") and dmax >= 0.12:
+        if kind in ("open", "offer", "present") and dmax >= 0.12:
             for i in range(N):
                 # jest karesi = tutuş: el idle'dan uzakta (>= hold_d * en uzak), dinlenme yüksekliğinin üstünde ve
                 # yavaş (<= hold_v m/s); burada paylı (Unity testi sınırın kendisini denetler)

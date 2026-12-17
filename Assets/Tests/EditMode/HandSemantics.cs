@@ -38,6 +38,9 @@ namespace UmmanMekdep.Teacher.Tests
         public const float GestureSpeed = 0.35f;    // ana kare: avuç merkezi hızı bundan küçük (m/sn; tutuş, geçiş değil)
         public const float Fps = 30f;
         public const float MaxCurl = 65f;           // point_board açık el: f ile orta parmak (kök->uç) arası açı
+        // encourage hedef pozu: avuç YUKARI ve hafif öğrenciye, parmaklar öğrenciye, başparmak dışa/yukarı,
+        // el bel-göğüs arası (kalça->boyun ekseninde oran)
+        public const float OfferUp = 0.6f, OfferCam = 0f, OfferFingers = 0.3f, OfferLow = 0.2f, OfferHigh = 0.8f;
 
         public enum Kind
         {
@@ -87,11 +90,24 @@ namespace UmmanMekdep.Teacher.Tests
             }
         }
 
+        /// <summary>Klibin sözleşmesi, klibe özgü ek koşullarla (günlük için).</summary>
+        public static string DescribeClip(string clip)
+        {
+            string d = Describe(ContractFor(clip));
+            if (clip == TeacherNames.Encourage)
+            {
+                d += $"; encourage: avuç·yukarı ≥ {OfferUp}, avuç·kamera ≥ {OfferCam} (hafif öğrenciye), " +
+                     $"parmak·öğrenci (yatay) > {OfferFingers}, başparmak dışa/yukarı, el bel-göğüs arası " +
+                     $"(kalça->boyun oranı {OfferLow}..{OfferHigh})";
+            }
+            return d;
+        }
+
         public struct Sample
         {
             public Vector3 N, F, T, C;
             public float Twist, Bend, Curl;
-            public float UpCam, NCam, NUp, NBody, FBody, FCamH, NBoard, ThumbOutUp, Handed;
+            public float UpCam, NCam, NUp, NBody, FBody, FCamH, NBoard, ThumbOutUp, Handed, Rise;
         }
 
         /// <summary>Geometrik menteşenin ağırlığı dirsek bükülmesi bu iki açı (derece) arasında 0'dan 1'e çıkar.</summary>
@@ -175,8 +191,8 @@ namespace UmmanMekdep.Teacher.Tests
                 {
                     Vector3 loc = Upper.rotation * HingeLocal;
                     loc = (loc - dd * Vector3.Dot(loc, dd)).normalized;
-                    float t = Mathf.Clamp01((s.Bend - GeoBendFrom) / (GeoBendFull - GeoBendFrom));
-                    float w = t * t * t * (t * (6f * t - 15f) + 10f);
+                    float tb = Mathf.Clamp01((s.Bend - GeoBendFrom) / (GeoBendFull - GeoBendFrom));
+                    float w = tb * tb * tb * (tb * (6f * tb - 15f) + 10f);
                     hinge = hinge == Vector3.zero || w <= 0f ? loc : (hinge * w + loc * (1f - w)).normalized;
                 }
                 hinge = (hinge - dd * Vector3.Dot(hinge, dd)).normalized;
@@ -193,6 +209,7 @@ namespace UmmanMekdep.Teacher.Tests
                 Vector3 hp = Hips.position, ax = Neck.position - hp;
                 float k = Mathf.Clamp01(Vector3.Dot(c - hp, ax) / ax.sqrMagnitude);
                 Vector3 toBody = (hp + ax * k - c).normalized;
+                s.Rise = Vector3.Dot(c - hp, ax) / ax.sqrMagnitude;
                 s.NBody = Vector3.Dot(n, toBody);
                 s.FBody = Vector3.Dot(f, toBody);
                 Vector3 camH = Vector3.ProjectOnPlane(cam, up).normalized;
@@ -292,7 +309,7 @@ namespace UmmanMekdep.Teacher.Tests
             }
             rep.GestureFrames = key.Count;
             float minUpCam = 9f, maxFBody = -9f, maxNBody = -9f, minNBody = 9f, maxDown = -9f, minPresent = 9f, maxCurl = 0f;
-            float minFCam = 9f, minThumb = 9f;
+            float minFCam = 9f, minThumb = 9f, minNUp = 9f, minNCam = 9f, minRise = 9f, maxRise = -9f;
             foreach (int i in key)
             {
                 Sample s = tr.Frames[i];
@@ -305,6 +322,10 @@ namespace UmmanMekdep.Teacher.Tests
                 maxCurl = Mathf.Max(maxCurl, s.Curl);
                 minFCam = Mathf.Min(minFCam, s.FCamH);
                 minThumb = Mathf.Min(minThumb, s.ThumbOutUp);
+                minNUp = Mathf.Min(minNUp, s.NUp);
+                minNCam = Mathf.Min(minNCam, s.NCam);
+                minRise = Mathf.Min(minRise, s.Rise);
+                maxRise = Mathf.Max(maxRise, s.Rise);
             }
             string first = key.Count > 0 ? key[0].ToString() : "-", last = key.Count > 0 ? key[key.Count - 1].ToString() : "-";
             rep.Summary = $"{tag}: {n} kare, burulma en çok {rep.MaxAbsTwist:F0}°, sıçrama en çok {rep.MaxStep:F1}°/kare, " +
@@ -337,10 +358,24 @@ namespace UmmanMekdep.Teacher.Tests
                     }
                     if (clip == TeacherNames.Encourage)
                     {
-                        rep.Summary += $", parmak·öğrenci (yatay) en az {minFCam:F2}, başparmak dışa+yukarı en az {minThumb:F2}";
-                        if (minFCam <= 0.3f)
+                        rep.Summary += $", avuç·yukarı en az {minNUp:F2}, avuç·kamera en az {minNCam:F2}, " +
+                                       $"parmak·öğrenci (yatay) en az {minFCam:F2}, başparmak dışa+yukarı en az {minThumb:F2}, " +
+                                       $"yükseklik {minRise:F2}..{maxRise:F2}";
+                        if (minNUp < OfferUp)
                         {
-                            rep.Failures.Add($"{tag}: parmaklar öğrenciye doğru değil (parmak·kamera yatay en az {minFCam:F2} ≤ 0,3)");
+                            rep.Failures.Add($"{tag}: avuç yukarı değil (avuç·yukarı en az {minNUp:F2} < {OfferUp})");
+                        }
+                        if (minNCam < OfferCam)
+                        {
+                            rep.Failures.Add($"{tag}: avuç öğrenciden öteye dönük (avuç·kamera en az {minNCam:F2} < {OfferCam})");
+                        }
+                        if (minFCam <= OfferFingers)
+                        {
+                            rep.Failures.Add($"{tag}: parmaklar öğrenciye doğru değil (parmak·kamera yatay en az {minFCam:F2} ≤ {OfferFingers})");
+                        }
+                        if (minRise < OfferLow || maxRise > OfferHigh)
+                        {
+                            rep.Failures.Add($"{tag}: el bel-göğüs arasında değil (kalça->boyun oranı {minRise:F2}..{maxRise:F2})");
                         }
                         if (minThumb <= 0f)
                         {

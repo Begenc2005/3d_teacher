@@ -75,7 +75,7 @@ namespace UmmanMekdep.Teacher.Tests
                     Assert.IsNotNull(cam, "öğretmen kamerası yok");
                     foreach (string clip in TeacherNames.AllClips)
                     {
-                        T.Log($"[El] sözleşme {clip}: {HandSemantics.Describe(HandSemantics.ContractFor(clip))}");
+                        T.Log($"[El] sözleşme {clip}: {HandSemantics.DescribeClip(clip)}");
                     }
 
                     foreach (TeacherPhoneDemo.Gender g in new[] { TeacherPhoneDemo.Gender.Male, TeacherPhoneDemo.Gender.Female })
@@ -190,6 +190,7 @@ namespace UmmanMekdep.Teacher.Tests
                       $"parmak·öğrenci (yatay) {e.FCamH:F2}, başparmak dışa+yukarı {e.ThumbOutUp:F2}");
                 Assert.That(e.Twist, Is.InRange(30f, 90f), "encourage'da sağ ön kol supinasyonda olmalı");
                 Assert.Greater(e.UpCam, HandSemantics.OpenUpCam, "encourage'da sağ avuç yukarı/öğrenciye");
+                Assert.GreaterOrEqual(e.NUp, HandSemantics.OfferUp, "encourage'da sağ avuç yukarı");
             });
         }
 
