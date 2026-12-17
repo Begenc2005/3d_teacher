@@ -33,6 +33,7 @@ namespace UmmanMekdep.Teacher.Tests
         private const int Fps = 30, Size = 200, RenderEvery = 4;
         private const float CamDist = 0.45f, ViewSize = 0.2f, Erode = 2.5f;
         private static readonly Color Key = new Color(1f, 0f, 1f, 1f);
+        private static string lastHoleMean = "";
 
         private static readonly string[] Lod1Clips =
         {
@@ -145,6 +146,7 @@ namespace UmmanMekdep.Teacher.Tests
                             smr.updateWhenOffscreen = true;
                         }
                         Color bg = Background(cam, go, rt, tex);
+                        T.Log($"[KolAğzı] {g} LOD{lod}: arka plan rengi {(Color32)bg}");
                         var hook = go.AddComponent<LateFrameHook>();
                         Assert.IsNotNull(hook);
                         string[] clips = lod == 0 ? TeacherNames.AllClips : Lod1Clips;
@@ -197,11 +199,12 @@ namespace UmmanMekdep.Teacher.Tests
                                             if (holes > st.Holes)
                                             {
                                                 st.Holes = holes;
-                                                st.HoleAt = $"kare {f} görünüm {view}";
+                                                st.HoleAt = $"kare {f} görünüm {view}, delik rengi ort. {lastHoleMean}";
                                             }
                                             if (dumped < 12)
                                             {
-                                                File.WriteAllBytes(Path.Combine(dir, $"kolagzi_delik_{g}_LOD{lod}_{clip}_{sd.Name}_{f}.png"), shot.EncodeToPNG());
+                                                // .jpg: CI günlüğüne stills/*.jpg ile birlikte yazılır (delik pikselleri yeşil)
+                                                File.WriteAllBytes(Path.Combine(dir, $"kolagzi_delik_{g}_LOD{lod}_{clip}_{sd.Name}_{f}.jpg"), shot.EncodeToJPG(95));
                                                 dumped++;
                                             }
                                         }
@@ -382,6 +385,7 @@ namespace UmmanMekdep.Teacher.Tests
                 y1 = Mathf.Max(y1, p.y);
             }
             int holes = 0;
+            long sr = 0, sg = 0, sb = 0;
             Color32[] px = tex.GetPixels32();
             Color32 b = bg;
             for (int y = Mathf.Max(0, (int)y0); y <= Mathf.Min(Size - 1, (int)y1); y++)
@@ -397,12 +401,16 @@ namespace UmmanMekdep.Teacher.Tests
                     if (System.Math.Abs(c.r - b.r) + System.Math.Abs(c.g - b.g) + System.Math.Abs(c.b - b.b) < 30)
                     {
                         holes++;
+                        sr += c.r;
+                        sg += c.g;
+                        sb += c.b;
                         px[y * Size + x] = new Color32(0, 255, 0, 255);
                     }
                 }
             }
             if (holes > 0)
             {
+                lastHoleMean = $"({sr / holes}, {sg / holes}, {sb / holes})";
                 tex.SetPixels32(px);
                 tex.Apply();
             }
