@@ -86,8 +86,15 @@ sözleşmeyi bozan iki yer var: talk_1 sol el göğse dokunup omuzda avucu geriy
      boyunca). Karın önünde duran avuç-yukarı el `TeacherPalmTests` "tepsi" kuralına takılıyordu (ilk CI).
      Döngünün uçlarında kol, eklem ara değeri yerine idle kol tarifinden IK hedefine geçiyor (`ik_edge`);
      eklem ara değerinde sağ kol düzleşip gövdenin önünden çaprazlamasına uzanıyordu.
+   * **talk_1 sol el:** IK 80. kareye kadar tutuluyor (önce 46). Kaynakta sol kol 62–86. karelerde düz sarkıyordu.
+     Unity'de orada burulma 106°'ye çıkıyor ve 23°/kare sıçrıyordu (üçüncü CI).
+   * **point_board ve praise sol el** (`arm_smooth`): kaynakta sol avuç, idle'a dönerken ya da birleşik elden
+     yana sarkarken 1–2 karede 30–50° dönüyor. Kolun dönüşleri o aralıkta zamanda yumuşatılıyor.
+     point_board'da avucun en hızlı dönüşü 32°/kare'den 16°/kare'ye indi; Unity'deki sıçrama 16,1°'ydi.
+   * **Tutuş kenarları:** Unity'de örnekleme bir kare kayabiliyor (praise sağ, tutuşun ilk karesi 0,29). Sözleşme
+     artık tutuşun iki yanındaki 2 karede de (el yola çıkmışsa) tam uygulanıyor.
 
-## 3. Anlamsal el testi (`TeacherHandSemanticsTests`, `HandSemantics.cs`)
+## 3. Anlamsal el testi (`TeacherWristHandSemanticsTests`, `HandSemantics.cs`)
 
 Tüm 12 klip × iki öğretmen. Klipler **tüm runtime bileşenleri açık** sahnede örnekleniyor (bilek
 düzeltmesi, avuç düzeltmesi, kadraj vb.). Ölçüm el kemiğinin kendi ekseniyle yapılıyor:
@@ -115,6 +122,16 @@ dinlenme yüksekliğinin en fazla 5 cm altında ve 0.35 m/s'den yavaş.
 * klibin ortasından itibaren çevrildiğinde: "±180 atlaması".
 
 Temiz çalıştırmanın hatasız olduğu ve > 10 ana kare bulunduğu da aynı testte kontrol ediliyor.
+
+**Dinlenme pozu, kare sonunda ölçülüyor.** Klip örnekleriyle aynı anda, bütün LateUpdate'lerden sonra ölçülüyor.
+Yeni kurulan öğretmen ilk karelerde bağ pozunda kalabiliyor. Üçüncü CI'da kadının dinlenmesi dirsek 14°,
+burulma −4° ölçüldü; bütün idle kareleri "ana kare" sayıldı ve kadındaki hataların çoğu bundan çıktı. Ölçüm,
+iki dirsek de 10 kare boyunca ≥ 30° bükük kalınca yapılıyor; olmazsa test bunu ayrı bir hata olarak söylüyor.
+Hata veren her el için günlüğe kare kare burulma / dirsek / avuç·yukarı+kamera yazılıyor.
+
+**Sınıf adları** `TeacherWristHandSemanticsTests` ve `TeacherWristFaz7dPreviews`. Bu iki test oynatma kipine
+giriyor; adları alfabede `TeacherStartupTests`'ten önce gelince açılış testinin gölgelendirici ısınması 3 ms'den
+270–410 ms'ye çıkıyordu. 7c'nin oynatma kipi testleri gibi (`TeacherWrist*`) artık ondan sonra koşuyorlar.
 `KnownPoses_SignsAreRight` işaretleri sabitliyor: idle'da sol burulma > 30, sağ < −10;
 encourage %50'de sağ burulma 30..90, avuç·yukarı + avuç·kamera > 0.3 ve avuç·yukarı ≥ 0.6.
 
@@ -126,8 +143,8 @@ encourage %50'de sağ burulma 30..90, avuç·yukarı + avuç·kamera > 0.3 ve av
 |---|---|---|---|---|
 | encourage Sağ | −39..+75 | 12 / ≤ 11 | 1.03 | avuç·yukarı ≥ 0.74, avuç·kamera ≥ 0.26, parmak·öğrenci 0.97, el yüksekliği 0.49–0.55; kadında (doğrudan) 0.70 / 0.32 |
 | explain Sağ / Sol | −39..+71 / +41..+65 | 10 / 4 | 0.83 / 0.58 | |
-| praise Sağ | −30..+76 | 12 / 11 | 0.41 | (7c: 162° sıçrama) |
-| talk_1 Sol | +52..+77 | 2 / 2 | 0.58 | göğse dokunma kalktı |
+| praise Sağ | −18..+76 | 12 / 11 | 0.57 | (7c: 162° sıçrama) |
+| talk_1 Sol | +58..+77 | 2 / 2 | 0.63 | göğse dokunma kalktı; düz sarkan kol yok |
 | talk_3 Sağ / Sol | −39..+76 / +65..+75 | 10 / 1 | 0.81 / 0.77 | kavuşuk kol kalktı |
 | point_board Sağ | −39..+48 | 4 / 6 | sunma 0.73 | kıvrım 35° |
 
@@ -158,7 +175,17 @@ Bozuk el (180°) örneği ilk koşuda da üç hatayı yakaladı: "avuç yukarı/
 İkinci koşu (7659b6f) derlenemedi: `HandSemantics.cs`'de iç kapsamda aynı adlı `t` değişkeni (CS0136).
 Düzeltildi. Test dosyası artık yerelde Unity başvuru derlemeleriyle derleniyor.
 
-_Üçüncü koşunun sonucu geldiğinde doldurulacak._
+Üçüncü koşu (5426a8b):
+* Erkekte yalnız üç hata kaldı:
+  * talk_1 sol: 106°, sıçrama 22,8°;
+  * point_board sol: sıçrama 16,1°;
+  * praise sağ: avuç·yukarı+kamera 0,29.
+* encourage sağ eli Unity'de sözleşmenin içinde: avuç·yukarı ≥ 0.74, avuç·kamera ≥ 0.09, parmak·öğrenci 0.98,
+  burulma ≤ 75°, yükseklik 0.49–0.55.
+* Kadındaki hatalar yukarıda anlatılan dinlenme ölçümünden. Açılış testi de sınıf sırasından.
+* Hepsi düzeltildi (bkz. 2.5 ve 3).
+
+_Dördüncü koşunun sonucu geldiğinde doldurulacak._
 
 ## 5. Önizlemeler
 

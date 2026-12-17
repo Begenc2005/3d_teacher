@@ -165,8 +165,10 @@ CLIPS = {
     # gövdeye, el sözleşmesine aykırı): bu iki vuruşta el göğüs önünde avuç yukarı-öğrenciye açılır, son vuruş
     # (öğrenciye uzanan açık avuç) mocap'teki gibi
     "talk_1": dict(kind="mocap", src="m_gestic_talk_relaxed_01", seg=[(175, 290, 105)], loop=True, head_damp=0.6,
-                   low_to_clasp=True, edge=16,
-                   arm_ik={"L": (TALK1_L, [(0, 0.0), (6, 0.0), (16, 0.9), (46, 0.9), (57, 0.0)])}),
+                   low_to_clasp=True, edge=16, ik_edge=True,
+                   # Faz 7d: sol el kaynakta 62-86. karelerde düz kolla sarkıyor (Unity'de 106° burulma, 23° sıçrama);
+                   # IK uzun tutulur, dirsek bükük kalır
+                   arm_ik={"L": (TALK1_L, [(0, 0.0), (6, 0.0), (16, 0.9), (80, 0.9), (94, 0.0)])}),
     # Faz 4e: kaynakta eller bütün klip boyunca alçakta; kısmi birleşik-el karışımı sol eli tek başına avuç
     # yukarı ("tepsi") bırakıyordu. Eller dinlenmedeki gibi birleşik kalır, konuşma gövde/omuz/baştan gelir.
     "talk_2": dict(kind="mocap", src="m_gestic_talk_neutral_01", seg=[(10, 125, 105)], loop=True, head_damp=0.6,
@@ -200,6 +202,8 @@ CLIPS = {
     "point_board": dict(kind="mocap", src="m_gestic_presentation_right_01",
                         warp=[(0, 20), (27, 70), (58, 100), (76, 128), (90, 150)], head_damp=0.3,
                         edge=16, torso_damp=0.35, fit=False,
+                        # Faz 7d: kaynakta sol avuç idle'a dönerken 2 karede ~50° dönüyor (Unity'de burulma sıçraması)
+                        arm_smooth={"L": (58, 86, 3.0)},
                         spine=[(0, (0, 0, 0)), (20, (1, -18, 0)), (63, (1, -18, 0)), (83, (0, 0, 0)), (90, (0, 0, 0))],
                         head=[(0, (0, 0, 0)), (9, (0, -26, 0)), (20, (-2, -56, 0)), (43, (-2, -56, 0)), (56, (0, -6, 0)),
                               (90, (0, 0, 0))]),
@@ -213,6 +217,8 @@ CLIPS = {
     # Övgü (mocap + gülümseme + iki baş onayı): sağ el avuç yukarı-öne öğrenciye açılır
     "praise": dict(kind="mocap", src="f_gestic_talk_self-assured_02", warp=[(0, 248), (30, 280), (60, 318)],
                    head_damp=0.5, low_to_clasp=True, edge=12,
+                   # Faz 7d: sol avuç kaynakta 11. karede bir karede ~37° dönüyor (birleşik elden yana sarkarken)
+                   arm_smooth={"L": (2, 24, 2.5)},
                    head=[(0, (0, 0, 0)), (14, (2, 0, 0)), (22, (5, 0, 0)), (30, (0, 0, 0)), (37, (4, 0, 0)),
                          (46, (0, 0, 0)), (60, (0, 0, 0))],
                    smile=[(0, 0.0), (12, 0.8), (22, 0.9), (46, 0.9), (60, 0.0)],

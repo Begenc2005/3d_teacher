@@ -24,7 +24,7 @@ namespace UmmanMekdep.Teacher.Tests
     /// Sözleşmeler: klip başına <see cref="HandSemantics.ContractFor"/>; burulma (|·| ≤ 90°, ±180 atlaması yok,
     /// kareden kareye ≤ 15°) iki elde bütün karelerde.
     /// </summary>
-    public class TeacherHandSemanticsTests
+    public class TeacherWristHandSemanticsTests
     {
         private const int Fps = 30;
 
@@ -50,6 +50,46 @@ namespace UmmanMekdep.Teacher.Tests
             string report = run.Failures;
             yield return new ExitPlayMode();
             Assert.IsTrue(string.IsNullOrEmpty(report), "El yönü sözleşmeleri bozuldu:\n" + report);
+        }
+
+        /// <summary>Dinlenmede (idle) dirsek en az bu kadar bükük: altındaysa öğretmen henüz bağ pozundadır.</summary>
+        public const float RestMinBend = 30f;
+
+        /// <summary>
+        /// Dinlenme pozunu kare sonunda (bütün LateUpdate'lerden sonra, klip örnekleriyle aynı anda) ölçer ve menteşeyi
+        /// öğrenir. Yeni kurulan öğretmen ilk karelerde bağ pozunda kalabilir (ilk koşuda kadın: dirsek 14°, burulma
+        /// −4°; dinlenme yanlış ölçülünce bütün idle kareleri "ana kare" sayılıyordu): iki dirsek de
+        /// <see cref="RestMinBend"/>'den bükük ve 10 kare boyunca öyle kalınca ölçülür (en çok 300 kare beklenir).
+        /// </summary>
+        public static IEnumerator SettleRest(LateFrameHook hook, HandSemantics.Rig[] rigs, Camera cam,
+            Dictionary<string, HandSemantics.Sample> rest)
+        {
+            int settled = 0;
+            hook.Tick = () =>
+            {
+                if (rest.Count == rigs.Length)
+                {
+                    return;
+                }
+                bool bent = rigs.All(r => r.Measure(cam.transform.position, null).Bend >= RestMinBend);
+                settled = bent ? settled + 1 : 0;
+                if (settled < 10)
+                {
+                    return;
+                }
+                foreach (HandSemantics.Rig r in rigs)
+                {
+                    if (r.LearnHinge())
+                    {
+                        rest[r.Side] = r.Measure(cam.transform.position, null);
+                    }
+                }
+            };
+            for (int i = 0; i < 300 && rest.Count < rigs.Length; i++)
+            {
+                yield return null;
+            }
+            hook.Tick = null;
         }
 
         private sealed class RuntimeRun
@@ -91,17 +131,24 @@ namespace UmmanMekdep.Teacher.Tests
                         var animator = go.GetComponentInChildren<Animator>();
                         var gestures = go.GetComponentInChildren<GestureController>();
                         HandSemantics.Rig[] rigs = { HandSemantics.Rig.Bind(animator, true), HandSemantics.Rig.Bind(animator, false) };
-                        var rest = new Dictionary<string, Vector3>();
                         foreach (HandSemantics.Rig r in rigs)
                         {
                             Assert.IsTrue(r.Complete, $"{g} {r.Side}: el kemikleri eksik");
-                            Assert.IsTrue(r.LearnHinge(), $"{g} {r.Side}: dinlenmede dirsek bükük değil ({r.Measure(cam.transform.position, null).Bend:F0}°), menteşe ölçülemedi");
-                            HandSemantics.Sample s0 = r.Measure(cam.transform.position, null);
+                        }
+                        var hook = go.AddComponent<LateFrameHook>();
+                        var restSamples = new Dictionary<string, HandSemantics.Sample>();
+                        yield return SettleRest(hook, rigs, cam, restSamples);
+                        var rest = new Dictionary<string, Vector3>();
+                        foreach (HandSemantics.Rig r in rigs)
+                        {
+                            Assert.IsTrue(restSamples.ContainsKey(r.Side),
+                                $"{g} {r.Side}: dinlenme pozu oturmadı (dirsek {r.Measure(cam.transform.position, null).Bend:F0}° < " +
+                                $"{RestMinBend}°: öğretmen bağ pozunda, Animator kareyi uygulamadı)");
+                            HandSemantics.Sample s0 = restSamples[r.Side];
                             rest[r.Side] = go.transform.InverseTransformPoint(s0.C);
                             T.Log($"[El] {g} {r.Side} dinlenme: burulma {s0.Twist:F0}°, dirsek {s0.Bend:F0}°");
                         }
                         TeacherBoard board = Object.FindFirstObjectByType<TeacherBoard>();
-                        var hook = go.AddComponent<LateFrameHook>();
                         foreach (string clip in TeacherNames.AllClips)
                         {
                             var tracks = rigs.ToDictionary(r => r.Side, r => new HandSemantics.Track { Side = r.Side, RestLocal = rest[r.Side] });
@@ -147,6 +194,12 @@ namespace UmmanMekdep.Teacher.Tests
                                 foreach (string fail in rep.Failures)
                                 {
                                     T.Log("[El] HATA " + fail);
+                                }
+                                if (rep.Failures.Count > 0)
+                                {
+                                    // tanı için kare kare: kare:burulma/dirsek/avuç·yukarı+kamera
+                                    T.Log($"[El] KARELER {g} {clip} {tr.Side}: " + string.Join(" ",
+                                        tr.Frames.Select((x, k) => $"{k}:{x.Twist:F0}/{x.Bend:F0}/{x.UpCam:F2}")));
                                 }
                                 failures.AddRange(rep.Failures);
                             }
@@ -241,7 +294,10 @@ namespace UmmanMekdep.Teacher.Tests
 
                 HandSemantics.Report all = Run("bütün karelerde 180°", f => 180f);
                 string a = string.Join("\n", all.Failures);
-                StringAssert.Contains("avuç yukarı/öğrenciye değil", a, "ters avuç yakalanmalı");
+                // ön kol ekseni çevresinde 180°: avuç aşağı döner (parmaklar öğrenciye kaldığından avucun kameraya
+                // bileşeni kalabilir; o zaman genel "yukarı+kamera" değil, encourage'ın "avuç yukarı" koşulu yakalar)
+                Assert.That(a.Contains("avuç yukarı/öğrenciye değil") || a.Contains("avuç yukarı değil"), Is.True,
+                    "ters avuç yakalanmalı: " + a);
                 StringAssert.Contains("ön kol burulması", a, "burulma sınırı yakalanmalı");
 
                 HandSemantics.Report mid = Run("klibin ortasından itibaren 180°", f => f >= n / 2 ? 180f : 0f);

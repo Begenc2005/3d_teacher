@@ -4,6 +4,7 @@ using System.IO;
 using NUnit.Framework;
 using UmmanMekdep.Teacher.Demo;
 using UmmanMekdep.Teacher.Editor;
+using UmmanMekdep.Teacher.Tests.Probes;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -18,7 +19,7 @@ namespace UmmanMekdep.Teacher.Tests
     /// %50'de iki elin yakın planı: avuç normali (sarı ok) ve parmak yönü (camgöbeği ok) çizili, ölçüler günlükte.
     /// Çıktı artifacts/faz4/stills (CI günlüğe döker; ızgara Tools/ci ile değil yerelde birleştirilir).
     /// </summary>
-    public class TeacherFaz7dPreviews
+    public class TeacherWristFaz7dPreviews
     {
         private const int PhoneW = 1080, PhoneH = 2400, Fps = 30, CloseSize = 480, Scale = 3;
         private static readonly float[] Times = { 0.1f, 0.3f, 0.5f, 0.7f, 0.9f };
@@ -87,10 +88,10 @@ namespace UmmanMekdep.Teacher.Tests
                         smr.updateWhenOffscreen = true;
                     }
                     HandSemantics.Rig[] rigs = { HandSemantics.Rig.Bind(animator, false), HandSemantics.Rig.Bind(animator, true) };
-                    foreach (HandSemantics.Rig r in rigs)
-                    {
-                        r.LearnHinge();
-                    }
+                    var settle = go.AddComponent<LateFrameHook>();
+                    yield return TeacherWristHandSemanticsTests.SettleRest(settle, rigs, demo.teacherCamera,
+                        new Dictionary<string, HandSemantics.Sample>());
+                    Object.Destroy(settle);
                     TeacherBoard board = Object.FindFirstObjectByType<TeacherBoard>();
                     phone.SetTeacher(who);
                     foreach (string clip in TeacherNames.AllClips)

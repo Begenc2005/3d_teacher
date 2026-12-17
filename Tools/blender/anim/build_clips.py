@@ -481,6 +481,8 @@ def build_mocap(name, spec):
     clip = edge_blend(clip, spec.get("edge", 12))
     if spec.get("ik_edge"):
         ik_edge(spec, clip)
+    if spec.get("arm_smooth"):
+        arm_smooth(spec["arm_smooth"], clip)
     smile = np.array([curve(spec["smile"], i) for i in range(len(clip))]) if "smile" in spec else np.zeros(len(clip))
     return clip, smile
 
@@ -502,6 +504,31 @@ def ik_edge(spec, clip):
             a = world_spec(clip[i], IDLE_ARM[side])
             t["fingers"] = a["fingers"] = None
             solve_arm_limited(clip[i], side, interp_arm(a, t, curve(wkeys, i) * e))
+
+
+def arm_smooth(cfg, clip):
+    """Faz 7d: kolun (üst kol, ön kol, el) dönüşlerini bir kare aralığında zamanda yumuşatır (Gauss, aralığın
+    uçlarına doğru yumuşak geçişle). Kaynakta avucun 2-3 karede ~50° döndüğü yerler (Unity'de ön kol burulma
+    sıçraması) yavaşlar. cfg: {"L": (ilk, son, sigma)}."""
+    N = clip.shape[0]
+    for key, (a, b, sigma) in cfg.items():
+        side = SIDES[key]
+        r = int(3 * sigma)
+        ker = np.exp(-0.5 * (np.arange(-r, r + 1) / sigma) ** 2)
+        ker /= ker.sum()
+        for name in ("Arm", "ForeArm", "Hand"):
+            bi = ORDER.index(P + side + name)
+            qs = clip[:, bi].copy()
+            for f in range(1, N):
+                if np.dot(qs[f], qs[f - 1]) < 0:
+                    qs[f] = -qs[f]
+            pad = np.pad(qs, ((r, r), (0, 0)), mode="edge")
+            sm = np.stack([np.convolve(pad[:, c], ker, "valid") for c in range(4)], 1)
+            sm /= np.linalg.norm(sm, axis=1, keepdims=True)
+            for f in range(max(0, a), min(N, b + 1)):
+                w = min(smooth((f - a) / max(r, 1)), smooth((b - f) / max(r, 1)))
+                if w > 0.0:
+                    clip[f, bi] = np.array(slerp_q(qs[f], sm[f], w))
 
 
 def world_spec(q, spec):
@@ -855,7 +882,7 @@ def rate_limit(x, lo, hi, step, iters=600):
 
 
 def hand_contract(name, clip, lim=None):
-    """Faz 7d: el yönü sözleşmesi (C.HAND_CONTRACT; Unity TeacherHandSemanticsTests aynı ölçüyle denetler).
+    """Faz 7d: el yönü sözleşmesi (C.HAND_CONTRACT; Unity TeacherWristHandSemanticsTests aynı ölçüyle denetler).
     (1) Jest karelerinde (el idle konumundan uzakta ve dinlenme yüksekliğinin üstünde) avuç sözleşmeye gelir:
     open = avuç yukarı/öğrenciye, gövdeye ve aşağı değil; present = kameraya/tahtaya; ön kol ekseni çevresinde (yarısı
     ön kolda, yarısı elde) burulma sınırı içinde kalan en küçük döndürmeyle. Döndürme zamanda genişletilip yumuşatılır
@@ -901,6 +928,12 @@ def hand_contract(name, clip, lim=None):
                 v = smooth((lim["hold_v"] + 0.25 - vel[i]) / 0.15)
                 gw[i] = smooth((dist[i] / dmax - lim["hold_d"] + 0.15) / 0.1) * h * v
         full = gw >= 1.0
+        # Unity'de örnekleme bir kare kayabilir: tutuşun iki yanındaki 2 kare de (el yola çıkmışsa) tam sayılır
+        near = full.copy()
+        for k in (1, 2):
+            near[k:] |= full[:-k]
+            near[:-k] |= full[k:]
+        full = full | (near & (gw > 0.0))
         flex = np.zeros(N)
         for i in np.nonzero(full)[0]:
             if not contract_turn(sts[i], kind, poses[i][1], side, other, lim, still[i])[1]:
