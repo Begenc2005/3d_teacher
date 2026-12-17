@@ -190,13 +190,22 @@ namespace UmmanMekdep.Teacher.Tests
             return aoc;
         }
 
-        /// <summary>İki bileğin yakın planı yan yana (izleyicinin solunda öğretmenin sağ eli), telefon kamerası yönünden.</summary>
+        /// <summary>
+        /// İki bileğin yakın planı yan yana (izleyicinin solunda öğretmenin sağ eli), telefon kamerası yönünden. Masa
+        /// (kameraya bilekten yakın) yakın planda gizlenir: eli kapatmasın.
+        /// </summary>
         private static Texture2D ShootWrists(Camera cam, Animator animator)
         {
             Vector3 p0 = cam.transform.position;
             Quaternion r0 = cam.transform.rotation;
             float f0 = cam.fieldOfView;
             var output = new Texture2D(2 * CloseSize, CloseSize, TextureFormat.RGB24, false);
+            GameObject desk = GameObject.Find("Desk");
+            bool deskOn = desk != null && desk.activeSelf;
+            if (deskOn)
+            {
+                desk.SetActive(false);
+            }
             try
             {
                 int x = 0;
@@ -223,6 +232,10 @@ namespace UmmanMekdep.Teacher.Tests
             {
                 cam.transform.SetPositionAndRotation(p0, r0);
                 cam.fieldOfView = f0;
+                if (deskOn)
+                {
+                    desk.SetActive(true);
+                }
             }
         }
 
