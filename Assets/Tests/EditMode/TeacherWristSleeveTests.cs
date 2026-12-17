@@ -131,11 +131,12 @@ namespace UmmanMekdep.Teacher.Tests
                             T.Log($"[KolAğzı] {g} LOD{lod} {sd.Name}: halka {sd.Mouth.Length} köşe (ortalama yarıçap {sd.MouthRadius * 1000f:F0} mm), " +
                                   $"astar {sd.LiningCount}, manşet {sd.ShirtCount} köşe");
                         }
-                        if (g == TeacherPhoneDemo.Gender.Male)
+                        foreach (SleeveProbe.Side sd in probe.Sides)
                         {
-                            foreach (SleeveProbe.Side sd in probe.Sides)
+                            // iki öğretmende kol ağzı astarı; gömlek manşeti yalnız erkekte (elbisede gömlek yok)
+                            Assert.Greater(sd.LiningCount, 0, $"{g} LOD{lod} {sd.Name}: kol ağzı astarı yok");
+                            if (g == TeacherPhoneDemo.Gender.Male)
                             {
-                                Assert.Greater(sd.LiningCount, 0, $"{g} LOD{lod} {sd.Name}: kol ağzı astarı yok");
                                 Assert.Greater(sd.ShirtCount, 0, $"{g} LOD{lod} {sd.Name}: gömlek manşeti yok");
                             }
                         }

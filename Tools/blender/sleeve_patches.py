@@ -1,10 +1,11 @@
 """Faz 7c: kol ağzı astarı ve gömlek manşeti için kumaş atlasına iki düz renk yaması (sleeve_lining.py çağırır).
 
-python3 Tools/blender/sleeve_patches.py <BaseColor.png> [<Normal.png>] [<MetallicSmoothness.png>]
+python3 Tools/blender/sleeve_patches.py <BaseColor.png> [<Normal.png>] [<MetallicSmoothness.png>] [male|female]
 
-Yamalar atlasın boş köşesinde (iki LOD'da da hiçbir UV adası yok): astar = ceket lacivertinin LINING_SCALE'i
-(kol içi gölgede), gömlek = gömlek beyazı. Normal düz, MetallicSmoothness ceketinki. Aynı dosyaya tekrar
-uygulanırsa sonuç değişmez (renkler yamaların dışından ölçülür).
+Yamalar atlasın boş köşesinde (iki öğretmende, iki LOD'da da hiçbir UV adası yok): astar = kumaş renginin
+LINING_SCALE'i (kol içi gölgede; erkek: ceket lacivert, kadın: elbise bordo), gömlek = gömlek beyazı (yalnız
+erkek). Normal düz, MetallicSmoothness kumaşınki. Aynı dosyaya tekrar uygulanırsa sonuç değişmez (renkler
+yamaların dışından ölçülür).
 """
 import sys
 
@@ -30,16 +31,24 @@ def _outside(mask, w, h):
     return m
 
 
-def paint(base, normal=None, ms=None):
+def paint(base, normal=None, ms=None, who="male"):
     from PIL import Image
     im = np.array(Image.open(base).convert("RGB")).astype(np.float32)
     h, w = im.shape[:2]
     lum = im.mean(2)
-    jacket = _outside((lum > 15) & (lum < 70) & (im[:, :, 2] > im[:, :, 0]), w, h)
+    if who == "female":
+        # elbise bordo (atlasın alt yarısı; üst yarı başörtüsü)
+        dress = (lum > 20) & (lum < 120) & (im[:, :, 0] > im[:, :, 2] + 15)
+        dress[: h // 2] = False
+        jacket = _outside(dress, w, h)
+    else:
+        jacket = _outside((lum > 15) & (lum < 70) & (im[:, :, 2] > im[:, :, 0]), w, h)
     shirt = _outside((lum > 180) & (np.abs(im[:, :, 0] - im[:, :, 2]) < 25), w, h)
     navy = np.median(im[jacket], 0)
     white = np.median(im[shirt], 0)
-    for p, col in ((PATCH_LINING, navy * LINING_SCALE), (PATCH_SHIRT, white)):
+    patches = ((PATCH_LINING, navy * LINING_SCALE),) if who == "female" else \
+        ((PATCH_LINING, navy * LINING_SCALE), (PATCH_SHIRT, white))
+    for p, col in patches:
         x0, y0, x1, y1 = _rect(p, w, h)
         im[y0:y1, x0:x1] = col
     Image.fromarray(np.clip(np.round(im), 0, 255).astype(np.uint8)).save(base)
@@ -48,7 +57,7 @@ def paint(base, normal=None, ms=None):
         mode = n.mode
         a = np.array(n.convert("RGBA"))
         hh, ww = a.shape[:2]
-        for p in (PATCH_LINING, PATCH_SHIRT):
+        for p, _ in patches:
             x0, y0, x1, y1 = _rect(p, ww, hh)
             a[y0:y1, x0:x1, :3] = (128, 128, 255)
         Image.fromarray(a, "RGBA").convert(mode).save(normal)
@@ -59,12 +68,15 @@ def paint(base, normal=None, ms=None):
         hh, ww = a.shape[:2]
         jm = jacket if (hh, ww) == (h, w) else np.ones((hh, ww), bool)
         val = np.median(a[jm], 0)
-        for p in (PATCH_LINING, PATCH_SHIRT):
+        for p, _ in patches:
             x0, y0, x1, y1 = _rect(p, ww, hh)
             a[y0:y1, x0:x1] = val
         Image.fromarray(np.round(a).astype(np.uint8), "RGBA").convert(mode).save(ms)
-    print("YAMA %s: astar %s, gömlek %s" % (base, np.round(navy * LINING_SCALE), np.round(white)))
+    print("YAMA %s: astar %s, gömlek %s" % (base, np.round(navy * LINING_SCALE),
+                                           np.round(white) if who != "female" else "-"))
 
 
 if __name__ == "__main__":
-    paint(*sys.argv[1:4])
+    a = sys.argv[1:]
+    who = a.pop() if a and a[-1] in ("male", "female") else "male"
+    paint(*a[:3], who=who)

@@ -1,6 +1,7 @@
-"""Faz 7c: ceket kolunun ağzına iç yüz (astar) ve bileğe oturan gömlek manşeti (erkek).
+"""Faz 7c: ceket kolunun ağzına iç yüz (astar) ve bileğe oturan gömlek manşeti (erkek); elbise kol ağzına astar (kadın).
 
 blender -b Art/Characters/TeacherMale/TeacherMale.blend -P Tools/blender/sleeve_lining.py -- male [--dry]
+blender -b Art/Characters/TeacherFemale/TeacherFemale.blend -P Tools/blender/sleeve_lining.py -- female [--dry]
 
 Sorun (telefonda): Faz 4'te ceket kolunun altındaki gömlek yüzleri silinmişti (c3_finalize.drop_covered_shirt);
 geriye kol ağzının dışında ince bir gömlek halkası kalmıştı. Kol ağzından içeri bakınca ne gömlek tüpü ne astar
@@ -19,6 +20,14 @@ Yöntem (her kol, iki LOD):
   5. Renkler dokunun boş bir köşesine iki düz yama olarak boyanır (BaseColor, Normal düz, MetallicSmoothness
      ceketinki); huni köşeleri yamaların ortasına eşlenir.
 Üçgen bütçesi: silinen gömlek halkası eklenen huniden fazladır (LOD0 ≤ 25.000, LOD1 ≤ 10.000 korunur).
+
+Kadın: elbise kol ağzı (r ≈ 27 mm) ile bilek derisi (r ≈ 23 mm) arasında halka biçiminde boşluk var ve kolun
+derisi kol ağzının 2 cm gerisinde bitiyor (Faz 4: örtülü deri silindi); eğik bakışta boşluktan arka plan
+görünüyordu. Gömlek yok: kol ağzından deriye tek bant koyu bordo astar (elbise renginin LINING_SCALE'i),
+iç halka kol ağzının DEPTH_F gerisinde derinin içinde; iç halka ağırlıkları çarpılan deri üçgeninin
+köşelerinden ağırlık merkezine göre (derinin içinde kalır). LOD1'de bütçe için (9.977 + 56 > 10.000) üstün
+gövde kısmı (yalnız gövde kemiklerine bağlı, sınırlardan uzak) biçim korumalı ayrıştırmayla (decimate) aşım +
+FREE_MARGIN üçgen azaltılır; yüzey sapması < MAX_DEV (LOD1 uzak plan, fark görünmez).
 Ardından .blend kaydedilir, iki FBX shoulder_weights.py / c3_finalize.py ile aynı ayarlarla yeniden yazılır ve
 <Ad>_report.json üçgen sayıları güncellenir.
 """
@@ -48,6 +57,10 @@ DEPTH = 0.03          # iç halka, kol ağzı köşesinin bu kadar gerisinde (ö
 INSET = 0.004         # iç halka derinin bu kadar içinde
 LINING_FRAC = 0.5     # kol ağzından deriye yolun bu kadarı astar (koyu), kalanı gömlek manşeti (beyaz)
 SHIRT_LUM = 0.5       # dokuda bu parlaklığın üstü gömlek
+DEPTH_F = 0.012       # kadın: deri kol ağzının ~2 cm gerisinde bitiyor; iç halka derinin üzerinde kalsın
+BUDGET = {"LOD0": 25000, "LOD1": 10000}
+FREE_MARGIN = 4
+MAX_DEV = 0.002       # gövde azaltmada en büyük yüzey sapması (m)
 from sleeve_patches import PATCH_LINING, PATCH_SHIRT  # noqa: E402  (doku yamaları, UV birimi)
 
 
@@ -138,7 +151,8 @@ def paint_patches(obj, lod_tag):
     """Yamalar sistem Python'unda (PIL) boyanır: sleeve_patches.py."""
     import subprocess
     args = [tex_path(obj, k) for k in ("BaseColor", "Normal", "MetallicSmoothness")]
-    subprocess.run([os.environ.get("PYTHON", "python3"), os.path.join(HERE, "sleeve_patches.py")] + args, check=True)
+    subprocess.run([os.environ.get("PYTHON", "python3"), os.path.join(HERE, "sleeve_patches.py")] + args + [WHO],
+                   check=True)
     base_image(obj).reload()
 
 
@@ -223,20 +237,25 @@ def line(obj, body, lod):
             kd.insert(verts[i], i)
         kd.balance()
 
+        depth = DEPTH_F if WHO == "female" else DEPTH
         C, Cw = [], []
         for m in M:
             a = (m - O).dot(ax)
-            o = O + a * ax - DEPTH * ax
+            o = O + a * ax - depth * ax
             u = (m - O) - (m - O).dot(ax) * ax
             u.normalize()
             hit, nrm, fi, dist = bvh.ray_cast(o, u, 0.08)
             if hit is None:
-                hit, nrm, fi, dist = bvh.find_nearest(m - DEPTH * ax)
+                hit, nrm, fi, dist = bvh.find_nearest(m - depth * ax)
                 assert hit is not None
             c = hit - INSET * u
             C.append(c)
-            _, vi, _ = kd.find(hit)
-            Cw.append(norm4(weights_of(bbm.verts[vi], bdl, bgname)))
+            if WHO == "female":
+                C_w = bary_weights(polys[fi], verts, hit, bbm, bdl, bgname)
+            else:
+                _, vi, _ = kd.find(hit)
+                C_w = norm4(weights_of(bbm.verts[vi], bdl, bgname))
+            Cw.append(C_w)
         Aw = [norm4(weights_of(v, dl, gname)) for v in loop]
         B = [M[i] + LINING_FRAC * (C[i] - M[i]) for i in range(n)]
         Bw = []
@@ -262,15 +281,19 @@ def line(obj, body, lod):
                 out.append(v)
             return out
 
-        rA, rB = add_ring(M, Aw), add_ring(B, Bw)
-        rB2, rC = add_ring(B, Bw), add_ring(C, Cw)
+        if WHO == "female":
+            bands = ((add_ring(M, Aw), add_ring(C, Cw), PATCH_LINING),)
+        else:
+            rA, rB = add_ring(M, Aw), add_ring(B, Bw)
+            rB2, rC = add_ring(B, Bw), add_ring(C, Cw)
+            bands = ((rA, rB, PATCH_LINING), (rB2, rC, PATCH_SHIRT))
         mat = 0
 
         def uv_center(p):
             return ((p[0] + p[2]) / 2, (p[1] + p[3]) / 2)
 
         added = 0
-        for (r0, r1, patch) in ((rA, rB, PATCH_LINING), (rB2, rC, PATCH_SHIRT)):
+        for (r0, r1, patch) in bands:
             cu = uv_center(patch)
             for i in range(n):
                 j = (i + 1) % n
@@ -286,7 +309,7 @@ def line(obj, body, lod):
                 f.smooth = False
                 added += 2
         stats[side] = dict(mouth=n, shirt_tris_deleted=tris_dead, tris_added=added,
-                           mouth_r=round(best_r, 4), depth=DEPTH)
+                           mouth_r=round(best_r, 4), depth=depth)
     bm.to_mesh(obj.data)
     bm.free()
     bbm.free()
@@ -294,8 +317,100 @@ def line(obj, body, lod):
     return stats
 
 
+def bary_weights(poly, verts, hit, bbm, bdl, bgname):
+    """Çarpılan deri çokgeninin köşe ağırlıkları, isabet noktasının ağırlık merkezi katsayılarıyla."""
+    from mathutils.interpolate import poly_3d_calc
+    co = [verts[i] for i in poly]
+    fac = poly_3d_calc(co, hit)
+    d = {}
+    for i, f in zip(poly, fac):
+        for k, w in weights_of(bbm.verts[i], bdl, bgname).items():
+            d[k] = d.get(k, 0.0) + f * w
+    return norm4(d)
+
+
 def tri_count(o):
     return sum(len(p.vertices) - 2 for p in o.data.polygons)
+
+
+def lod_tris(lod):
+    c = bpy.data.collections[NAME + "_" + lod]
+    return sum(tri_count(o) for o in c.objects if o.type == 'MESH')
+
+
+def free_torso(outfit, n):
+    """Bütçe için üstün gövde kısmından n üçgen azalt: yalnız gövde kemiklerine (Hips/Spine*) bağlı, sınır kenarına
+    değmeyen yüzler (kollar, yaka, kol ağzı dışarıda); biçim korumalı edge-collapse (quadric; UV ve ağırlıklar
+    aradeğerlenir). En büyük yüzey sapması yazdırılır ve MAX_DEV ile sınırlanır."""
+    gi = {g.index: g.name for g in outfit.vertex_groups}
+    torso = {P + b for b in ("Hips", "Spine", "Spine1", "Spine2")}
+    mw = outfit.matrix_world
+
+    def torso_only(v):
+        return sum(g.weight for g in v.groups if gi[g.group] in torso) > 0.99
+
+    import bmesh as _bm
+    b = _bm.new()
+    b.from_mesh(outfit.data)
+    edge_v = {v.index for e in b.edges if e.is_boundary for v in e.verts}
+    b.free()
+    orig = [mw @ v.co for v in outfit.data.vertices]
+    sel = []
+    for p in outfit.data.polygons:
+        vs = [outfit.data.vertices[i] for i in p.vertices]
+        if all(torso_only(v) and v.index not in edge_v for v in vs):
+            sel.append(p.index)
+    st = sum(len(outfit.data.polygons[i].vertices) - 2 for i in sel)
+    assert st > 10 * n, ("gövde seçimi küçük", st, n)
+    bpy.ops.object.select_all(action='DESELECT')
+    outfit.select_set(True)
+    bpy.context.view_layer.objects.active = outfit
+    before = tri_count(outfit)
+    keep = outfit.data.copy()
+
+    def attempt(ratio):
+        old = outfit.data
+        outfit.data = keep.copy()
+        if old is not keep:
+            bpy.data.meshes.remove(old)
+        for p in outfit.data.polygons:
+            p.select = p.index in sel
+        bpy.ops.object.mode_set(mode='EDIT')
+        bpy.ops.mesh.select_mode(type='FACE')
+        bpy.ops.mesh.decimate(ratio=ratio, use_symmetry=False)
+        bpy.ops.object.mode_set(mode='OBJECT')
+        return before - tri_count(outfit)
+
+    lo, hi = 0.8, 1.0          # oran ↔ azalan üçgen: ikili arama, n ≤ azalan ≤ n + 6
+    for _ in range(20):
+        mid = 0.5 * (lo + hi)
+        r = attempt(mid)
+        if r < n:
+            hi = mid
+        elif r > n + 6:
+            lo = mid
+        else:
+            break
+    assert n <= r <= n + 6, (r, n)
+    name = keep.name
+    bpy.data.meshes.remove(keep)
+    outfit.data.name = name
+    # aradeğerlenmiş ağırlıklar: en çok 4 etki, toplam 1
+    for v in outfit.data.vertices:
+        gs = sorted(((g.weight, g.group) for g in v.groups if g.weight > 1e-4), reverse=True)
+        if len(gs) > 4 or abs(sum(w for w, _ in gs) - 1) > 1e-3:
+            top = gs[:4]
+            t = sum(w for w, _ in top)
+            for g in list(v.groups):
+                outfit.vertex_groups[g.group].remove([v.index])
+            for w, gidx in top:
+                outfit.vertex_groups[gidx].add([v.index], w / t, 'REPLACE')
+    verts = [mw @ v.co for v in outfit.data.vertices]
+    tree = BVHTree.FromPolygons(verts, [list(p.vertices) for p in outfit.data.polygons])
+    dev = max((tree.find_nearest(p)[3] or 0.0) for p in orig)
+    print("GÖVDE", outfit.name, "seçili %d üçgen, %d üçgen azaldı, en büyük sapma %.2f mm"
+          % (st, before - tri_count(outfit), dev * 1000))
+    assert dev < MAX_DEV, dev
 
 
 for lod in ("LOD0", "LOD1"):
@@ -303,6 +418,9 @@ for lod in ("LOD0", "LOD1"):
     before = tri_count(outfit)
     st = line(outfit, body, lod)
     print("ASTAR", lod, outfit.name, "üçgen %d -> %d" % (before, tri_count(outfit)), st)
+    over = lod_tris(lod) - BUDGET[lod]
+    if over > 0:
+        free_torso(outfit, over + FREE_MARGIN)
     if not DRY:
         paint_patches(outfit, lod)
 
