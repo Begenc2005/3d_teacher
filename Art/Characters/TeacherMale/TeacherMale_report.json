@@ -85,7 +85,7 @@
    }
   },
   "LOD1": {
-   "tris": 8851,
+   "tris": 9023,
    "materials": [
     "TeacherMale_LOD1_Cards",
     "TeacherMale_LOD1_Cloth",
@@ -155,7 +155,7 @@
      "max_influences": 4
     },
     "Outfit": {
-     "tris": 2413,
+     "tris": 2585,
      "materials": [
       "TeacherMale_LOD1_Cloth"
      ],

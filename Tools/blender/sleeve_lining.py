@@ -54,7 +54,12 @@ ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 TEXDIR = os.path.join(ROOT, "Assets", "Characters", NAME, "Textures")
 
 DEPTH = 0.03          # iç halka, kol ağzı köşesinin bu kadar gerisinde (ön kol ekseni boyunca)
-INSET = 0.004         # iç halka derinin bu kadar içinde
+# iç halka derinin bu kadar içinde. Erkek LOD1 derisi kaba: bükülünce iç halka 4 mm'de yer yer dışarı çıkıyordu
+# (kol ağzında birkaç piksel boşluk); 12 mm'de kapandı.
+INSET = {"male": {"LOD0": 0.004, "LOD1": 0.012}, "female": {"LOD0": 0.004, "LOD1": 0.004}}
+# Erkek LOD1: güçlü bilek dönüşünde huni bandı yer yer kendi üstüne katlanıyor, katlanan üçgen arka yüz olarak
+# ayıklanınca tek piksellik delik kalıyordu; bantların arka yüzleri de eklenir (bütçede yer var).
+BACKFACES = {("male", "LOD1")}
 LINING_FRAC = 0.5     # kol ağzından deriye yolun bu kadarı astar (koyu), kalanı gömlek manşeti (beyaz)
 SHIRT_LUM = 0.5       # dokuda bu parlaklığın üstü gömlek
 DEPTH_F = 0.012       # kadın: deri kol ağzının ~2 cm gerisinde bitiyor; iç halka derinin üzerinde kalsın
@@ -230,12 +235,6 @@ def line(obj, body, lod):
         verts = [body.matrix_world @ v.co for v in bbm.verts]
         polys = [[v.index for v in f.verts] for f in skin_faces]
         bvh = BVHTree.FromPolygons(verts, polys)
-        skin_vs = sorted({i for p in polys for i in p})
-        from mathutils.kdtree import KDTree
-        kd = KDTree(len(skin_vs))
-        for k, i in enumerate(skin_vs):
-            kd.insert(verts[i], i)
-        kd.balance()
 
         depth = DEPTH_F if WHO == "female" else DEPTH
         C, Cw = [], []
@@ -248,13 +247,12 @@ def line(obj, body, lod):
             if hit is None:
                 hit, nrm, fi, dist = bvh.find_nearest(m - depth * ax)
                 assert hit is not None
-            c = hit - INSET * u
+            c = hit - INSET[WHO][lod] * u
             C.append(c)
             if WHO == "female":
                 C_w = bary_weights(polys[fi], verts, hit, bbm, bdl, bgname)
             else:
-                _, vi, _ = kd.find(hit)
-                C_w = norm4(weights_of(bbm.verts[vi], bdl, bgname))
+                C_w = norm4(weights_of(bbm.verts[nearest_vertex(polys[fi], verts, hit)], bdl, bgname))
             Cw.append(C_w)
         Aw = [norm4(weights_of(v, dl, gname)) for v in loop]
         B = [M[i] + LINING_FRAC * (C[i] - M[i]) for i in range(n)]
@@ -282,18 +280,22 @@ def line(obj, body, lod):
             return out
 
         if WHO == "female":
-            bands = ((add_ring(M, Aw), add_ring(C, Cw), PATCH_LINING),)
+            bands = ((add_ring(M, Aw), add_ring(C, Cw), PATCH_LINING, False),)
         else:
-            rA, rB = add_ring(M, Aw), add_ring(B, Bw)
-            rB2, rC = add_ring(B, Bw), add_ring(C, Cw)
-            bands = ((rA, rB, PATCH_LINING), (rB2, rC, PATCH_SHIRT))
+            rA, rB, rC = add_ring(M, Aw), add_ring(B, Bw), add_ring(C, Cw)
+            # orta halka iki bantta ortak (ayrı kopya halkalar arasında piksel çatlağı kalabilir); renkler köşe
+            # başına UV ile ayrılır
+            bands = [(rA, rB, PATCH_LINING, False), (rB, rC, PATCH_SHIRT, False)]
+            if (WHO, lod) in BACKFACES:
+                sA, sB, sC = add_ring(M, Aw), add_ring(B, Bw), add_ring(C, Cw)
+                bands += [(sA, sB, PATCH_LINING, True), (sB, sC, PATCH_SHIRT, True)]
         mat = 0
 
         def uv_center(p):
             return ((p[0] + p[2]) / 2, (p[1] + p[3]) / 2)
 
         added = 0
-        for (r0, r1, patch) in bands:
+        for (r0, r1, patch, back) in bands:
             cu = uv_center(patch)
             for i in range(n):
                 j = (i + 1) % n
@@ -302,7 +304,7 @@ def line(obj, body, lod):
                 f.material_index = mat
                 f.normal_update()
                 # yüz ele (dışarı, +ax) bakmalı: kol ağzından içeri bakan görür
-                if (mw.to_3x3() @ f.normal).dot(ax) < 0:
+                if ((mw.to_3x3() @ f.normal).dot(ax) < 0) != back:
                     f.normal_flip()
                 for lp in f.loops:
                     lp[uvl].uv = cu   # düz renk yamasının ortası (mipmap kenarından uzak)
@@ -315,6 +317,10 @@ def line(obj, body, lod):
     bbm.free()
     obj.data.update()
     return stats
+
+
+def nearest_vertex(poly, verts, hit):
+    return min(poly, key=lambda i: (verts[i] - hit).length)
 
 
 def bary_weights(poly, verts, hit, bbm, bdl, bgname):
