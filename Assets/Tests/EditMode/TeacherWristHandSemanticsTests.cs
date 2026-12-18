@@ -246,13 +246,22 @@ namespace UmmanMekdep.Teacher.Tests
                 Assert.That(e.Twist, Is.InRange(30f, 90f), "encourage'da sağ ön kol supinasyonda olmalı");
                 Assert.Greater(e.UpCam, HandSemantics.OpenUpCam, "encourage'da sağ avuç yukarı/öğrenciye");
                 Assert.GreaterOrEqual(e.NUp, HandSemantics.OfferUp, "encourage'da sağ avuç yukarı");
+                T.Log($"[El] işaret denetimi encourage %50 sağ açık el: parmak bükümü (MCP/PIP/DIP) {e.FlexText()}, kıvrım toplamı en çok " +
+                      $"{e.CurlSum:F0}°, parmak ucu·kamera {e.FingerCam:F2}, bilek ekstansiyonu {e.WristExt:F0}°, dirsek {e.Elbow:F0}°, " +
+                      $"uç ekseni varsayım sapması {e.TipAxisError:F1}°");
+                Assert.Less(e.TipAxisError, 5f, "parmak ucu yönü: ara falanksın çocuğa giden yerel yönü temel eksene oturmalı");
+                Assert.LessOrEqual(e.CurlSum, HandSemantics.OfferCurlSum, "encourage'da parmaklar neredeyse düz");
+                Assert.GreaterOrEqual(e.FingerCam, HandSemantics.OfferFingerCam, "encourage'da parmak uçları öğrenciye");
+                Assert.Greater(e.CurlSum, 0f, "parmak bükümü avuca doğru + ölçülmeli (dinlenme iskeleti hafif bükük)");
             });
         }
 
         /// <summary>
         /// Test gerçekten yakalıyor mu: encourage (düzeltilmiş klip) önce olduğu gibi ölçülür ve geçer; sonra sağ el ön
         /// kol ekseni çevresinde 180° çevrilir (telefondaki ters el): (a) bütün karelerde çevrilince avuç aşağı/gövdeye,
-        /// parmaklar gövdeye ve burulma sınırı; (b) klibin ortasından itibaren çevrilince ayrıca ±180 atlaması yakalanmalı.
+        /// parmaklar gövdeye ve burulma sınırı; (b) klibin ortasından itibaren çevrilince ayrıca ±180 atlaması yakalanmalı;
+        /// (c) Faz 7d incelemesi: parmakların her eklemi avuca doğru 25° bükülünce (telefondaki "pençe" el) parmak kıvrımı
+        /// yakalanmalı.
         /// </summary>
         [Test]
         public void BrokenHand_Rotated180_IsCaught()
@@ -266,7 +275,7 @@ namespace UmmanMekdep.Teacher.Tests
                 AnimationClip enc = TeacherAnimationSetup.LoadClip(TeacherNames.Encourage);
                 int n = Mathf.FloorToInt(enc.length * Fps + 1e-3f) + 1;
 
-                HandSemantics.Report Run(string label, System.Func<int, float> flip)
+                HandSemantics.Report Run(string label, System.Func<int, float> flip, float curl = 0f)
                 {
                     var tr = new HandSemantics.Track { Side = right.Side, RestLocal = restLocal };
                     for (int f = 0; f < n; f++)
@@ -276,6 +285,10 @@ namespace UmmanMekdep.Teacher.Tests
                         if (deg != 0f)
                         {
                             HandSemantics.TwistHand(right, deg);
+                        }
+                        if (curl != 0f)
+                        {
+                            HandSemantics.CurlFingers(right, curl);
                         }
                         HandSemantics.Sample s = right.Measure(cam, null);
                         tr.Frames.Add(s);
@@ -304,6 +317,9 @@ namespace UmmanMekdep.Teacher.Tests
 
                 HandSemantics.Report mid = Run("klibin ortasından itibaren 180°", f => f >= n / 2 ? 180f : 0f);
                 StringAssert.Contains("±180 atlaması", string.Join("\n", mid.Failures), "±180 atlaması yakalanmalı");
+
+                HandSemantics.Report claw = Run("parmak eklemleri 25° bükük (pençe)", f => 0f, 25f);
+                StringAssert.Contains("pençe", string.Join("\n", claw.Failures), "pençe el yakalanmalı");
             });
         }
 

@@ -797,10 +797,11 @@ def contract_flex(st, kind, Pz, side, other, lim, still):
     """Burulma sınırı içinde sağlanamayan tutuşta en küçük bilek fleks/ekstansiyon değişimi (|fleks| <= flex kalır):
     ör. avuç yukarı elde parmak uçları hafif kalkar, avuç öğrenciye döner."""
     f0 = _flex_of(st)
+    fmax = lim["offer_flex"] if kind == "offer" else lim["flex"]   # encourage: bilek ekstansiyonu <= 20° kalsın (tutuşun kendi ekstansiyonu ~14°)
     for k in range(5, int(lim["flex_turn"]) + 1, 5):
         for sg in (1, -1):
             st2 = _flex_state(st, sg * k)
-            if abs(_flex_of(st2)) > lim["flex"] and abs(_flex_of(st2)) > abs(f0):
+            if abs(_flex_of(st2)) > fmax and abs(_flex_of(st2)) > abs(f0):
                 continue
             if contract_turn(st2, kind, Pz, side, other, lim, still)[1]:
                 return float(sg * k)
@@ -1076,6 +1077,87 @@ for _s in SIDES.values():
                    (_P0[P + _s + "Hand"] - _P0[P + _s + "ForeArm"]).length)
 CHEST_REST = _P0[P + "Spine2"]
 
+# Faz 7d (inceleme): eklem açısıyla tanımlı el pozları (C.HAND_POSES). Parmak bükümü (fleksiyon) her eklemde, o
+# parmağın kendi bükülme ekseninde (proksimal falanks x avuç normali; yana açılma hariç) ölçülür: MCP = metakarp
+# çizgisi (bilek -> parmak kökü) ile proksimal falanks, PIP = proksimal ile orta, DIP = orta ile uç falanks
+# (uç yönü kemiğin kendi ekseni). + avuca doğru. Unity HandSemantics.FingerFlex aynı tanımı kullanır.
+FINGER_NAMES = ("Index", "Middle", "Ring", "Pinky")
+
+
+def _finger_chain(side, W, Pz, fn):
+    """Parmağın eklem noktaları ve uç: [bilek, kök, orta, uç eklem, parmak ucu]."""
+    b = [P + side + "Hand" + fn + str(k) for k in (1, 2, 3)]
+    tip = Pz[b[2]] + W[b[2]] @ Vector((0.0, FINGER_TIP[side][fn], 0.0))
+    return [Pz[P + side + "Hand"]] + [Pz[n] for n in b] + [tip]
+
+
+def finger_flex(side, W, Pz):
+    """{parmak: (MCP, PIP, DIP)} derece, avuca doğru +."""
+    _, palm = rest_hand_axes(side, W, Pz)
+    out = {}
+    for fn in FINGER_NAMES:
+        c = _finger_chain(side, W, Pz, fn)
+        seg = [c[i + 1] - c[i] for i in range(4)]
+        k = seg[1].cross(palm).normalized()     # bükülme ekseni: + dönüş parmağı avuca doğru götürür
+        fl = []
+        for i in range(3):
+            a, b = seg[i] - k * seg[i].dot(k), seg[i + 1] - k * seg[i + 1].dot(k)
+            fl.append(math.degrees(math.atan2(a.cross(b).dot(k), a.dot(b))))
+        out[fn] = tuple(fl)
+    return out
+
+
+FINGER_TIP = {s: {fn: ((MW @ RIG.data.bones[P + s + "Hand" + fn + "3"].tail_local)
+                       - (MW @ RIG.data.bones[P + s + "Hand" + fn + "3"].head_local)).length for fn in FINGER_NAMES}
+              for s in SIDES.values()}
+FLEX_REST = {s: finger_flex(s, _W0, _P0) for s in SIDES.values()}
+print("PARMAK DINLENME", {s: {f: tuple(round(x, 1) for x in v) for f, v in d.items()} for s, d in FLEX_REST.items()})
+
+
+def hand_pose(side, spec):
+    """C.HAND_POSES tarifi -> {kemik: yerel dönüş}. flex: {parmak: (MCP, PIP, DIP)} hedef bükümleri (dinlenme
+    iskeletinden her eklem kendi bükülme ekseninde döndürülür), spread: parmakların orta parmağa göre yana açılma
+    açısının dinlenmeye oranı (1 = dinlenme iskeleti, 0 = bitişik), thumb:
+    başparmağın idle kıvrımına oranı (curl_q)."""
+    _, palm = rest_hand_axes(side, _W0, _P0)
+    out = {}
+    cm = _finger_chain(side, _W0, _P0, "Middle")
+    m = cm[2] - cm[1]
+    m = (m - palm * m.dot(palm)).normalized()
+    for fn in FINGER_NAMES:
+        c = _finger_chain(side, _W0, _P0, fn)
+        k = (c[2] - c[1]).cross(palm).normalized()
+        # yana açılma: proksimal falanksın orta parmağa göre açısı (avuç düzleminde) spread oranına iner
+        p_ = c[2] - c[1]
+        p_ = (p_ - palm * p_.dot(palm)).normalized()
+        abd = math.atan2(m.cross(p_).dot(palm), m.dot(p_))
+        for j in range(3):
+            n = P + side + "Hand" + fn + str(j + 1)
+            d = math.radians(spec["flex"][fn][j] - FLEX_REST[side][fn][j])
+            R = Matrix.Rotation(d, 3, k)
+            if j == 0:
+                R = Matrix.Rotation(-(1.0 - spec["spread"]) * abd, 3, palm) @ R
+            out[n] = (_W0[n].inverted() @ R @ _W0[n]).to_quaternion()[:]
+    for n in FINGERS:
+        if n.startswith(P + side + "HandThumb"):
+            out[n] = curl_q(MOCAP_IDLE[IDX[n]], spec["thumb"])
+    return out
+
+
+HAND_POSE = {name: {s: hand_pose(s, sp) for s in SIDES.values()} for name, sp in C.HAND_POSES.items()}
+
+
+def finger_quats(k, side):
+    """Kol tarifindeki parmak değeri -> {kemik: yerel dönüş}. k: sayı (0 = dinlenme iskeleti, 1 = idle gevşek, >1
+    yumruk; başparmak en çok 1,5), C.HAND_POSES adı ya da iki değerin karışımı ("mix", a, b, u)."""
+    if isinstance(k, tuple):
+        qa, qb = finger_quats(k[1], side), finger_quats(k[2], side)
+        return {n: slerp_q(qa[n], qb[n], k[3]) for n in qa}
+    if isinstance(k, str):
+        return HAND_POSE[k][side]
+    return {n: curl_q(MOCAP_IDLE[IDX[n]], min(k, 1.5) if "Thumb" in n else k)
+            for n in FINGERS if n.startswith(P + side)}
+
 
 def chest_to_world(W, Pz, v, space, is_dir=False):
     v = Vector(v)
@@ -1161,8 +1243,12 @@ def interp_arm(a, b, u):
     m = qa.slerp(qb, u).to_matrix()
     out["fwd"], out["palm"] = tuple(m.col[1]), tuple(m.col[2])
     fa, fb = a.get("fingers"), b.get("fingers")
-    out["fingers"] = None if fa is None and fb is None else \
-        (fb if fa is None else fa if fb is None else fa + (fb - fa) * u)
+    if fa is None or fb is None:
+        out["fingers"] = fb if fa is None else fa
+    elif isinstance(fa, (int, float)) and isinstance(fb, (int, float)):
+        out["fingers"] = fa + (fb - fa) * u
+    else:   # eklem açılı el pozu (C.HAND_POSES) ile karışım
+        out["fingers"] = ("mix", fa, fb, u)
     # uzay: iki uç farklıysa göğüs uzayı ağırlıklı (dönüş başlarken el gövdeyle gelir)
     out["space"] = a["space"] if a["space"] == b["space"] else ("chest" if u < 0.5 else b["space"])
     return out
@@ -1211,9 +1297,8 @@ def solve_arm(q, side, spec):
     k = spec["fingers"]
     if k is None:
         return
-    for n in FINGERS:
-        if n.startswith(P + side):
-            q[IDX[n]] = curl_q(MOCAP_IDLE[IDX[n]], min(k, 1.5) if "Thumb" in n else k)
+    for n, v in finger_quats(k, side).items():
+        q[IDX[n]] = v
 
 
 def solve_arm_limited(q, side, spec, iters=4):

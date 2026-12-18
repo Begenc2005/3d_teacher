@@ -17,6 +17,7 @@ namespace UmmanMekdep.Teacher.Tests
     /// (bütün çalışma anı bileşenleri, Android kalite seviyesi), her klip PlayGesture ile başlar; klibin
     /// %10/%30/%50/%70/%90'ında telefon ekranı 1080x2400 çizilir (ızgara için 1/3 ölçekte kaydedilir). El jestlerinde
     /// %50'de iki elin yakın planı: avuç normali (sarı ok) ve parmak yönü (camgöbeği ok) çizili, ölçüler günlükte.
+    /// Faz 7d incelemesi: encourage'ın %30/%50/%70 kareleri ayrıca tam çözünürlükte (1080x2400) kaydedilir.
     /// Çıktı artifacts/faz4/stills (CI günlüğe döker; ızgara Tools/ci ile değil yerelde birleştirilir).
     /// </summary>
     public class TeacherWristFaz7dPreviews
@@ -116,6 +117,12 @@ namespace UmmanMekdep.Teacher.Tests
                             Object.DestroyImmediate(tex);
                             File.WriteAllBytes(Path.Combine(dir, $"faz7d_{who}_{clip}_{pct}.jpg"), small.EncodeToJPG(82));
                             Object.DestroyImmediate(small);
+                            if (clip == TeacherNames.Encourage && nt >= 0.3f && nt <= 0.7f)
+                            {
+                                Texture2D full = phone.ComposeLive(cam);
+                                File.WriteAllBytes(Path.Combine(dir, $"faz7d_{who}_{clip}_{pct}_tam.jpg"), full.EncodeToJPG(85));
+                                Object.DestroyImmediate(full);
+                            }
                             if (nt == 0.5f && HandGestures.Contains(clip))
                             {
                                 var lines = new List<string>();
@@ -172,7 +179,9 @@ namespace UmmanMekdep.Teacher.Tests
                 {
                     HandSemantics.Sample s = rig.Measure(p0, board != null ? board.PointWorld : (Vector3?)null);
                     lines.Add($"{rig.Side} avuç ({s.N.x:F2} {s.N.y:F2} {s.N.z:F2}) ·yukarı {s.NUp:F2} ·kamera {s.NCam:F2} ·gövde {s.NBody:F2}, " +
-                              $"parmak·gövde {s.FBody:F2}, burulma {s.Twist:F0}°, el tipi {s.Handed:F2}");
+                              $"parmak·gövde {s.FBody:F2}, burulma {s.Twist:F0}°, el tipi {s.Handed:F2}, parmak bükümü {s.FlexText()} " +
+                              $"(toplam en çok {s.CurlSum:F0}°), parmak ucu·kamera {s.FingerCam:F2}, bilek ekstansiyonu {s.WristExt:F0}°, " +
+                              $"dirsek {s.Elbow:F0}°");
                     Vector3 target = s.C;
                     Vector3 dirToCam = (p0 - target).normalized;
                     const float dist = 0.7f;

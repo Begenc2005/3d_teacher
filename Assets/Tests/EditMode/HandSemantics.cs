@@ -43,6 +43,12 @@ namespace UmmanMekdep.Teacher.Tests
         public const float OfferUp = 0.6f, OfferCam = 0f, OfferFingers = 0.3f, OfferLow = 0.2f, OfferHigh = 0.8f;
         /// <summary>encourage tek elli jesttir: davet eden el sağ el; öteki el yana sarkar (genel açık el kuralları).</summary>
         public const string OfferSide = "Right";
+        // Faz 7d (inceleme): encourage'ın davetkâr eli açık ve rahat: parmaklar neredeyse düz (her parmakta, işaretten
+        // serçeye, MCP + PIP + DIP bükümü toplamı; hedef MCP 5-15°, PIP 10-20°, DIP 5-10°), parmak uçları öğrenciye
+        // (bilek -> orta parmak ucu · kamera, 3B), bilek hafif ekstansiyonda (0-20°), dirsek ~100-120° (iç açı;
+        // kemik konumlarından ölçü payı ±5°). Telefonda görülen "pençe" (uçlar yukarı/öğretmene kıvrık) bunu bozar.
+        public const float OfferCurlSum = 45f, OfferFingerCam = 0.5f, OfferWristExt = 20f;
+        public const float OfferElbowLo = 95f, OfferElbowHi = 125f;
 
         public enum Kind
         {
@@ -100,7 +106,9 @@ namespace UmmanMekdep.Teacher.Tests
             {
                 d += $"; encourage ({OfferSide} el): avuç·yukarı ≥ {OfferUp}, avuç·kamera ≥ {OfferCam} (hafif öğrenciye), " +
                      $"parmak·öğrenci (yatay) > {OfferFingers}, başparmak dışa/yukarı, el bel-göğüs arası " +
-                     $"(kalça->boyun oranı {OfferLow}..{OfferHigh})";
+                     $"(kalça->boyun oranı {OfferLow}..{OfferHigh}); açık el: parmak kıvrım toplamı (MCP+PIP+DIP) ≤ {OfferCurlSum}°, " +
+                     $"parmak ucu·kamera ≥ {OfferFingerCam}, bilek ekstansiyonu ≤ {OfferWristExt}°, dirsek iç açısı " +
+                     $"{OfferElbowLo}..{OfferElbowHi}° (~100-120)";
             }
             return d;
         }
@@ -110,6 +118,56 @@ namespace UmmanMekdep.Teacher.Tests
             public Vector3 N, F, T, C;
             public float Twist, Bend, Curl;
             public float UpCam, NCam, NUp, NBody, FBody, FCamH, NBoard, ThumbOutUp, Handed, Rise;
+            /// <summary>Parmak bükümü (derece, avuca doğru +): [işaret, orta, yüzük, serçe][MCP, PIP, DIP].</summary>
+            public float[,] Flex;
+            /// <summary>En kıvrık parmağın MCP + PIP + DIP toplamı; bilek -> orta parmak ucu · kamera; bilek
+            /// ekstansiyonu (+ = el sırtına doğru); dirsek iç açısı; parmak ucu ekseni varsayımının en büyük sapması.</summary>
+            public float CurlSum, FingerCam, WristExt, Elbow, TipAxisError;
+
+            public string FlexText()
+            {
+                if (Flex == null)
+                {
+                    return "-";
+                }
+                var parts = new List<string>();
+                for (int i = 0; i < 4; i++)
+                {
+                    parts.Add($"{FingerNames[i]} {Flex[i, 0]:F0}/{Flex[i, 1]:F0}/{Flex[i, 2]:F0}");
+                }
+                return string.Join(", ", parts);
+            }
+        }
+
+        public static readonly string[] FingerNames = { "işaret", "orta", "yüzük", "serçe" };
+
+        /// <summary>a'dan b'ye bükülme açısı, k'ye dik düzlemde; + = n (avuç) tarafına (el kuralından bağımsız).</summary>
+        public static float SignedFlex(Vector3 a, Vector3 b, Vector3 k, Vector3 n)
+        {
+            Vector3 ap = Vector3.ProjectOnPlane(a, k), bp = Vector3.ProjectOnPlane(b, k);
+            float ang = Vector3.Angle(ap, bp);
+            Vector3 side = Vector3.ProjectOnPlane(n, ap);
+            return Vector3.Dot(bp, side) >= 0f ? ang : -ang;
+        }
+
+        /// <summary>Uç falanksın yönü: kemiğin kendi ekseni. Ara falanksın yerel çerçevesinde çocuğa (uç falanks) giden
+        /// yön temel eksenlerden birine oturur (FBX: kemik ekseni Y); aynı yerel eksen uç falanksta parmak ucunu gösterir.
+        /// Döndürülen: (dünya yönü, varsayımın sapması derece).</summary>
+        public static (Vector3 dir, float err) TipDirection(Transform mid, Transform distal)
+        {
+            Vector3 loc = Quaternion.Inverse(mid.rotation) * (distal.position - mid.position).normalized;
+            Vector3 ax = Vector3.zero;
+            float best = -1f;
+            foreach (Vector3 e in new[] { Vector3.right, Vector3.up, Vector3.forward })
+            {
+                float d = Vector3.Dot(loc, e);
+                if (Mathf.Abs(d) > best)
+                {
+                    best = Mathf.Abs(d);
+                    ax = d >= 0f ? e : -e;
+                }
+            }
+            return (distal.rotation * ax, Vector3.Angle(loc, ax));
         }
 
         /// <summary>Geometrik menteşenin ağırlığı dirsek bükülmesi bu iki açı (derece) arasında 0'dan 1'e çıkar.</summary>
@@ -121,6 +179,8 @@ namespace UmmanMekdep.Teacher.Tests
             public string Side;
             public float S;
             public Transform Upper, OtherUpper, Lower, Hand, Index, Middle, Little, ThumbTip, MiddleTip, Hips, Neck;
+            /// <summary>[işaret, orta, yüzük, serçe][proksimal, orta, uç].</summary>
+            public Transform[,] Fingers;
             public Vector3 HingeLocal;
             public bool HingeKnown;
 
@@ -143,10 +203,23 @@ namespace UmmanMekdep.Teacher.Tests
                     Hips = animator.GetBoneTransform(HumanBodyBones.Hips),
                     Neck = animator.GetBoneTransform(HumanBodyBones.Neck),
                 };
+                HumanBodyBones[] first = left
+                    ? new[] { HumanBodyBones.LeftIndexProximal, HumanBodyBones.LeftMiddleProximal, HumanBodyBones.LeftRingProximal, HumanBodyBones.LeftLittleProximal }
+                    : new[] { HumanBodyBones.RightIndexProximal, HumanBodyBones.RightMiddleProximal, HumanBodyBones.RightRingProximal, HumanBodyBones.RightLittleProximal };
+                rig.Fingers = new Transform[4, 3];
+                for (int i = 0; i < 4; i++)
+                {
+                    for (int j = 0; j < 3; j++)
+                    {
+                        // HumanBodyBones: her parmakta Proximal, Intermediate, Distal art arda
+                        rig.Fingers[i, j] = animator.GetBoneTransform((HumanBodyBones)((int)first[i] + j));
+                    }
+                }
                 return rig;
             }
 
-            public bool Complete => Upper && OtherUpper && Lower && Hand && Index && Middle && Little && ThumbTip && MiddleTip && Hips && Neck;
+            public bool Complete => Upper && OtherUpper && Lower && Hand && Index && Middle && Little && ThumbTip && MiddleTip && Hips && Neck &&
+                                    Fingers.Cast<Transform>().All(t => t);
 
             /// <summary>Dirsek menteşe ekseni üst kolun çerçevesinde (dirsek bükükken ölçülür, sonra sabit). Kol düze yakınken
             /// (bükülme &lt; <see cref="GeoBendFull"/>) geometrik menteşe belirsizleşir; o zaman bu eksene geçilir.</summary>
@@ -221,6 +294,34 @@ namespace UmmanMekdep.Teacher.Tests
                 s.ThumbOutUp = Vector3.Dot(s.T, lateral) + Vector3.Dot(s.T, up);
                 Vector3 m2 = MiddleTip.position - md;
                 s.Curl = m2.sqrMagnitude > 1e-8f ? Vector3.Angle(f, m2) : 0f;
+                // parmak bükümleri: her eklemde parmağın kendi bükülme düzleminde (proksimal falanks x avuç normaline dik;
+                // yana açılma sayılmaz): MCP = bilek->parmak kökü ile proksimal, PIP, DIP; uç yönü uç falanksın ekseni
+                s.Flex = new float[4, 3];
+                s.CurlSum = -999f;
+                for (int i = 0; i < 4; i++)
+                {
+                    Transform p0 = Fingers[i, 0], p1 = Fingers[i, 1], p2 = Fingers[i, 2];
+                    (Vector3 tipDir, float err) = TipDirection(p1, p2);
+                    s.TipAxisError = Mathf.Max(s.TipAxisError, err);
+                    Vector3[] seg = { p0.position - h, p1.position - p0.position, p2.position - p1.position, tipDir };
+                    Vector3 kf = Vector3.Cross(seg[1], n).normalized;
+                    float sum = 0f;
+                    for (int j = 0; j < 3; j++)
+                    {
+                        s.Flex[i, j] = SignedFlex(seg[j], seg[j + 1], kf, n);
+                        sum += s.Flex[i, j];
+                    }
+                    s.CurlSum = Mathf.Max(s.CurlSum, sum);
+                    if (i == 1)
+                    {
+                        Vector3 tip = p2.position + tipDir * (p2.position - p1.position).magnitude;
+                        s.FingerCam = Vector3.Dot((tip - h).normalized, cam);
+                    }
+                }
+                // bilek: el (bilek -> orta parmak kökü) ön kola göre avuç düzleminde; + = el sırtına (ekstansiyon)
+                Vector3 kw = Vector3.Cross(dd, n).normalized;
+                s.WristExt = -SignedFlex(dd, f, kw, n);
+                s.Elbow = 180f - s.Bend;
                 return s;
             }
         }
@@ -312,6 +413,8 @@ namespace UmmanMekdep.Teacher.Tests
             rep.GestureFrames = key.Count;
             float minUpCam = 9f, maxFBody = -9f, maxNBody = -9f, minNBody = 9f, maxDown = -9f, minPresent = 9f, maxCurl = 0f;
             float minFCam = 9f, minThumb = 9f, minNUp = 9f, minNCam = 9f, minRise = 9f, maxRise = -9f;
+            float maxCurlSum = -999f, minFingerCam = 9f, maxWristExt = -999f, minElbow = 999f, maxElbow = -999f;
+            int curlAt = -1;
             foreach (int i in key)
             {
                 Sample s = tr.Frames[i];
@@ -328,6 +431,15 @@ namespace UmmanMekdep.Teacher.Tests
                 minNCam = Mathf.Min(minNCam, s.NCam);
                 minRise = Mathf.Min(minRise, s.Rise);
                 maxRise = Mathf.Max(maxRise, s.Rise);
+                if (s.CurlSum > maxCurlSum)
+                {
+                    maxCurlSum = s.CurlSum;
+                    curlAt = i;
+                }
+                minFingerCam = Mathf.Min(minFingerCam, s.FingerCam);
+                maxWristExt = Mathf.Max(maxWristExt, s.WristExt);
+                minElbow = Mathf.Min(minElbow, s.Elbow);
+                maxElbow = Mathf.Max(maxElbow, s.Elbow);
             }
             string first = key.Count > 0 ? key[0].ToString() : "-", last = key.Count > 0 ? key[key.Count - 1].ToString() : "-";
             rep.Summary = $"{tag}: {n} kare, burulma en çok {rep.MaxAbsTwist:F0}°, sıçrama en çok {rep.MaxStep:F1}°/kare, " +
@@ -383,6 +495,27 @@ namespace UmmanMekdep.Teacher.Tests
                         {
                             rep.Failures.Add($"{tag}: başparmak dışa/yukarı değil ({minThumb:F2})");
                         }
+                        // açık, davetkâr el (pençe değil)
+                        rep.Summary += $", parmak kıvrım toplamı en çok {maxCurlSum:F0}° (kare {curlAt}: {tr.Frames[curlAt].FlexText()}), " +
+                                       $"parmak ucu·kamera en az {minFingerCam:F2}, bilek ekstansiyonu en çok {maxWristExt:F0}°, " +
+                                       $"dirsek {minElbow:F0}..{maxElbow:F0}°";
+                        if (maxCurlSum > OfferCurlSum)
+                        {
+                            rep.Failures.Add($"{tag}: parmaklar pençe gibi kıvrık (parmak kıvrım toplamı {maxCurlSum:F0}° > {OfferCurlSum}°, " +
+                                             $"kare {curlAt}: {tr.Frames[curlAt].FlexText()})");
+                        }
+                        if (minFingerCam < OfferFingerCam)
+                        {
+                            rep.Failures.Add($"{tag}: parmak uçları öğrenciye uzanmıyor (parmak ucu·kamera en az {minFingerCam:F2} < {OfferFingerCam})");
+                        }
+                        if (maxWristExt > OfferWristExt)
+                        {
+                            rep.Failures.Add($"{tag}: bilek fazla geriye bükük (ekstansiyon {maxWristExt:F0}° > {OfferWristExt}°)");
+                        }
+                        if (minElbow < OfferElbowLo || maxElbow > OfferElbowHi)
+                        {
+                            rep.Failures.Add($"{tag}: dirsek iç açısı {minElbow:F0}..{maxElbow:F0}° ({OfferElbowLo}..{OfferElbowHi} dışında)");
+                        }
                     }
                     break;
                 case Kind.Present:
@@ -408,6 +541,30 @@ namespace UmmanMekdep.Teacher.Tests
                     break;
             }
             return rep;
+        }
+
+        /// <summary>Parmakların her eklemini avuca doğru deg derece büker ("pençe"; bozma denemesi için).</summary>
+        public static void CurlFingers(Rig rig, float deg)
+        {
+            Vector3 f = (rig.Middle.position - rig.Hand.position).normalized;
+            Vector3 a = rig.Index.position - rig.Little.position;
+            a = (a - f * Vector3.Dot(a, f)).normalized;
+            Vector3 n = (rig.S * Vector3.Cross(f, a)).normalized;
+            for (int i = 0; i < 4; i++)
+            {
+                for (int j = 0; j < 3; j++)
+                {
+                    Transform t = rig.Fingers[i, j];
+                    Vector3 dir = j < 2 ? rig.Fingers[i, j + 1].position - t.position : TipDirection(rig.Fingers[i, 1], t).dir;
+                    Vector3 k = Vector3.Cross(dir, n).normalized;
+                    Quaternion q = Quaternion.AngleAxis(deg, k);
+                    if (Vector3.Dot(q * dir, n) < Vector3.Dot(dir, n))
+                    {
+                        q = Quaternion.AngleAxis(-deg, k);
+                    }
+                    t.rotation = q * t.rotation;
+                }
+            }
         }
 
         /// <summary>Ön kol ekseni (dirsek -> bilek) çevresinde eli döndürür (bozma denemesi için).</summary>

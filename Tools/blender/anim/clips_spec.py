@@ -27,6 +27,13 @@ RELAX = 0.85
 # başparmak gevşek); 0,15–0,45 gibi yarım açık değerler parmakları "pençe" gibi ayırıyordu. Parmaklar kameraya
 # doğru değil öne-dışa bakar (önden bakışta kısalıp yumruk gibi görünmesin), avuç yukarı ve öğrenciye açık.
 REACH_FINGERS = 0.7
+# Faz 7d (inceleme): encourage'ın davetkâr açık eli eklem açılarıyla (build_clips.hand_pose): parmaklar neredeyse düz
+# (MCP 5-15°, PIP 10-20°, DIP 5-10°, işaretten serçeye hafif artan), hafif ayrık (dinlenme açıklığının %60'ı), başparmak
+# gevşek ve yana açık. REACH_FINGERS (idle kıvrımının %70'i) avuç yukarı dönünce parmakları pençe gibi kıvırıyordu.
+HAND_POSES = {
+    "offer": dict(flex={"Index": (8, 12, 6), "Middle": (10, 14, 7), "Ring": (12, 15, 8), "Pinky": (13, 16, 8)},
+                  spread=0.6, thumb=0.3),
+}
 
 # Faz 4d: boşta kalan kol (diğer el jest yaparken) gövde yanında sarkar (build_clips.side_arm_spec): Rocketbox
 # idle kaynağındaki kol, duruş uygulanmış; kıyafetten uzaklık (göğüs uzayı, m: x dışa, y öne, z yukarı) ve parmaklar
@@ -78,8 +85,8 @@ def _reach(x, y, z):
     Faz 7c bilek sınırlı IK'sı sapmayı eli ön kol çevresinde ters çevirerek (pronasyon -114°) giderdi: el sırtı
     öğrenciye, parmaklar gövdeye döndü. Karın hizasında duran avuç-yukarı el "tepsi" sayılır (TeacherPalmTests):
     el göğüs kemiğinin (Spine2) üstünde tutulur."""
-    return dict(pos=(x, y, z), fwd=(-0.15, -0.88, -0.30), palm=(0.25, -0.35, 0.90), pole=(-0.3, 0.3, -0.9),
-                fingers=REACH_FINGERS, space="chest")
+    return dict(pos=(x, y, z), fwd=(0.15, -0.98, -0.06), palm=(0.5, -0.2, 0.84), pole=(-0.1, -0.6, -0.8),
+                fingers="offer", space="chest")
 
 
 def _soothe(z):
@@ -153,7 +160,7 @@ HAND_CONTRACT = {"explain": "open", "encourage": "offer", "praise": "open", "tal
 # yükselişi üst sınırı.
 HAND_LIMIT = dict(twist=80.0, step=12.0, runtime_step=11.0, layer_fade=0.35, cross_fade=0.3, open=0.55, body=0.38,
                   down=0.35, present=0.45, tray=52.0, tray_v=0.18, tray_n=7, hold_d=0.5, hold_z=0.05, hold_v=0.35,
-                  flex=28.0, flex_turn=30.0, offer_up=0.7, offer_cam=0.1)
+                  flex=28.0, flex_turn=30.0, offer_up=0.7, offer_cam=0.1, offer_flex=8.0)
 
 # el bu yüksekliğin (m) altına inerken birleşik-el pozuna karışır: (tam karışım, başlangıç)
 LOW_Z = (1.03, 1.13)
@@ -242,10 +249,13 @@ CLIPS = {
     # küçük ikinci vurgu; sol kol yana sarkar (Faz 4d)
     "encourage": dict(kind="keys", frames=60, keys=[
         (0, {}),
-        (16, {"spine": (5, 0, 0), "neck": (-2, 0, 5), "R": _reach(-0.17, -0.38, 0.05), "smile": 0.5}),
-        (27, {"spine": (7, 0, 0), "neck": (-3, 0, 6), "R": _reach(-0.18, -0.41, 0.07), "smile": 0.7}),
-        (36, {"spine": (6, 0, 0), "neck": (-2, 0, 6), "R": _reach(-0.18, -0.40, 0.06), "smile": 0.7}),
-        (44, {"spine": (7, 0, 0), "neck": (-3, 0, 5), "R": _reach(-0.18, -0.41, 0.07), "smile": 0.6}),
+        # Faz 7d (inceleme): yaklaşırken avuç erkenden yukarı-öğrenciye döner (parmaklar yukarı savrulmaz)
+        (10, {"spine": (3.4, 0, 0), "neck": (-1.4, 0, 3.4), "smile": 0.34,
+              "R": dict(_reach(-0.22, -0.38, -0.04), fwd=(0.1, -0.93, -0.35), palm=(0.55, -0.3, 0.78))}),
+        (16, {"spine": (5, 0, 0), "neck": (-2, 0, 5), "R": _reach(-0.24, -0.475, 0.06), "smile": 0.5}),
+        (27, {"spine": (7, 0, 0), "neck": (-3, 0, 6), "R": _reach(-0.24, -0.48, 0.06), "smile": 0.7}),
+        (36, {"spine": (6, 0, 0), "neck": (-2, 0, 6), "R": _reach(-0.24, -0.48, 0.055), "smile": 0.7}),
+        (44, {"spine": (7, 0, 0), "neck": (-3, 0, 5), "R": _reach(-0.24, -0.48, 0.06), "smile": 0.6}),
         (60, {}),
     ], arm_keys={"L": [(0, None), (3, None), (17, SIDE), (42, SIDE), (58, None), (60, None)]}),
 }
