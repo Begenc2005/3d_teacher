@@ -85,7 +85,7 @@ def _reach(x, y, z):
     Faz 7c bilek sınırlı IK'sı sapmayı eli ön kol çevresinde ters çevirerek (pronasyon -114°) giderdi: el sırtı
     öğrenciye, parmaklar gövdeye döndü. Karın hizasında duran avuç-yukarı el "tepsi" sayılır (TeacherPalmTests):
     el göğüs kemiğinin (Spine2) üstünde tutulur."""
-    return dict(pos=(x, y, z), fwd=(0.15, -0.98, -0.06), palm=(0.5, -0.2, 0.84), pole=(-0.1, -0.6, -0.8),
+    return dict(pos=(x, y, z), fwd=(0.15, -0.97, -0.10), palm=(0.5, -0.27, 0.82), pole=(-0.1, -0.75, -0.65),
                 fingers="offer", space="chest")
 
 
@@ -250,12 +250,14 @@ CLIPS = {
     "encourage": dict(kind="keys", frames=60, keys=[
         (0, {}),
         # Faz 7d (inceleme): yaklaşırken avuç erkenden yukarı-öğrenciye döner (parmaklar yukarı savrulmaz)
-        (10, {"spine": (3.4, 0, 0), "neck": (-1.4, 0, 3.4), "smile": 0.34,
+        (10, {"spine": (5.4, 0, 0), "neck": (-2.4, 0, 3.4), "smile": 0.34,
               "R": dict(_reach(-0.22, -0.38, -0.04), fwd=(0.1, -0.93, -0.35), palm=(0.55, -0.3, 0.78))}),
-        (16, {"spine": (5, 0, 0), "neck": (-2, 0, 5), "R": _reach(-0.24, -0.475, 0.06), "smile": 0.5}),
-        (27, {"spine": (7, 0, 0), "neck": (-3, 0, 6), "R": _reach(-0.24, -0.48, 0.06), "smile": 0.7}),
-        (36, {"spine": (6, 0, 0), "neck": (-2, 0, 6), "R": _reach(-0.24, -0.48, 0.055), "smile": 0.7}),
-        (44, {"spine": (7, 0, 0), "neck": (-3, 0, 5), "R": _reach(-0.24, -0.48, 0.06), "smile": 0.6}),
+        # Faz 7d (inceleme 2): telefon kamerası el hizasında (~1.27 m); avucun öğrenciye hafif dönüşü bilek
+        # ekstansiyonundan değil gövdenin 2° fazla öne eğilişinden gelir (bilek <= ~18°, dirsek 108-120°)
+        (16, {"spine": (7, 0, 0), "neck": (-3, 0, 5), "R": _reach(-0.24, -0.478, 0.068), "smile": 0.5}),
+        (27, {"spine": (9, 0, 0), "neck": (-4, 0, 6), "R": _reach(-0.24, -0.483, 0.068), "smile": 0.7}),
+        (36, {"spine": (8, 0, 0), "neck": (-3, 0, 6), "R": _reach(-0.24, -0.483, 0.063), "smile": 0.7}),
+        (46, {"spine": (7, 0, 0), "neck": (-3, 0, 5), "R": _reach(-0.24, -0.483, 0.068), "smile": 0.6}),
         (60, {}),
     ], arm_keys={"L": [(0, None), (3, None), (17, SIDE), (42, SIDE), (58, None), (60, None)]}),
 }
