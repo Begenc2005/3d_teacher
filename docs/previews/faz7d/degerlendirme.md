@@ -251,3 +251,71 @@ bileşenleri açık, Android kalite seviyesinde.
 
 encourage yakın planında iki öğretmende de sağ avuç yukarı ve hafif öğrenciye açık. Parmaklar öğrenciye, başparmak
 dışa, el göğüs altında. Telefon fotoğrafındaki ters el (el sırtı kameraya, parmaklar gövdeye) yok.
+
+## 6. İnceleme: pençe el (encourage)
+
+İnceleme fotoğrafında encourage avucu yukarı bakıyordu ama parmaklar pençe gibi yukarı kıvrıktı (top tutar ya da
+çağırır gibi). Parmaklar öğrenciye değil, yukarıya/öğretmene dönüktü.
+
+**Neden.** encourage parmakları `REACH_FINGERS = 0.7` ile kuruluyordu, yani idle tutuşunun kıvrımının %70'i.
+Bu kıvrım el yanda sarkarken doğal duruyor. Avuç yukarı dönünce aynı kıvrım parmak uçlarını yukarı kaldırıyordu.
+Parmak başına MCP + PIP + DIP toplamı 43–62° idi.
+
+**Düzeltme (yalnız encourage).**
+
+* El pozu artık bir kıvrım oranı değil, eklem açılarıyla tanımlı (`clips_spec.HAND_POSES["offer"]`,
+  `build_clips.hand_pose`). Her eklem kendi bükülme düzleminde döner; normal = proksimal kemik × avuç normali.
+  * MCP 8–13°, PIP 12–16°, DIP 6–8°.
+  * Parmaklar dinlenme açıklığının %60'ı kadar yana ayrık.
+  * Başparmak gevşek ve yana açık.
+* Kol (`_reach`):
+  * Parmak ekseni öğrenciye, hafif aşağı ve içe.
+  * Dirsek kutbu öne-aşağı.
+  * El göğüs kemiğinin (Spine2) 6–8 cm üstünde; tepsi bölgesinin dışında.
+  * Yaklaşırken avuç erken döner (kare 10 anahtarı).
+  * Tutuş 46. kareye kadar sürer. Bırakışta avuç, el hızlanmadan dönmez.
+* encourage sözleşmesi bileğe en çok 8° ek ekstansiyon verebilir (`offer_flex`).
+* **Telefon kamerası el hizasında.** Unity telefon kamerası ~1.27 m yükseklikte, Blender önizleme kamerasından
+  (1.55 m) alçak. İlk denemede (8fb54e5) avuç Blender'da öğrenciye dönüktü, Unity'de ise avuç·kamera en az 0.00 /
+  −0.03 çıktı. Bu yüzden avucun öğrenciye hafif dönüşü artık bilek ekstansiyonundan gelmiyor; gövde 2° daha fazla
+  öne eğiliyor ve parmak ekseni hafif aşağı bakıyor (bca24cf).
+
+**Anlamsal teste eklenen kurallar** (`HandSemantics`, encourage sağ el, ana kareler):
+
+| Kural | Sınır |
+|---|---|
+| En kıvrık parmağın MCP + PIP + DIP toplamı | ≤ 45° |
+| Bilek → orta parmak ucu · kamera (3B) | ≥ 0.5 |
+| Bilek ekstansiyonu | ≤ 20° |
+| Dirsek iç açısı | 95–125° |
+
+* Ölçü kendi bükülme düzleminde alınır; abdüksiyon dışarıda kalır. Parmak ucu yönü distal kemiğin kendi ekseninden
+  hesaplanır ve eksen hatası < 5° olarak doğrulanır.
+* Yeni bozuk örnek: eklemler 25° bükülünce test yakalıyor — "parmaklar pençe gibi kıvrık (parmak kıvrım toplamı
+  80° > 45°)".
+
+**Unity sonuçları** (CI, bca24cf, demo sahnesi, bütün runtime bileşenleri açık; ana kareler 17–50):
+
+| | erkek | kadın |
+|---|---|---|
+| parmak kıvrımı (işaret / orta / yüzük / serçe, MCP/PIP/DIP) | 8/12/6, 10/14/7, 12/15/7, 13/16/7 | 7/13/6, 9/14/7, 10/17/6, 12/16/7 |
+| kıvrım toplamı en çok | 36° | 35° |
+| parmak ucu·kamera en az | 0.99 | 0.98 |
+| avuç·yukarı en az | 0.68 | 0.65 |
+| avuç·kamera en az | 0.07 | 0.04 |
+| bilek ekstansiyonu en çok | 18° | 18° |
+| dirsek iç açısı | 111–119° | 111–119° |
+| tepsi | 0.00 s | 0.00 s |
+
+* Blender'da da kontroller temiz:
+  * içe geçme: iki öğretmende 0 mm;
+  * el sözleşmesi: BOZUK 0;
+  * runtime adım ≤ 11°/kare.
+* EditMode 221/221 geçti.
+
+**Önizlemeler**
+
+* `el/erkek_encourage.jpg` ve `el/kadin_encourage.jpg`: el yakın planı. Avuç yukarı, parmaklar neredeyse düz ve
+  hafif ayrık, uçlar kameraya doğru.
+* `izgara.jpg`: CI karelerinden yeniden üretildi. Animasyonu değişen tek satır encourage.
+* `encourage_tam/{erkek,kadin}_{30,50,70}.jpg`: telefon kamerasından encourage %30/%50/%70 tam kare (1080×2400).
