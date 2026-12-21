@@ -10,7 +10,11 @@
   doğal dinlenme pozu). Üst satır önce (main, Faz 7d), alt satır sonra (Faz 8a): önden, yarım profil, yandan, arkadan.
 * `siluet_kiyas.jpg` — önden ve yandan siluet üst üste: eski dış hat kırmızı, yeni yeşil (çakışan yerler koyu
   sarı). Aynı kamera, 2 kat çözünürlük (`PREVIEW_SCALE=2`). Göğüs altının üstünde iki hat çakışıyor.
-* `telefon_*` — Unity telefon kamerası (CI, Faz 4 kalite kapısı): dinlenme, explain, point_board.
+* `telefon_once_sonra.jpg` — Unity telefon kamerası (1080×2400, CI Faz 4 kalite kapısı): dinlenme, explain,
+  point_board; üst satır main, alt satır Faz 8a. `telefon_female_{rest,explain,point_board}.jpg`: yeni modelin
+  tam çözünürlüklü kareleri. Telefon kadrajında masa belin altını örttüğü için fark burada küçük görünüyor;
+  en açık hâli point_board'da (yarım profil: karın ve kalça hattı).
+* `unity_dinlenme_once_sonra.jpg` — Unity dinlenme pozu, dört açı (CI), üst main, alt Faz 8a.
 * `olcum.json` — bütün ölçümler (dilim dilim profil dahil).
 
 ## Yöntem
@@ -107,9 +111,14 @@ kalınlaşmalı ya da kalça %15 kadar daralmalıydı; ikisi de istenen değişi
 * İçe geçme (Blender, `check_clips.py --step 1 --strict`, 12 klip, her kare): kol→gövde **0 köşe** her klipte,
   örtü→kol 0. Daralan gövdeye kollar dinlenmede ve jestlerde girmiyor.
 * Bütçe: LOD0 24.982 üçgen (≤ 25.000), LOD1 9.993 (≤ 10.000); malzeme 4/3, kemik 65, köşe başına ≤ 4 ağırlık.
-* Unity CI (EditMode: bilek, el yönü, içe geçme ≤ 5 mm, kol ağzı, tahta, kadraj, açılış) + Android + emülatör:
-  sonuç aşağıda.
+* Unity EditMode (gerçek klipler, Humanoid): **221/221 geçti**. Kadın öğretmende içe geçme 12 klibin hepsinde
+  en derin **0,0 mm** (> 5 mm köşe-kare 0; main'de de 0,0); kol ağzı testi kol dışına taşma 0,0 mm, delik
+  0 piksel; bilek, el yönü (avuç), tahta önü, kadraj (dört en/boy oranı), üçgen/malzeme/iskelet bütçesi geçti.
 
 ## CI
 
-(CI sonuçları bu bölüme eklenecek.)
+* [8f22e5a](https://github.com/Begenc2005/3d_teacher/actions/runs/50811330282) (model + Blender görselleri):
+  EditMode **221/221** yeşil, Android derlemesi yeşil (APK **58.355.462 bayt** ≤ 60.000.000), emülatör açılış
+  duman testi yeşil. Unity görselleri bu çalıştırmanın günlüğünden (`Tools/ci/extract_log_files.py`); "önce"
+  görselleri main'in (6c5ccea) son CI günlüğünden.
+* Bu commit yalnız görselleri ve belgeyi ekliyor (model aynı); sonucu PR'da.
