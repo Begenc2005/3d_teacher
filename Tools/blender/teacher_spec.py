@@ -139,6 +139,14 @@ CUT_BELOW_HIPS = 0.13
 # Faz 6: B2'de kol A-pozundan indirilirken omuz başı kol yardımcısıyla (arm_helpers, yarım açı) değerlendirilir;
 # kubbe/şişkin omuz gövde şekli değiştirilmeden giderilir. pad: eklemin üstündeki köşelerin köprücüğe dönen payı.
 REST_ARM_HELPER = {"female": {"pad": 0.75}}
+# Faz 8a: kadın gövdesi (body_shape.py, aşama A). u: leğen eklemi (0) ile göğüs omuru spine-2 (1) arası oran; top
+# (göğüs altı) ve üstü sabit. side: yanlardan daralma oranı; front/back: ön/arka hattın içe çekilmesi (m).
+BODY_SHAPE = {"female": {
+    "top": 0.91,
+    "side": [(-0.8, 0.06), (-0.3, 0.06), (0.15, 0.06), (0.45, 0.075), (0.78, 0.085)],
+    "front": [(-0.8, 0.003), (-0.3, 0.006), (0.15, 0.016), (0.45, 0.022), (0.65, 0.016), (0.78, 0.011)],
+    "back": [(-0.8, 0.005), (-0.3, 0.009), (-0.05, 0.010), (0.3, 0.003), (0.78, 0.004)],
+}}
 # Faz 7: omuz başı ağırlıklarının uzayda yumuşatılması (shoulder_weights.py; son .blend'e uygulanır, FBX yeniden
 # yazılır). Kol ekleminden r_in içinde tam, r_out'ta sıfır; sigma: Gauss yarıçapı (m). Dinlenme şekli değişmez.
 SHOULDER_SMOOTH = {"female": {"r_in": 0.08, "r_out": 0.17, "sigma": 0.045},
@@ -154,11 +162,14 @@ SURFACE_SMOOTH = {"female": {"objects": ("Outfit",), "torso_lo": 0.80, "torso_hi
 # Kadın elbisesi (drape.py): etek ve döküm (m, derece)
 DRESS = {
     "ring_step": 0.035,      # etek halkaları arası
-    "flare": 0.03,
+    # Faz 8a: etek kalçadan aşağı düz ve hafif bol düşer (çadır gibi açılmaz): A kesimi yok, bolluk ve kıvrım az,
+    # her açıda yukarıdaki en geniş deri izlenir (skirt_straight). Eski: flare 0.03, kıvrım 0.008, bolluk 0.022.
+    "flare": 0.0,            # etek A kesimi: 1 m inişte yarıçap artışı
     "hem_smooth": 6,         # alt kenar/etek birleşiminde düzleştirme adımı
     "skirt_folds": 9,        # etek kıvrım sayısı (çevrede)
-    "skirt_fold": 0.008,     # kıvrım derinliği (m, etek altında)           # etek A kesimi: 1 m inişte yarıçap artışı
-    "skirt_ease": 0.022,     # kalça/uyluk derisinden en az bu kadar dışarıda
+    "skirt_fold": 0.004,     # kıvrım derinliği (m, etek altında)
+    "skirt_ease": 0.012,     # kalça/uyluk derisinden en az bu kadar dışarıda
+    "skirt_straight": True,
     "front_deg": 60.0,       # önde tam gergin döküm bölgesi (merkezden ±)
     "back_deg": 115.0,       # bunun ötesi arka
     "side_hang": 0.15,       # yanlarda gergin döküm payı (kollar gövdeye yakın)

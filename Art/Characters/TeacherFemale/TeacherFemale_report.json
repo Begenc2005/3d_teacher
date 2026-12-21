@@ -3,7 +3,7 @@
  "bones": 65,
  "lods": {
   "LOD0": {
-   "tris": 24981,
+   "tris": 24982,
    "materials": [
     "TeacherFemale_LOD0_Cards",
     "TeacherFemale_LOD0_Cloth",
@@ -91,7 +91,7 @@
      "max_influences": 4
     },
     "Outfit": {
-     "tris": 2556,
+     "tris": 2557,
      "materials": [
       "TeacherFemale_LOD0_Cloth"
      ],

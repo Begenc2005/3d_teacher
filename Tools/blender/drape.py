@@ -223,6 +223,7 @@ def extend_skirt(outfit, skin, rig, cut_z):
     prev_co = co[hem].copy()
     prev_arc = arc.copy()
     added = 0
+    env = np.zeros(nb)           # Faz 8a: kalçadan aşağı düz düşüş (her açıda yukarıdaki en geniş deri + bolluk)
     for k in range(1, n_rings + 1):
         t = k / n_rings
         z = z_top + (z_end - z_top) * t
@@ -232,6 +233,9 @@ def extend_skirt(outfit, skin, rig, cut_z):
             body = _hull_radius(th_s, r_s, nb)
         else:
             body = np.zeros(nb)
+        if C.get("skirt_straight"):
+            env = np.maximum(env, body)
+            body = env
         ring = []
         ring_uv = []             # yeni köşelerin dünya konumu (yay uzunluğu için)
         for j, i in enumerate(hem):
