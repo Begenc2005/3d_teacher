@@ -69,6 +69,12 @@ if _eye_scale != 1.0:
 rig = HumanService.add_builtin_rig(basemesh, "mixamo_unity")
 rig.name = "Armature"
 
+# Faz 8a: kadında bel/alt karın/kalça hafifçe inceltilir (iskelet oturtulduktan sonra, kıyafetten önce: elbise yeni
+# gövdeye oturur, eklemler yerinde kalır). Ayarlar: teacher_spec.BODY_SHAPE.
+if WHO in S.BODY_SHAPE:
+    import body_shape  # noqa: E402
+    body_shape.apply(basemesh, S.BONE_PREFIX, S.BODY_SHAPE[WHO])
+
 # ---------------------------------------------------------------- varlıklar
 skin = AssetService.find_asset_absolute_path(CFG["skin"], asset_subdir="skins")
 HumanService.set_character_skin(skin, basemesh, skin_type="GAMEENGINE")

@@ -85,7 +85,9 @@ def shot(path):
     R.render(os.path.join(TMP, path + ".png"))
 
 
-cam = R.setup_scene(samples=32, res=(420, 520))
+# PREVIEW_SCALE (Faz 8a siluet kıyası): aynı kamera, k kat çözünürlük.
+K = int(os.environ.get("PREVIEW_SCALE", "1"))
+cam = R.setup_scene(samples=32, res=(420 * K, 520 * K))
 head = bone_world(P + "Head")
 eye = (bone_world(P + "LeftEye") + bone_world(P + "RightEye")) / 2
 chest = bone_world(P + "Spine2")
