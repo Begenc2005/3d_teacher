@@ -141,10 +141,11 @@ def relax(obj, spec, rig):
     return d, apex, wa
 
 
-def smooth_normals(obj, spec):
+def smooth_normals(obj, spec, region=None):
     """Yumuşak özel normaller: köşe normali komşu normalleriyle 'normal_iterations' kez ortalanır; açısı
     'crease_deg'den büyük komşular katılmaz. Bölge dışında da uygulanır (kollar dahil; geometri değişmez),
-    yalnız kenar köşelerinde kendi normali kalır."""
+    yalnız kenar köşelerinde kendi normali kalır. region (köşe maskesi) verilirse yalnız o köşelerin normali
+    yenilenir, diğer köşelerin mevcut özel normalleri aynen kalır (Faz 8a1: yalnız taşınan bölge)."""
     nbrs, boundary = _topology(obj)
     vn = _vertex_normals(obj)
     cos_lim = np.cos(np.radians(spec["crease_deg"]))
@@ -167,9 +168,18 @@ def smooth_normals(obj, spec):
         m = (1 - t) * vn[over] + t * n[over]
         n[over] = m / np.linalg.norm(m, axis=1, keepdims=True)
     me = obj.data
-    for p in me.polygons:
-        p.use_smooth = True
-    me.normals_split_custom_set_from_vertices([tuple(x) for x in n])
-    me.update()
+    if region is not None:
+        cur = np.array([tuple(c.vector) for c in me.corner_normals])
+        lv = np.empty(len(me.loops), np.int64)
+        me.loops.foreach_get("vertex_index", lv)
+        ln = np.where(region[lv][:, None], n[lv], cur)
+        me.normals_split_custom_set([tuple(x) for x in ln])
+        me.update()
+        n = np.where(region[:, None], n, vn)
+    else:
+        for p in me.polygons:
+            p.use_smooth = True
+        me.normals_split_custom_set_from_vertices([tuple(x) for x in n])
+        me.update()
     ang = np.degrees(np.arccos(np.clip((n * vn).sum(1), -1, 1)))
     print("NORMAL %s: yumuşak özel normaller, sapma ortalama %.1f°, en çok %.1f°" % (obj.name, ang.mean(), ang.max()))

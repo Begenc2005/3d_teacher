@@ -159,6 +159,24 @@ SURFACE_SMOOTH = {"female": {"objects": ("Outfit",), "torso_lo": 0.80, "torso_hi
                              "apex_radius": 0.09, "apex_iterations": 10,
                              "normal_iterations": 3, "normal_blend": 1.0, "crease_deg": 60.0,
                              "normal_max_deg": 20.0}}
+# Faz 8a1: belin altında kalça/etek silueti: elbise C3'te (iki LOD; hip_fair.py ızgara düzeltmesi + sil_fair.py
+# siluet açı sınırlayıcı). Kalça derisi son ağda yok (B'de elbisenin altı silinir); A'da deriyi düzeltmek elbiseyi
+# bele kadar değiştirdiği için (bel -%0,7) uygulanmaz. z: yerden (m); z_lock (bel, göbeğin 3,5 cm üstü) ve üstü
+# değişmez; lock_taper boyunca kilidin altı özgüne yaklaşır. z_infl: yan ve arkada etek ucundan buraya kadar tek
+# dışbükey yay; front_free_deg: önden bu açı içinde (karın/uyluk) yalnız yumuşatma. vol_band'da kesit alanı korunur
+# (vol_gain: dışbükey zarfın küçülttüğü çevreyi dengeler). sil_*: 5 mm'lik siluet parçaları arası açı değişimi
+# sil_L derece üstü cezalı; sil_sign: hattın bükülme yüksekliği (altı dışbükey, üstü içbükey); bel bandında (kilidin bel_band altı) kaydırma ±bel_tol.
+HIP_FAIR = {"female": {
+    "dtheta": 2.5, "dz": 0.0025, "z_lock": 1.153, "z_infl": 1.12, "lock_taper": 0.03,
+    "sigma": 0.006, "smooth_len": 0.05, "front_free_deg": (35.0, 65.0),
+    "waist_fit": 0.02, "waist_zone": (1.02, 1.10), "back_deg": (40.0, 70.0),
+    "skirt_hold": (0.83, 0.86), "skirt_weight": 50.0,
+    "vol_band": (0.87, 0.95), "vol_fade": 0.03, "vol_gain": 0.015,
+    "hem_len": 0.035, "hem_round": 1.0, "hem_in": 0.005,
+    "sil_L": 6.5, "sil_kappa": 1.0, "sil_margin": 0.006, "sil_rounds": 3, "sil_deg": (40.0, 70.0),
+    "sil_sign": {"xl": 1.04, "xr": 1.04, "back": 1.05, "front": 0.90},
+    "bel_band": 0.03, "bel_tol": 0.0003,
+}}
 # Kadın elbisesi (drape.py): etek ve döküm (m, derece)
 DRESS = {
     "ring_step": 0.035,      # etek halkaları arası

@@ -86,9 +86,9 @@ UREST = (("TeacherFemale_rest_front.jpg", "önden"), ("TeacherFemale_rest_threeq
          ("TeacherFemale_rest_halfprofile.jpg", "yarı yan"), ("TeacherFemale_rest_side.jpg", "yandan"))
 
 
-def grid(old, new, items, pw, title):
+def grid(old, new, items, pw, title, tags=("ÖNCE (main)", "SONRA (Faz 8a)")):
     cells = []
-    for d, tag in ((old, "ÖNCE (main)"), (new, "SONRA (Faz 8a)")):
+    for d, tag in zip((old, new), tags):
         ims = [Image.open(os.path.join(d, f)).convert("RGB") for f, *_ in items]
         ph = round(ims[0].height * pw / ims[0].width)
         r = Image.new("RGB", (pw * len(ims), 30 + ph + 22), (245, 245, 245))
@@ -100,11 +100,12 @@ def grid(old, new, items, pw, title):
     return stack(cells)
 
 
-def unity(old, new, out):
+def unity(old, new, out, tags=("ÖNCE (main)", "SONRA (Faz 8a)")):
     os.makedirs(out, exist_ok=True)
-    grid(old, new, PHONE, 405, "Unity telefon kamerası (1080×2400, CI)").save(
+    grid(old, new, PHONE, 405, "Unity telefon kamerası (1080×2400, CI)", tags).save(
         os.path.join(out, "telefon_once_sonra.jpg"), quality=90)
-    grid(old, new, UREST, 300, "Unity dinlenme pozu").save(os.path.join(out, "unity_dinlenme_once_sonra.jpg"), quality=90)
+    grid(old, new, UREST, 300, "Unity dinlenme pozu", tags).save(os.path.join(out, "unity_dinlenme_once_sonra.jpg"),
+                                                                 quality=90)
     for f, _, name in PHONE:
         Image.open(os.path.join(new, f)).convert("RGB").save(os.path.join(out, "telefon_female_%s.jpg" % name), quality=88)
     print("FAZ8a Unity görseller ->", out)
