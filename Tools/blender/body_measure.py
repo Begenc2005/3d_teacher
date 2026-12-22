@@ -26,7 +26,7 @@ def dump(out):
     rig = next(o for o in bpy.data.objects if o.type == 'ARMATURE')
     prefix = next(b.name[:-4] for b in rig.data.bones if b.name.endswith("Hips"))
     d = {}
-    for name in ("Outfit", "Body"):
+    for name in ("Outfit", "Body", "Outfit_LOD1"):
         o = bpy.data.objects.get(name)
         if o is None:
             continue

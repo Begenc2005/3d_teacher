@@ -341,9 +341,15 @@ for name, c in lod1.items():
 SURF = S.SURFACE_SMOOTH.get(WHO)
 if SURF:
     import surface_smooth as SS  # noqa: E402
+    HIP = S.HIP_FAIR.get(WHO)
     for name in SURF["objects"]:
+        tgt = None
         for o, spec in ((bpy.data.objects[name], SURF), (lod1[name], dict(SURF, iterations=SURF["iterations_lod1"]))):
             SS.relax(o, spec, RIG)
+            # Faz 8a1: belin altında kalça/etek silueti (hip_fair + sil_fair); LOD1 LOD0'ın hedef yüzeyine oturur
+            if HIP and name == "Outfit":
+                import hip_fair as HF  # noqa: E402
+                tgt = HF.apply_object(o, RIG, S.BONE_PREFIX, HIP, target=tgt)
             SS.smooth_normals(o, spec)
 
 # ------------------------------------------------------------------ atlas UV + materyaller
