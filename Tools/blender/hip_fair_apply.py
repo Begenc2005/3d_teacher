@@ -1,8 +1,12 @@
-"""Faz 8a1: kalça/etek düzeltmesini (hip_fair + sil_fair) mevcut bir .blend'deki elbiseye uygular ve başka yola kaydeder.
+"""Faz 8a1/8a2: kalça/etek adımını mevcut bir .blend'deki elbiseye uygular ve başka yola kaydeder.
 
-  blender -b Art/Characters/TeacherFemale/TeacherFemale.blend -P Tools/blender/hip_fair_apply.py -- female <çıkış.blend>
+  blender -b Art/Characters/TeacherFemale/TeacherFemale.blend -P Tools/blender/hip_fair_apply.py -- female <çıkış.blend> [fair|slim]
+
+  fair (varsayılan, Faz 8a1): hip_fair + sil_fair (siluet düzeltme)
+  slim (Faz 8a2): hip_slim (kalça inceltme; aynı çözümsel alan Body'ye de uygulanır, kalça derisi son ağda yoksa
+        hiçbir köşe taşınmaz)
   blender -b Art/Characters/TeacherFemale/TeacherFemale.blend -P Tools/blender/mesh_transplant.py -- \\
-      <çıkış.blend> female Outfit Outfit_LOD1
+      <çıkış.blend> female Outfit Outfit_LOD1          (slim: taşınan Body/Body_LOD1 de eklenir)
 
 Neden: C3 aynı adımı yeni derlemede yapar (relax'tan sonra, normallerden önce). Ancak elbise LOD1'inin üçgenlemesi
 (seyreltme + kol ağzı astarı için gövdeden üçgen boşaltma) yeniden derlemede commit'tekiyle birebir çıkmıyor; belin
@@ -17,11 +21,13 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hip_fair as HF  # noqa: E402
+import hip_slim as HS  # noqa: E402
 import surface_smooth as SS  # noqa: E402
 import teacher_spec as S  # noqa: E402
 
 argv = sys.argv[sys.argv.index("--") + 1:]
 WHO, OUT = argv[0], argv[1]
+MODE = argv[2] if len(argv) > 2 else "fair"
 RIG = bpy.data.objects["Armature"]
 SURF = S.SURFACE_SMOOTH[WHO]
 
@@ -33,11 +39,18 @@ def coords(o):
 
 
 tgt = None
-for name in ("Outfit", "Outfit_LOD1"):
+names = ("Outfit", "Outfit_LOD1") + (("Body", "Body_LOD1") if MODE == "slim" else ())
+for name in names:
     o = bpy.data.objects[name]
     before = coords(o)
-    tgt = HF.apply_object(o, RIG, S.BONE_PREFIX, S.HIP_FAIR[WHO], target=tgt)
+    if MODE == "slim":
+        HS.apply_object(o, RIG, S.BONE_PREFIX, S.HIP_SLIM[WHO])
+    else:
+        tgt = HF.apply_object(o, RIG, S.BONE_PREFIX, S.HIP_FAIR[WHO], target=tgt)
     moved = np.linalg.norm(coords(o) - before, axis=1) > 1e-7
+    if not moved.any():
+        print("NORMAL BÖLGE %s: taşınan köşe yok" % name)
+        continue
     nbrs, _ = SS._topology(o)
     region = moved.copy()
     for _ in range(2):

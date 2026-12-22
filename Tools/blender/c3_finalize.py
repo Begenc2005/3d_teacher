@@ -350,6 +350,10 @@ if SURF:
             if HIP and name == "Outfit":
                 import hip_fair as HF  # noqa: E402
                 tgt = HF.apply_object(o, RIG, S.BONE_PREFIX, HIP, target=tgt)
+                # Faz 8a2: kalça inceltme (çözümsel alan; LOD1 aynı alanla)
+                if S.HIP_SLIM.get(WHO):
+                    import hip_slim as HS  # noqa: E402
+                    HS.apply_object(o, RIG, S.BONE_PREFIX, S.HIP_SLIM[WHO])
             SS.smooth_normals(o, spec)
 
 # ------------------------------------------------------------------ atlas UV + materyaller

@@ -24,10 +24,13 @@ TAGS = ("ÖNCE (Faz 8a, main)", "SONRA (Faz 8a1)")
 CROP = {"front": (95, 300, 325, 505), "side": (110, 300, 310, 505)}
 
 
-def main(a1, b1, a2, b2, a4, b4, out):
+def main(a1, b1, a2, b2, a4, b4, out, names=("Faz 8a", "Faz 8a1"),
+         notes=("doğal dinlenme pozu, faz8a/dinlenme_4aci ile aynı kamera ve ışık",
+                "belin altı (kalça, popo, etek ucu) pürüzsüz; bel ve üstü aynı")):
+    A, B = names
     os.makedirs(out, exist_ok=True)
-    top = row(sub(a1), "restpose", "ÖNCE — Faz 8a (main): doğal dinlenme pozu, faz8a/dinlenme_4aci ile aynı kamera ve ışık")
-    bot = row(sub(b1), "restpose", "SONRA — Faz 8a1: belin altı (kalça, popo, etek ucu) pürüzsüz; bel ve üstü aynı")
+    top = row(sub(a1), "restpose", "ÖNCE — %s (main): %s" % (A, notes[0]))
+    bot = row(sub(b1), "restpose", "SONRA — %s: %s" % (B, notes[1]))
     stack([top, bot]).save(os.path.join(out, "dinlenme_4aci.jpg"), quality=90)
 
     panels = []
@@ -36,7 +39,7 @@ def main(a1, b1, a2, b2, a4, b4, out):
                                os.path.join(sub(b2), "view_restpose_%s.png" % v)), lab))
     w, h = panels[0][0].size
     canvas = Image.new("RGB", (w * len(panels), h + 34 + 30), (245, 245, 245))
-    canvas.paste(band("Siluet üst üste — Faz 8a KIRMIZI, Faz 8a1 YEŞİL (çakıştığı yer koyu sarı); zemin: Faz 8a1",
+    canvas.paste(band("Siluet üst üste — %s KIRMIZI, %s YEŞİL (çakıştığı yer koyu sarı); zemin: %s" % (A, B, B),
                       canvas.width, 34, (30, 30, 30), (255, 255, 255), 16), (0, 0))
     d = ImageDraw.Draw(canvas)
     for i, (im, lab) in enumerate(panels):
@@ -51,7 +54,7 @@ def main(a1, b1, a2, b2, a4, b4, out):
         pb = os.path.join(sub(b4), "view_restpose_%s.png" % v)
         ims = [Image.open(pa).convert("RGB").crop(box), Image.open(pb).convert("RGB").crop(box),
                overlay(pa, pb).crop(box)]
-        caps = ["Faz 8a (main)", "Faz 8a1", "üst üste: 8a kırmızı, 8a1 yeşil"]
+        caps = ["%s (main)" % A, B, "üst üste: %s kırmızı, %s yeşil" % (A[4:], B[4:])]
         cw, ch = ims[0].size
         sc = 600 / ch
         cw2, ch2 = round(cw * sc), 600
@@ -62,7 +65,7 @@ def main(a1, b1, a2, b2, a4, b4, out):
             ImageDraw.Draw(r).text((i * cw2 + 6, 30 + ch2 + 4), cap, fill=(20, 20, 20), font=font(14))
         rows.append(r)
     stack(rows).save(os.path.join(out, "kalca_yakin.jpg"), quality=90)
-    print("FAZ8a1 görseller ->", out)
+    print("%s görseller ->" % B, out)
 
 
 if __name__ == "__main__":
