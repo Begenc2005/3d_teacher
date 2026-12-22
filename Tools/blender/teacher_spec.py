@@ -177,6 +177,14 @@ HIP_FAIR = {"female": {
     "sil_sign": {"xl": 1.04, "xr": 1.04, "back": 1.05, "front": 0.90},
     "bel_band": 0.03, "bel_tol": 0.0003,
 }}
+# Faz 8a2: kalça inceltme (hip_slim.py; C3'te hip_fair'den sonra, iki LOD aynı alanla). Belin (z_lock) üstü
+# değişmez. sx: z_full ve altında x'in (önden en) küçülme oranı; etek ucunda (z_hem) sx_hem (kalçadan aşağı düz ve
+# hafif bol düşsün); sb: Hips kemiğinin arkasında kalan derinliğin küçülme oranı (popo), back_soft: arka rampanın
+# yumuşak başlangıcı (m). z_full -> z_lock smoothstep ile sıfıra iner.
+HIP_SLIM = {"female": {
+    "z_lock": 1.153, "z_full": 0.90, "z_hem": 0.8286,
+    "sx": 0.056, "sx_hem": 0.045, "sb": 0.085, "back_soft": 0.04,
+}}
 # Kadın elbisesi (drape.py): etek ve döküm (m, derece)
 DRESS = {
     "ring_step": 0.035,      # etek halkaları arası
