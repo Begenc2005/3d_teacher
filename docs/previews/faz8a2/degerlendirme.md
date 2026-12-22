@@ -79,6 +79,11 @@
 
 * İçe geçme (Blender, `check_clips.py --step 1 --strict`, 12 klip, her kare): kol→gövde **0 köşe** (en derin 0,0 mm), örtü→kol 0. Kollar ve eller dinlenmede ve jestlerde kalçaya girmiyor; kalça içeri çekildiği için kollarla arası açıldı.
 * Siluet açıları ve kesitler: yukarıdaki tablolar, `olcum.json` (`python3 Tools/blender/sil_report.py`).
+* CI (Unity CI çalıştırma 50960271830, commit 1f22d95) yeşil:
+  * EditMode testleri **221/221** geçti.
+  * Unity içe geçme testi (`[İçeGeçme] TeacherFemale`) her 12 klipte en derin 0,0 mm, > 5 mm köşe-kare 0.
+  * Android derlemesi APK **58.355.438 bayt** (≤ 60.000.000).
+  * Android açılış duman testi (emülatör) başarılı.
 
 ## Görseller
 
@@ -86,4 +91,8 @@
 * `siluet_kiyas.jpg`: önden ve yandan siluet üst üste, 2× çözünürlük; Faz 8a1 kırmızı, Faz 8a2 yeşil. Değişiklik yalnız belin altında.
 * `kalca_yakin.jpg`: kalça-etek yakın planı, önden ve yandan, 4× render kırpılmış. Sütunlar: Faz 8a1 | Faz 8a2 | üst üste.
   * Önden sağ dış hatta, manşetin üstündeki küçük kırmızı çentik kol ile elbise arasındaki boşluğun kapandığı yer; elbise silueti değil.
-* Unity CI görselleri: aşağıda.
+* `telefon_once_sonra.jpg`: Unity telefon kamerası, CI. Pozlar dinlenme, explain ve point_board; üstte Faz 8a1
+  (main), altta Faz 8a2. Telefon kadrajında kalçanın büyük kısmı masanın arkasında kalıyor; masanın üstünde
+  kalan kısımda yanlar hafif daha dar. Yüz, başörtüsü, kollar ve göğüs aynı.
+* `unity_dinlenme_once_sonra.jpg`: Unity dinlenme pozu, 4 açı. Yandan bakışta popo hattı içeride.
+* `telefon_female_{rest,explain,point_board}.jpg`: Faz 8a2 tek tek.
